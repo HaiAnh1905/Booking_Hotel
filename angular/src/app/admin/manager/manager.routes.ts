@@ -30,6 +30,12 @@ export const MANAGER_ROUTES: Routes = [
           import('./rooms/room-list/room-list.component').then(c => c.RoomListComponent),
       },
       {
+        path: 'room-timeline',
+        loadComponent: () =>
+          import('../frontdesk/room-timeline/room-timeline.component').then(c => c.RoomTimelineComponent),
+        data: { portalMode: 'manager' },
+      },
+      {
         path: 'rates',
         loadComponent: () =>
           import('./rates/rates-management.component').then(c => c.RatesManagementComponent),
@@ -68,6 +74,7 @@ export const MANAGER_ROUTES: Routes = [
       { path: 'manager/dashboard', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'manager/hotel-profile', redirectTo: 'hotel-profile', pathMatch: 'full' },
       { path: 'manager/rooms', redirectTo: 'rooms', pathMatch: 'full' },
+      { path: 'manager/room-timeline', redirectTo: 'room-timeline', pathMatch: 'full' },
       { path: 'manager/rates', redirectTo: 'rates', pathMatch: 'full' },
       { path: 'manager/bookings', redirectTo: 'bookings', pathMatch: 'full' },
       { path: 'manager/guests', redirectTo: 'guests', pathMatch: 'full' },

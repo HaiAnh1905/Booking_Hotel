@@ -1,0 +1,258 @@
+.add-room-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.parent-summary-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+
+  .code-pill {
+    font-family: monospace;
+    font-weight: 700;
+    font-size: 0.85rem;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: #99ff99;
+    color: #064e3b;
+  }
+
+  .guest-name {
+    font-weight: 600;
+    color: #1e293b;
+  }
+}
+
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.loading-box {
+  padding: 12px;
+  text-align: center;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.alert-error-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #991b1b;
+  font-size: 0.875rem;
+}
+
+.mode-banner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid;
+
+  &.mode-merge {
+    background: #f0fdf4;
+    border-color: #86efac;
+    color: #166534;
+  }
+
+  &.mode-linked {
+    background: #eff6ff;
+    border-color: #93c5fd;
+    color: #1e40af;
+  }
+
+  .mode-title {
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+  }
+
+  .mode-hint {
+    font-size: 0.82rem;
+    margin-top: 2px;
+    opacity: 0.9;
+  }
+}
+
+.section-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px;
+  background: #ffffff;
+
+  .section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+
+    h4 {
+      margin: 0;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+
+    .selected-counter {
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #334155;
+    }
+  }
+
+  .section-hint {
+    margin: 0 0 10px;
+    font-size: 0.8rem;
+    color: #64748b;
+  }
+}
+
+.rooms-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.room-pick-chip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 74px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  .room-num {
+    font-weight: 700;
+    font-size: 0.88rem;
+  }
+
+  .room-sub {
+    font-size: 0.7rem;
+    color: #991b1b;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: #16a34a;
+    background: #f0fdf4;
+  }
+
+  &.selected {
+    background: #99ff99;
+    border-color: #15803d;
+    color: #052e16;
+  }
+
+  &.unavailable {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #94a3b8;
+    cursor: not-allowed;
+  }
+}
+
+.guest-row {
+  padding: 8px 0;
+  border-top: 1px dashed #e2e8f0;
+
+  &:first-of-type {
+    border-top: none;
+    padding-top: 0;
+  }
+
+  .guest-row-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+    margin-bottom: 6px;
+  }
+
+  .same-booker-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: #475569;
+    cursor: pointer;
+  }
+
+  .guest-inputs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+}
+
+.pricing-card {
+  background: #f8fafc;
+
+  .no-early-note {
+    font-size: 0.8rem;
+    color: #475569;
+    margin-bottom: 8px;
+  }
+
+  .daily-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #e2e8f0;
+    margin-bottom: 8px;
+    font-size: 0.84rem;
+  }
+
+  .daily-item,
+  .total-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .totals-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.88rem;
+  }
+}
+
+.agreement-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: #1e293b;
+  cursor: pointer;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #cbd5e1;
+
+  input {
+    margin-top: 3px;
+  }
+}
+
+.empty-hint {
+  font-size: 0.84rem;
+  color: #64748b;
+  font-style: italic;
+}

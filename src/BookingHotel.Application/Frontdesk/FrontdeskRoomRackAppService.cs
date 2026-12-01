@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BookingHotel.Bookings;
 using BookingHotel.Identity;
+using BookingHotel.Payments;
 using BookingHotel.Permissions;
 using BookingHotel.Rooms;
 using Microsoft.AspNetCore.Authorization;
@@ -20,7 +21,10 @@ public class FrontdeskRoomRackAppService : FrontdeskAppServiceBase, IFrontdeskRo
     private readonly IRepository<RoomType, Guid> _roomTypeRepository;
     private readonly IRepository<RoomAssignment, Guid> _roomAssignmentRepository;
     private readonly IRepository<Booking, Guid> _bookingRepository;
+    private readonly IRepository<BookingRoomGuest, Guid> _bookingRoomGuestRepository;
+    private readonly IRepository<PaymentTransaction, Guid> _paymentTransactionRepository;
     private readonly FrontdeskStayDomainService _stayDomainService;
+    private readonly BookingPaymentDomainService _paymentDomainService;
 
     public FrontdeskRoomRackAppService(
         IRepository<UserHotelAssignment, Guid> userHotelAssignmentRepository,
@@ -28,14 +32,20 @@ public class FrontdeskRoomRackAppService : FrontdeskAppServiceBase, IFrontdeskRo
         IRepository<RoomType, Guid> roomTypeRepository,
         IRepository<RoomAssignment, Guid> roomAssignmentRepository,
         IRepository<Booking, Guid> bookingRepository,
-        FrontdeskStayDomainService stayDomainService)
+        IRepository<BookingRoomGuest, Guid> bookingRoomGuestRepository,
+        IRepository<PaymentTransaction, Guid> paymentTransactionRepository,
+        FrontdeskStayDomainService stayDomainService,
+        BookingPaymentDomainService paymentDomainService)
         : base(userHotelAssignmentRepository)
     {
         _roomRepository = roomRepository;
         _roomTypeRepository = roomTypeRepository;
         _roomAssignmentRepository = roomAssignmentRepository;
         _bookingRepository = bookingRepository;
+        _bookingRoomGuestRepository = bookingRoomGuestRepository;
+        _paymentTransactionRepository = paymentTransactionRepository;
         _stayDomainService = stayDomainService;
+        _paymentDomainService = paymentDomainService;
     }
 
     public async Task<FrontdeskRoomRackDto> GetAsync(GetFrontdeskRoomRackInputDto input)
@@ -56,6 +66,19 @@ public class FrontdeskRoomRackAppService : FrontdeskAppServiceBase, IFrontdeskRo
             ? await _bookingRepository.GetListAsync(b => bookingIds.Contains(b.Id))
             : new List<Booking>();
         var bookingDict = bookings.ToDictionary(b => b.Id);
+
+        var roomGuests = bookingIds.Count > 0
+            ? await _bookingRoomGuestRepository.GetListAsync(g => bookingIds.Contains(g.BookingId))
+            : new List<BookingRoomGuest>();
+        var paymentTransactions = bookingIds.Count > 0
+            ? await _paymentTransactionRepository.GetListAsync(p => bookingIds.Contains(p.BookingId))
+            : new List<PaymentTransaction>();
+        var paymentsByBooking = paymentTransactions
+            .GroupBy(p => p.BookingId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+        var primaryGuestByBooking = roomGuests
+            .GroupBy(g => g.BookingId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.RoomIndex).First());
 
         var assignmentsByRoom = activeAssignments
             .GroupBy(a => a.RoomId)
@@ -81,18 +104,32 @@ public class FrontdeskRoomRackAppService : FrontdeskAppServiceBase, IFrontdeskRo
 
                 if (linked != null)
                 {
+                    primaryGuestByBooking.TryGetValue(linked.Id, out var primaryGuest);
+                    var displayGuestName = primaryGuest != null && !string.IsNullOrWhiteSpace(primaryGuest.GuestFullName)
+                        ? primaryGuest.GuestFullName.Trim()
+                        : linked.GuestFullName;
+                    var displayGuestPhone = linked.IsBookingForSomeoneElse && !string.IsNullOrWhiteSpace(primaryGuest?.GuestContactInfo)
+                        ? primaryGuest!.GuestContactInfo!
+                        : linked.GuestPhone;
+
+                    paymentsByBooking.TryGetValue(linked.Id, out var linkedPayments);
+                    var paymentSummary = _paymentDomainService.CalculatePaymentSummary(linked.TotalAmount, linkedPayments);
+
                     linkedBooking = new FrontdeskRoomBookingSummaryDto
                     {
                         BookingId = linked.Id,
                         BookingCode = linked.BookingCode,
-                        GuestFullName = linked.GuestFullName,
-                        GuestPhone = linked.GuestPhone,
+                        GuestFullName = displayGuestName,
+                        GuestPhone = displayGuestPhone,
                         CheckInDate = linked.CheckInDate,
                         CheckOutDate = linked.CheckOutDate,
                         BookingStatus = linked.BookingStatus,
                         PaymentStatus = linked.PaymentStatus,
                         TotalAmount = linked.TotalAmount,
                         DepositAmount = linked.DepositAmount,
+                        TotalPaidAmount = paymentSummary.TotalPaidAmount,
+                        OutstandingAmount = paymentSummary.OutstandingAmount,
+                        RoomsCount = Math.Max(1, linked.RoomsCount),
                         GuestCount = guestCapacity,
                         IsIdentityVerified = linked.IsIdentityVerified
                     };

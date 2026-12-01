@@ -1,0 +1,98 @@
+<div class="bh-sim-payment-page py-5">
+  <div class="container">
+    <div class="sim-card card border-0 shadow-sm rounded-4 overflow-hidden mx-auto">
+      <div class="sim-header p-4 text-white">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <span class="badge bg-white text-danger fw-bold px-3 py-2 rounded-pill">
+            <i class="bi bi-shield-lock-fill me-1"></i> Booking Hotel Pay
+          </span>
+          <span class="small opacity-75 font-monospace">{{ transactionCode() }}</span>
+        </div>
+        <h3 class="fw-bold mb-1">{{ '::Payment:SimulatedTitle' | abpLocalization }}</h3>
+        <p class="small opacity-75 mb-0">{{ '::Payment:SimulatedSubtitle' | abpLocalization }}</p>
+      </div>
+
+      <div class="p-4">
+        @if (isInvalidSession()) {
+          <div class="alert alert-danger rounded-3 small mb-3">
+            {{ '::Payment:ResultInvalidMessage' | abpLocalization }}
+          </div>
+          <button type="button" class="btn btn-outline-dark rounded-pill px-4" (click)="goBack()">
+            {{ '::CustomerBooking:ViewMyBookingsButton' | abpLocalization }}
+          </button>
+        } @else {
+          <div class="p-3 rounded-3 bg-light border mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-2 small">
+              <span class="text-muted">{{ '::CustomerBooking:BookingCodeLabel' | abpLocalization }}</span>
+              <strong class="font-monospace text-dark">{{ bookingCode() }}</strong>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="text-muted small">{{ '::Payment:AmountLabel' | abpLocalization }}</span>
+              <span class="fs-4 fw-bold text-danger">{{ amount() | number: '1.0-0' }} ₫</span>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <div class="fw-semibold text-dark small mb-2">
+              {{ '::Payment:SimulatedSelectMethod' | abpLocalization }}
+            </div>
+            <div class="d-flex flex-column gap-2">
+              @for (m of methods; track m.code) {
+                <button
+                  type="button"
+                  class="method-option d-flex align-items-center gap-3 p-3 rounded-3 border text-start"
+                  [class.active]="selectedBankCode() === m.code"
+                  [disabled]="isProcessing()"
+                  (click)="selectedBankCode.set(m.code)"
+                >
+                  <i [class]="m.icon + ' fs-5 text-danger'"></i>
+                  <span class="fw-medium text-dark flex-grow-1">{{ m.labelKey | abpLocalization }}</span>
+                  @if (selectedBankCode() === m.code) {
+                    <i class="bi bi-check-circle-fill text-danger"></i>
+                  }
+                </button>
+              }
+            </div>
+          </div>
+
+          <div class="d-flex flex-column gap-2">
+            <button
+              type="button"
+              class="btn btn-bh-primary rounded-pill py-2 fw-semibold"
+              [disabled]="isProcessing()"
+              (click)="submitOutcome('Success')"
+            >
+              <i class="bi bi-check-circle me-2"></i>
+              {{ (isProcessing() ? '::Payment:SimulatedProcessing' : '::Payment:SimulatedConfirmSuccess') | abpLocalization }}
+            </button>
+
+            <div class="row g-2 mt-1">
+              <div class="col-6">
+                <button
+                  type="button"
+                  class="btn btn-outline-danger rounded-pill w-100 btn-sm py-2"
+                  [disabled]="isProcessing()"
+                  (click)="submitOutcome('Failed')"
+                >
+                  <i class="bi bi-x-circle me-1"></i>
+                  {{ '::Payment:SimulatedSimulateFail' | abpLocalization }}
+                </button>
+              </div>
+              <div class="col-6">
+                <button
+                  type="button"
+                  class="btn btn-outline-secondary rounded-pill w-100 btn-sm py-2"
+                  [disabled]="isProcessing()"
+                  (click)="submitOutcome('Cancelled')"
+                >
+                  <i class="bi bi-arrow-left me-1"></i>
+                  {{ '::Payment:SimulatedCancel' | abpLocalization }}
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</div>

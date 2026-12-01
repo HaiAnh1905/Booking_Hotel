@@ -1,0 +1,88 @@
+<div class="bh-payment-return-page py-5">
+  <div class="container">
+    @if (isVerifying()) {
+      <div class="return-card card border-0 shadow-sm rounded-4 p-5 text-center mx-auto">
+        <bh-loading-spinner></bh-loading-spinner>
+        <p class="text-muted mt-3 mb-0">{{ '::Payment:ReturnVerifying' | abpLocalization }}</p>
+      </div>
+    } @else if (result(); as r) {
+      <div class="return-card card border-0 shadow-sm rounded-4 overflow-hidden mx-auto">
+        <div
+          class="p-4 text-center text-white"
+          [ngClass]="r.isSuccess ? 'return-banner-success' : 'return-banner-fail'"
+        >
+          <div class="result-icon-circle mx-auto mb-3">
+            <i [class]="r.isSuccess ? 'bi bi-check-lg' : 'bi bi-x-lg'"></i>
+          </div>
+          <h3 class="fw-bold mb-1">{{ getTitleKey(r) | abpLocalization }}</h3>
+          <p class="small opacity-75 mb-0">{{ getMessageKey(r) | abpLocalization }}</p>
+        </div>
+
+        <div class="p-4">
+          <div class="p-3 rounded-3 bg-light border mb-4 small">
+            @if (r.bookingCode) {
+              <div class="d-flex justify-content-between py-1">
+                <span class="text-muted">{{ '::CustomerBooking:BookingCodeLabel' | abpLocalization }}</span>
+                <strong class="font-monospace text-dark">{{ r.bookingCode }}</strong>
+              </div>
+            }
+            @if (r.transactionCode) {
+              <div class="d-flex justify-content-between py-1">
+                <span class="text-muted">{{ '::Payment:TransactionCodeLabel' | abpLocalization }}</span>
+                <strong class="font-monospace text-dark">{{ r.transactionCode }}</strong>
+              </div>
+            }
+            @if (r.gatewayTransactionNo) {
+              <div class="d-flex justify-content-between py-1">
+                <span class="text-muted">{{ '::Payment:GatewayRefLabel' | abpLocalization }}</span>
+                <strong class="font-monospace text-dark">{{ r.gatewayTransactionNo }}</strong>
+              </div>
+            }
+            @if (r.amount > 0) {
+              <div class="d-flex justify-content-between py-1 border-top mt-2 pt-2">
+                <span class="text-muted fw-semibold">{{ '::Payment:AmountLabel' | abpLocalization }}</span>
+                <strong class="fs-5 text-danger">{{ r.amount | number: '1.0-0' }} ₫</strong>
+              </div>
+            }
+            @if (r.paidAt) {
+              <div class="d-flex justify-content-between py-1">
+                <span class="text-muted">{{ '::Payment:PaidAtLabel' | abpLocalization }}</span>
+                <strong class="text-dark">{{ r.paidAt | date: 'dd/MM/yyyy HH:mm' }}</strong>
+              </div>
+            }
+          </div>
+
+          <div class="d-flex flex-wrap justify-content-center gap-2">
+            @if (!r.isSuccess && r.bookingId) {
+              <button
+                type="button"
+                class="btn btn-bh-primary rounded-pill px-4 fw-semibold"
+                [disabled]="isRetrying()"
+                (click)="retryPayment()"
+              >
+                <i class="bi bi-arrow-repeat me-1"></i>
+                {{ (isRetrying() ? '::Payment:InitiatingPayment' : '::Payment:RetryPaymentButton') | abpLocalization }}
+              </button>
+            }
+
+            @if (r.bookingId) {
+              <button
+                type="button"
+                class="btn rounded-pill px-4 fw-semibold"
+                [ngClass]="r.isSuccess ? 'btn-bh-primary' : 'btn-outline-dark'"
+                (click)="goToConfirmation()"
+              >
+                <i class="bi bi-receipt me-1"></i>
+                {{ '::Payment:ViewBookingConfirmationButton' | abpLocalization }}
+              </button>
+            }
+
+            <button type="button" class="btn btn-outline-dark rounded-pill px-4" (click)="goToMyBookings()">
+              {{ '::CustomerBooking:ViewMyBookingsButton' | abpLocalization }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</div>

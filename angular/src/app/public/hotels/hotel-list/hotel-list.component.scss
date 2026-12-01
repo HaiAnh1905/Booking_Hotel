@@ -1,0 +1,183 @@
+.bh-hotel-list-page {
+  background-color: #fafbfc;
+
+  .bh-list-search-strip {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    position: sticky;
+    top: 0;
+    z-index: 1030;
+    overflow: visible;
+  }
+
+  .bh-compact-search-wrapper {
+    max-width: 1180px;
+    position: relative;
+    z-index: 30;
+  }
+
+  .form-label {
+    color: #1e293b;
+    font-weight: 500;
+    font-size: 0.875rem;
+  }
+
+  .bh-filter-card {
+    position: sticky;
+    top: 96px;
+  }
+
+  .sort-select {
+    min-width: 190px;
+  }
+
+  .bh-listing-card {
+    cursor: pointer;
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    border: 1px solid #e2e8f0 !important;
+    background-color: #ffffff;
+
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.1) !important;
+      border-color: rgba(153, 0, 0, 0.35) !important;
+    }
+
+    .bh-horizontal-card-inner {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr) 260px;
+      min-height: 205px;
+    }
+
+    .bh-card-visual {
+      min-height: 205px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 85% 20%, rgba(153, 0, 0, 0.45) 0%, transparent 55%),
+        linear-gradient(135deg, #111111 0%, #2b0707 60%, #5c0000 100%);
+      color: #ffffff;
+    }
+
+    .bh-visual-top-row {
+      min-width: 0;
+    }
+
+    .bh-city-badge {
+      display: inline-flex;
+      align-items: center;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+    }
+
+    .bh-card-info {
+      min-width: 0;
+    }
+
+    .bh-card-pricing {
+      border-left: 1px solid #f1f5f9;
+      background-color: #fcfcfd;
+    }
+
+    .bh-amenity-chip {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 500;
+      color: #334155;
+      background-color: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 999px;
+      padding: 0.22rem 0.65rem;
+    }
+
+    .bh-price-updating-chip {
+      display: inline-block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #475569;
+      background-color: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 0.3rem 0.85rem;
+    }
+
+    .bh-view-detail-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      padding: 0.5rem 0.9rem;
+      white-space: nowrap;
+      font-weight: 600;
+    }
+
+    .bh-star-badge {
+      background: rgba(0, 0, 0, 0.65);
+      font-size: 0.72rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      white-space: nowrap;
+    }
+
+    .hotel-code-chip {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.78);
+      background: rgba(255, 255, 255, 0.12);
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+    }
+
+    .desc-clamp {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  }
+
+  .pagination {
+    .page-item.active .page-link {
+      background-color: var(--bh-brand-red, #990000);
+      border-color: var(--bh-brand-red, #990000);
+      color: #ffffff;
+    }
+
+    .page-link {
+      color: #111111;
+    }
+  }
+}
+
+@media (max-width: 991.98px) {
+  .bh-hotel-list-page {
+    .bh-filter-card {
+      position: static;
+    }
+
+    .bh-listing-card .bh-horizontal-card-inner {
+      grid-template-columns: 210px minmax(0, 1fr) 230px;
+    }
+  }
+}
+
+@media (max-width: 767.98px) {
+  .bh-hotel-list-page .bh-listing-card {
+    .bh-horizontal-card-inner {
+      grid-template-columns: 1fr;
+    }
+
+    .bh-card-visual {
+      min-height: 165px;
+    }
+
+    .bh-card-pricing {
+      border-left: none;
+      border-top: 1px solid #f1f5f9;
+    }
+  }
+}

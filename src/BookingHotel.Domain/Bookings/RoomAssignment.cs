@@ -18,6 +18,10 @@ public class RoomAssignment : FullAuditedEntity<Guid>, IMultiTenant
 
     public virtual DateTime ToDate { get; set; }
 
+    public virtual DateTime PlannedCheckInDateTime { get; set; }
+
+    public virtual DateTime PlannedCheckOutDateTime { get; set; }
+
     public virtual bool IsActive { get; set; } = true;
 
     protected RoomAssignment()
@@ -32,7 +36,9 @@ public class RoomAssignment : FullAuditedEntity<Guid>, IMultiTenant
         DateTime fromDate,
         DateTime toDate,
         bool isActive = true,
-        Guid? tenantId = null)
+        Guid? tenantId = null,
+        DateTime? plannedCheckInDateTime = null,
+        DateTime? plannedCheckOutDateTime = null)
         : base(id)
     {
         BookingId = bookingId;
@@ -40,6 +46,8 @@ public class RoomAssignment : FullAuditedEntity<Guid>, IMultiTenant
         RoomTypeId = roomTypeId;
         FromDate = fromDate;
         ToDate = toDate;
+        PlannedCheckInDateTime = plannedCheckInDateTime ?? fromDate.Date.AddHours(14);
+        PlannedCheckOutDateTime = plannedCheckOutDateTime ?? toDate.Date.AddHours(12);
         IsActive = isActive;
         TenantId = tenantId;
     }

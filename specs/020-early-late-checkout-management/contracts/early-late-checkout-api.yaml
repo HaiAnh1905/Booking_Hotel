@@ -1,0 +1,382 @@
+openapi: 3.0.3
+info:
+  title: Booking Hotel — RM-020 Early/Late Check-out & Proactive Stay Alerts API
+  version: 1.0.0
+  description: >
+    Contract-first REST API specification for RM-020: Hotel Check-out Policy configuration,
+    Unified Check-out Preview (Standard / Early / Late), Early Check-out & Manual Refund confirmation,
+    Late Check-out Preview (with next-booking conflict detection & replacement room candidates),
+    Late Check-out Approval/Cancellation, and Proactive Frontdesk Stay Alerts.
+
+paths:
+  /api/app/manager/hotel-profile/checkout-policy:
+    get:
+      summary: Get hotel Early & Late Check-out policy configuration
+      tags: [ManagerHotelProfile]
+      parameters:
+        - name: hotelId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Current hotel checkout policy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HotelCheckOutPolicyDto' }
+    put:
+      summary: Update hotel Early & Late Check-out policy configuration (Manager / TenantAdmin only)
+      tags: [ManagerHotelProfile]
+      parameters:
+        - name: hotelId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateHotelCheckOutPolicyDto' }
+      responses:
+        '200':
+          description: Updated hotel checkout policy
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HotelCheckOutPolicyDto' }
+        '403':
+          description: Forbidden (Receptionist or unassigned hotel)
+
+  /api/app/frontdesk/reservations/{id}/check-out/preview:
+    post:
+      summary: Preview Check-out (automatically classifies Standard, EarlyCheckOut, or LateCheckOut)
+      tags: [FrontdeskReservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Server-authoritative checkout preview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FrontdeskCheckOutPreviewDto' }
+
+  /api/app/frontdesk/reservations/{id}/check-out:
+    post:
+      summary: Confirm Check-out (Standard, Early Check-out, or Overdue Late Check-out)
+      tags: [FrontdeskReservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FrontdeskCheckOutInputDto' }
+      responses:
+        '200':
+          description: Completed booking detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FrontdeskReservationDetailDto' }
+        '400':
+          description: Fee/penalty mismatch with preview, outstanding balance blocked, or invalid state
+        '403':
+          description: Unauthorized fee/penalty waiver or outstanding balance override
+
+  /api/app/frontdesk/reservations/{id}/late-check-out/preview:
+    post:
+      summary: Preview Late Check-out registration with Timeline conflict check and replacement room suggestions
+      tags: [FrontdeskReservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FrontdeskLateCheckOutPreviewInputDto' }
+      responses:
+        '200':
+          description: Late check-out preview with conflict & fee breakdown
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FrontdeskLateCheckOutPreviewDto' }
+
+  /api/app/frontdesk/reservations/{id}/late-check-out/approve:
+    post:
+      summary: Approve Late Check-out registration atomically and extend RoomAssignment timeline
+      tags: [FrontdeskReservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FrontdeskApproveLateCheckOutInputDto' }
+      responses:
+        '200':
+          description: Updated in-house booking detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FrontdeskReservationDetailDto' }
+        '400':
+          description: Conflict still exists, policy disabled, or fee changed since preview
+        '403':
+          description: Unauthorized waiver
+
+  /api/app/frontdesk/reservations/{id}/late-check-out/cancel:
+    post:
+      summary: Cancel pre-approved Late Check-out before StandardCheckOutTime + GraceMinutes
+      tags: [FrontdeskReservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Updated booking detail with reverted fee and timeline
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FrontdeskReservationDetailDto' }
+
+  /api/app/frontdesk/reservations/{id}/confirm-refund:
+    post:
+      summary: Confirm manual refund completed for Early Check-out overpaid booking (Q1)
+      tags: [FrontdeskReservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfirmEarlyCheckOutRefundInputDto' }
+      responses:
+        '200':
+          description: Updated booking detail with RefundStatus = Refunded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FrontdeskReservationDetailDto' }
+
+  /api/app/frontdesk/reservations/stay-alerts:
+    get:
+      summary: Get live proactive stay alerts for Receptionist Topbar bell (scoped to assigned hotel)
+      tags: [FrontdeskReservations]
+      responses:
+        '200':
+          description: Prioritized alert list (Critical -> High -> Warning -> Info)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FrontdeskStayAlertsDto' }
+
+components:
+  schemas:
+    LateCheckOutFeeTierDto:
+      type: object
+      required: [fromTime, toTime, feeType, feeValue]
+      properties:
+        fromTime: { type: string, example: "12:00" }
+        toTime: { type: string, example: "15:00" }
+        feeType: { type: integer, description: "0=Free, 1=PercentageOfLastNight, 2=FixedPerRoom" }
+        feeValue: { type: number, format: decimal }
+
+    HotelCheckOutPolicyDto:
+      type: object
+      properties:
+        hotelId: { type: string, format: uuid }
+        standardCheckOutTime: { type: string, example: "12:00" }
+        checkOutGraceMinutes: { type: integer, example: 15 }
+        checkOutAlertLeadMinutes: { type: integer, example: 60 }
+        allowLateCheckOut: { type: boolean }
+        latestAllowedCheckOutTime: { type: string, example: "21:00" }
+        lateCheckOutTiers:
+          type: array
+          items: { $ref: '#/components/schemas/LateCheckOutFeeTierDto' }
+        earlyCheckOutPenaltyType: { type: integer, description: "0=Free, 1=PercentageOfUnusedNights, 2=OneUnusedNight" }
+        earlyCheckOutPenaltyValue: { type: number, format: decimal }
+
+    UpdateHotelCheckOutPolicyDto:
+      type: object
+      required: [checkOutGraceMinutes, checkOutAlertLeadMinutes, allowLateCheckOut, latestAllowedCheckOutTime, lateCheckOutTiers, earlyCheckOutPenaltyType, earlyCheckOutPenaltyValue]
+      properties:
+        checkOutGraceMinutes: { type: integer, minimum: 0, maximum: 60 }
+        checkOutAlertLeadMinutes: { type: integer, minimum: 15, maximum: 180 }
+        allowLateCheckOut: { type: boolean }
+        latestAllowedCheckOutTime: { type: string, example: "21:00" }
+        lateCheckOutTiers:
+          type: array
+          items: { $ref: '#/components/schemas/LateCheckOutFeeTierDto' }
+        earlyCheckOutPenaltyType: { type: integer }
+        earlyCheckOutPenaltyValue: { type: number, format: decimal }
+
+    FrontdeskCheckOutPreviewDto:
+      type: object
+      properties:
+        bookingId: { type: string, format: uuid }
+        bookingCode: { type: string }
+        mode: { type: integer, description: "0=Standard, 1=EarlyCheckOut, 2=LateCheckOut" }
+        hotelNow: { type: string, format: date-time }
+        standardCheckOutTime: { type: string }
+        effectiveCheckOutDeadline: { type: string, format: date-time }
+        graceMinutes: { type: integer }
+        overdueMinutes: { type: integer }
+        overdueDays: { type: integer }
+        roomsCount: { type: integer }
+        originalCheckOutDate: { type: string, format: date }
+        effectiveCheckOutDate: { type: string, format: date }
+        stayedNights: { type: integer }
+        releasedNights: { type: integer }
+        isNonRefundableRatePlan: { type: boolean }
+        stayedNightsAmount: { type: number, format: decimal }
+        unusedNightsAmount: { type: number, format: decimal }
+        earlyCheckInFee: { type: number, format: decimal }
+        calculatedEarlyCheckOutPenalty: { type: number, format: decimal }
+        existingLateCheckOutFee: { type: number, format: decimal }
+        calculatedLateCheckOutTotalFee: { type: number, format: decimal }
+        calculatedLateCheckOutDeltaFee: { type: number, format: decimal }
+        currentTotalAmount: { type: number, format: decimal }
+        projectedTotalAmount: { type: number, format: decimal }
+        totalPaidAmount: { type: number, format: decimal }
+        projectedOutstandingAmount: { type: number, format: decimal }
+        projectedRefundDueAmount: { type: number, format: decimal }
+        canWaiveFeeOrPenalty: { type: boolean }
+        canCheckoutWithOutstandingBalance: { type: boolean }
+        latestApprovalTicket: { $ref: '#/components/schemas/CheckOutApprovalTicketSummaryDto' }
+
+    FrontdeskCheckOutInputDto:
+      type: object
+      properties:
+        notes: { type: string, maxLength: 500 }
+        expectedFeeOrPenaltyAmount: { type: number, format: decimal }
+        expectedProjectedTotalAmount: { type: number, format: decimal }
+        guestConfirmedFeeOrPenalty: { type: boolean }
+        waiveFeeOrPenalty: { type: boolean }
+        waiveReason: { type: string, maxLength: 500 }
+        allowCheckoutWithOutstandingBalance: { type: boolean }
+        outstandingCheckoutReason: { type: string, maxLength: 500 }
+
+    FrontdeskLateCheckOutPreviewInputDto:
+      type: object
+      required: [requestedCheckOutTime]
+      properties:
+        requestedCheckOutTime: { type: string, example: "15:00" }
+
+    FrontdeskLateCheckOutPreviewDto:
+      type: object
+      properties:
+        bookingId: { type: string, format: uuid }
+        canApprove: { type: boolean }
+        blockReason: { type: string, nullable: true }
+        requestedCheckOutDateTime: { type: string, format: date-time }
+        turnoverBufferMinutes: { type: integer }
+        lastNightUnitRate: { type: number, format: decimal }
+        roomsCount: { type: integer }
+        existingLateCheckOutFee: { type: number, format: decimal }
+        calculatedTotalLateCheckOutFee: { type: number, format: decimal }
+        calculatedDeltaFee: { type: number, format: decimal }
+        projectedTotalAmount: { type: number, format: decimal }
+        projectedOutstandingAmount: { type: number, format: decimal }
+        canWaiveFee: { type: boolean }
+        latestApprovalTicket: { $ref: '#/components/schemas/CheckOutApprovalTicketSummaryDto' }
+        conflicts:
+          type: array
+          items: { $ref: '#/components/schemas/LateCheckOutRoomConflictDto' }
+
+    LateCheckOutRoomConflictDto:
+      type: object
+      properties:
+        roomId: { type: string, format: uuid }
+        roomNumber: { type: string }
+        conflictType: { type: string, enum: [NextBooking, RoomClosure] }
+        nextBookingId: { type: string, format: uuid, nullable: true }
+        nextBookingCode: { type: string, nullable: true }
+        nextGuestFullName: { type: string, nullable: true }
+        nextPlannedCheckInDateTime: { type: string, format: date-time, nullable: true }
+        closureReason: { type: string, nullable: true }
+        replacementRooms:
+          type: array
+          items:
+            type: object
+            properties:
+              roomId: { type: string, format: uuid }
+              roomNumber: { type: string }
+              floor: { type: string }
+              housekeepingStatus: { type: string }
+
+    FrontdeskApproveLateCheckOutInputDto:
+      type: object
+      required: [requestedCheckOutTime, expectedDeltaFee]
+      properties:
+        requestedCheckOutTime: { type: string, example: "15:00" }
+        expectedDeltaFee: { type: number, format: decimal }
+        guestConfirmedFee: { type: boolean }
+        waiveFee: { type: boolean }
+        waiveReason: { type: string, maxLength: 500 }
+
+    ConfirmEarlyCheckOutRefundInputDto:
+      type: object
+      required: [refundMethod]
+      properties:
+        refundMethod: { type: string, maxLength: 128 }
+        notes: { type: string, maxLength: 500 }
+
+    CheckOutApprovalTicketSummaryDto:
+      type: object
+      nullable: true
+      properties:
+        ticketId: { type: string, format: uuid }
+        ticketType: { type: integer }
+        status: { type: integer }
+        amount: { type: number, format: decimal }
+        reason: { type: string }
+        reviewedByManagerName: { type: string, nullable: true }
+        reviewedAt: { type: string, format: date-time, nullable: true }
+        rejectionReason: { type: string, nullable: true }
+
+    FrontdeskStayAlertsDto:
+      type: object
+      properties:
+        hotelId: { type: string, format: uuid }
+        hotelNow: { type: string, format: date-time }
+        totalCount: { type: integer }
+        criticalCount: { type: integer }
+        overdueCount: { type: integer }
+        upcomingCount: { type: integer }
+        noShowRiskCount: { type: integer }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/FrontdeskStayAlertItemDto' }
+
+    FrontdeskStayAlertItemDto:
+      type: object
+      properties:
+        bookingId: { type: string, format: uuid }
+        bookingCode: { type: string }
+        guestFullName: { type: string }
+        guestPhone: { type: string }
+        roomNumbers:
+          type: array
+          items: { type: string }
+        alertType: { type: integer, description: "1=OverdueCheckOut, 2=UpcomingCheckOut, 3=NoShowRisk" }
+        severity: { type: integer, description: "0=Info, 1=Warning, 2=High, 3=Critical" }
+        deadlineDateTime: { type: string, format: date-time }
+        minutesDelta: { type: integer, description: "Positive = minutes overdue, Negative = minutes remaining" }
+        hasSameDayNextBooking: { type: boolean }
+        nextBookingCode: { type: string, nullable: true }
+        hasApprovedLateCheckOut: { type: boolean }
+
+    FrontdeskReservationDetailDto:
+      type: object
+      description: Existing FrontdeskReservationDetailDto extended with EarlyCheckOut, LateCheckOut, and RefundStatus fields.

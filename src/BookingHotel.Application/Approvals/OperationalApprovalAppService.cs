@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using BookingHotel.Approvals.Dtos;
+using BookingHotel.Bookings;
 using BookingHotel.Identity;
 using BookingHotel.Permissions;
 using Microsoft.AspNetCore.Authorization;
@@ -20,13 +21,16 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
 {
     private readonly IRepository<OperationalApprovalTicket, Guid> _ticketRepository;
     private readonly IRepository<UserHotelAssignment, Guid> _assignmentRepository;
+    private readonly IRepository<Booking, Guid> _bookingRepository;
 
     public OperationalApprovalAppService(
         IRepository<OperationalApprovalTicket, Guid> ticketRepository,
-        IRepository<UserHotelAssignment, Guid> assignmentRepository)
+        IRepository<UserHotelAssignment, Guid> assignmentRepository,
+        IRepository<Booking, Guid> bookingRepository)
     {
         _ticketRepository = ticketRepository;
         _assignmentRepository = assignmentRepository;
+        _bookingRepository = bookingRepository;
     }
 
     public virtual async Task<PagedResultDto<OperationalApprovalTicketDto>> GetListAsync(GetApprovalTicketListDto input)
@@ -65,10 +69,14 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
             .Take(input.MaxResultCount);
 
         var items = await AsyncExecuter.ToListAsync(pagedQuery);
+        var bookingIds = items.Where(t => t.BookingId.HasValue).Select(t => t.BookingId!.Value).Distinct().ToList();
+        var bookingCodeMap = bookingIds.Count > 0
+            ? (await _bookingRepository.GetListAsync(b => bookingIds.Contains(b.Id))).ToDictionary(b => b.Id, b => b.BookingCode)
+            : new Dictionary<Guid, string>();
 
         return new PagedResultDto<OperationalApprovalTicketDto>(
             totalCount,
-            items.Select(MapToDto).ToList());
+            items.Select(t => MapToDto(t, t.BookingId.HasValue && bookingCodeMap.TryGetValue(t.BookingId.Value, out var code) ? code : null)).ToList());
     }
 
     public virtual async Task<OperationalApprovalTicketDto> GetAsync(Guid id)
@@ -81,11 +89,53 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
 
         await EnsureUserHasAccessToHotelAsync(ticket.HotelId);
 
-        return MapToDto(ticket);
+        string? bookingCode = null;
+        if (ticket.BookingId.HasValue)
+        {
+            bookingCode = (await _bookingRepository.FindAsync(ticket.BookingId.Value))?.BookingCode;
+        }
+
+        return MapToDto(ticket, bookingCode);
     }
 
     public virtual async Task<OperationalApprovalTicketDto> CreateAsync(CreateApprovalTicketDto input)
     {
+        await EnsureUserHasAccessToHotelAsync(input.HotelId);
+
+        var trimmedReason = input.Reason?.Trim() ?? string.Empty;
+        if (trimmedReason.Length < 5)
+        {
+            throw new BusinessException("BookingHotel:ApprovalTicketReasonRequired");
+        }
+
+        string? bookingCode = null;
+        if (input.BookingId.HasValue)
+        {
+            var booking = await _bookingRepository.FindAsync(input.BookingId.Value);
+            if (booking != null)
+            {
+                if (booking.HotelId != input.HotelId)
+                {
+                    throw new BusinessException("BookingHotel:CrossHotelOperationForbidden");
+                }
+                bookingCode = booking.BookingCode;
+            }
+
+            if (input.TicketType is ApprovalTicketType.EarlyCheckIn or ApprovalTicketType.EarlyCheckOut or ApprovalTicketType.LateCheckOut)
+            {
+                var duplicateExists = await _ticketRepository.AnyAsync(t =>
+                    t.HotelId == input.HotelId &&
+                    t.BookingId == input.BookingId.Value &&
+                    t.TicketType == input.TicketType &&
+                    (t.Status == ApprovalTicketStatus.Pending || t.Status == ApprovalTicketStatus.Approved));
+
+                if (duplicateExists)
+                {
+                    throw new BusinessException("BookingHotel:ApprovalTicketAlreadyExistsForBooking");
+                }
+            }
+        }
+
         var staffId = CurrentUser.Id ?? Guid.NewGuid();
         var staffName = CurrentUser.UserName ?? CurrentUser.Name ?? "Staff";
 
@@ -95,7 +145,7 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
             input.TicketType,
             staffId,
             staffName,
-            input.Reason,
+            trimmedReason,
             CurrentTenant.Id,
             input.BookingId,
             input.FolioId,
@@ -105,7 +155,7 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
 
         await _ticketRepository.InsertAsync(ticket, autoSave: true);
 
-        return MapToDto(ticket);
+        return MapToDto(ticket, bookingCode);
     }
 
     [Authorize(BookingHotelPermissions.Bookings.ApproveException)]
@@ -194,7 +244,7 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
         }
     }
 
-    private static OperationalApprovalTicketDto MapToDto(OperationalApprovalTicket ticket)
+    private static OperationalApprovalTicketDto MapToDto(OperationalApprovalTicket ticket, string? bookingCode = null)
     {
         return new OperationalApprovalTicketDto
         {
@@ -206,6 +256,7 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
             RequestedByStaffId = ticket.RequestedByStaffId,
             RequestedByStaffName = ticket.RequestedByStaffName,
             BookingId = ticket.BookingId,
+            BookingCode = bookingCode,
             FolioId = ticket.FolioId,
             RoomNumber = ticket.RoomNumber,
             Amount = ticket.Amount,

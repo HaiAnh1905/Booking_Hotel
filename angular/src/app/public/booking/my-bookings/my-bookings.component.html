@@ -1,0 +1,649 @@
+<div class="bh-my-bookings-page py-3 py-md-4">
+  <div class="container-fluid px-lg-5">
+    <div class="my-bookings-wrapper mx-auto">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+      <div>
+        <h2 class="fw-bold text-dark mb-1">{{ '::CustomerBooking:MyBookingsTitle' | abpLocalization }}</h2>
+        <p class="text-muted small mb-0">{{ '::CustomerBooking:MyBookingsSubtitle' | abpLocalization }}</p>
+      </div>
+
+      <div class="d-flex align-items-center gap-2 status-filter-wrap">
+        <bh-searchable-select
+          class="status-filter-select"
+          [options]="statusSelectOptions()"
+          [searchable]="false"
+          [clearable]="false"
+          [ngModel]="selectedStatus()"
+          (ngModelChange)="onStatusFilterChange($event)"
+        ></bh-searchable-select>
+      </div>
+    </div>
+
+    @if (isLoading()) {
+      <div class="bg-white rounded-4 shadow-sm py-5">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+    } @else if (bookings().length === 0) {
+      <div class="bg-white rounded-4 shadow-sm p-5">
+        <bh-empty-state
+          iconClass="bi bi-calendar2-week text-danger"
+          titleKey="::CustomerBooking:EmptyMyBookingsTitle"
+          descriptionKey="::CustomerBooking:EmptyMyBookingsDesc"
+          actionButtonKey="::CustomerBooking:ExploreHotelsButton"
+          (action)="exploreHotels()"
+        ></bh-empty-state>
+      </div>
+    } @else {
+      <div class="d-flex flex-column gap-2 bookings-list-stack">
+        @for (item of bookings(); track item.id) {
+          <article class="card border-0 shadow-sm rounded-3 overflow-hidden bh-my-booking-card">
+            <div class="row g-0 align-items-stretch">
+              <div class="col-md-8 col-lg-9 booking-main-col d-flex flex-column justify-content-between gap-2">
+                <div class="booking-header-block">
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="badge bg-dark font-monospace booking-code-badge">{{ item.bookingCode }}</span>
+                    <span class="badge rounded-pill status-pill-sm" [ngClass]="getStatusBadgeClass(item.bookingStatus)">
+                      {{ getBookingStatusKey(item.bookingStatus) | abpLocalization }}
+                    </span>
+                    <span class="badge bg-light text-dark border rounded-pill status-pill-sm">
+                      {{ getPaymentStatusKey(item.paymentStatus) | abpLocalization }}
+                    </span>
+                    @if (item.isEarlyCheckIn) {
+                      <span class="badge bg-warning-subtle text-dark border border-warning rounded-pill status-pill-sm">
+                        <i class="bi bi-sunrise me-1"></i>
+                        {{ '::CustomerBooking:EarlyCheckInBadge' | abpLocalization }}
+                      </span>
+                    }
+                    @if (item.parentBookingCode) {
+                      <span class="badge bg-info-subtle text-dark border border-info rounded-pill status-pill-sm">
+                        <i class="bi bi-link-45deg me-1"></i>
+                        {{ '::CustomerBooking:LinkedBookingFromParentBadge' | abpLocalization: item.parentBookingCode }}
+                      </span>
+                    }
+                  </div>
+
+                  <div class="d-flex flex-wrap align-items-baseline gap-2">
+                    <h6 class="fw-bold text-dark mb-0 booking-hotel-title">{{ item.hotelName }}</h6>
+                    <span class="booking-room-meta">
+                      <i class="bi bi-door-open me-1"></i>
+                      <strong>{{ item.roomTypeName }}</strong>
+                      <span class="meta-dot">·</span>
+                      <span>{{ item.ratePlanName }}</span>
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Highlighted Date Comparison Strip: Stay Schedule (Crimson) vs Booked On (Charcoal) -->
+                <div class="booking-dates-grid">
+                  <!-- Primary Focus: Check-in & Check-out Dates -->
+                  <div class="stay-schedule-panel">
+                    <div class="date-block date-block-checkin">
+                      <span class="date-label date-label-crimson">
+                        <i class="bi bi-calendar-check-fill"></i>
+                        {{ '::Landing:CheckInDate' | abpLocalization }}
+                      </span>
+                      <div class="date-inline-row">
+                        <span class="date-value date-value-crimson">{{ formatIsoDateShort(item.checkInDate) }}</span>
+                        <span class="date-sub">({{ formatWeekday(item.checkInDate) }})</span>
+                      </div>
+                    </div>
+
+                    <div class="stay-connector">
+                      <span class="stay-nights-pill">
+                        <i class="bi bi-moon-stars-fill"></i>
+                        {{ '::PublicDiscovery:RoomsByNightsFormula' | abpLocalization: item.roomsCount.toString() : item.nights.toString() }}
+                      </span>
+                    </div>
+
+                    <div class="date-block date-block-checkout">
+                      <span class="date-label">
+                        <i class="bi bi-calendar-event"></i>
+                        {{ '::Landing:CheckOutDate' | abpLocalization }}
+                      </span>
+                      <div class="date-inline-row date-inline-row-end">
+                        <span class="date-value">{{ formatIsoDateShort(item.checkOutDate) }}</span>
+                        <span class="date-sub">({{ formatWeekday(item.checkOutDate) }})</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Visually Distinct Order Timestamp: Booked On -->
+                  <div class="booked-on-panel">
+                    <span class="date-label date-label-slate">
+                      <i class="bi bi-receipt-cutoff"></i>
+                      {{ '::CustomerBooking:BookedAtLabel' | abpLocalization }}
+                    </span>
+                    <div class="booked-inline-row">
+                      <span class="booked-date-value">{{ item.creationTime | date: 'dd/MM/yyyy' }}</span>
+                      <span class="booked-time-badge">
+                        <i class="bi bi-clock"></i>
+                        {{ item.creationTime | date: 'HH:mm' }}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="col-md-4 col-lg-3 booking-aside-col d-flex flex-column justify-content-between align-items-md-end">
+                <div class="text-md-end w-100">
+                  <div class="price-caption text-muted">{{ '::PublicDiscovery:TotalPayableLabel' | abpLocalization }}</div>
+                  <div class="fw-bold booking-price-value">{{ item.totalAmount | number: '1.0-0' }} ₫</div>
+                  @if ((item.totalPaidAmount ?? 0) > 0) {
+                    <div class="price-sub text-success fw-medium">
+                      {{ '::CustomerBooking:TotalPaidLabel' | abpLocalization }}: {{ item.totalPaidAmount | number: '1.0-0' }} ₫
+                    </div>
+                  }
+                  @if ((item.outstandingAmount ?? 0) > 0 && (item.totalPaidAmount ?? 0) > 0) {
+                    <div class="price-sub text-danger fw-semibold">
+                      {{ '::CustomerBooking:OutstandingBalanceLabel' | abpLocalization }}: {{ item.outstandingAmount | number: '1.0-0' }} ₫
+                    </div>
+                  }
+                  <div class="price-sub text-muted">{{ getPaymentPolicyKey(item.paymentPolicy) | abpLocalization }}</div>
+                </div>
+
+                <div class="booking-actions-stack mt-2">
+                  @if (canPayOnline(item)) {
+                    <button
+                      type="button"
+                      class="btn btn-crimson btn-sm rounded-pill px-3 fw-semibold"
+                      [disabled]="payingBookingId() === item.id"
+                      (click)="payNow(item.id)"
+                    >
+                      <i class="bi bi-wallet2 me-1"></i>
+                      {{ getPayButtonKey(item) | abpLocalization }}
+                    </button>
+                  }
+                  <div class="secondary-actions-row">
+                    @if (canCancelBooking(item)) {
+                      <button
+                        type="button"
+                        class="btn btn-outline-crimson btn-sm rounded-pill px-2 fw-medium"
+                        (click)="openCancelModal(item)"
+                      >
+                        <i class="bi bi-x-circle me-1"></i>
+                        {{ '::CustomerBooking:CancelBookingButton' | abpLocalization }}
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="btn btn-outline-dark btn-sm rounded-pill px-2 fw-medium"
+                      (click)="openDetail(item)"
+                    >
+                      {{ '::CustomerBooking:ViewBookingDetail' | abpLocalization }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+        }
+      </div>
+    }
+    </div>
+  </div>
+
+  <!-- Read-Only Booking Detail Modal -->
+  <bh-modal
+    [isOpen]="detailModalOpen()"
+    [config]="detailModalConfig"
+    (isOpenChange)="detailModalOpen.set($event)"
+    (confirm)="closeDetail()"
+    (cancel)="closeDetail()"
+  >
+    @if (isLoadingDetail()) {
+      <div class="py-4">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+    } @else if (selectedDetail(); as d) {
+      <div class="d-flex flex-column gap-3 small">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-2 border-bottom">
+          <div>
+            <span class="text-muted me-1">{{ '::CustomerBooking:BookingCodeLabel' | abpLocalization }}:</span>
+            <strong class="font-monospace fs-6 text-danger">{{ d.bookingCode }}</strong>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <span class="badge rounded-pill" [ngClass]="getStatusBadgeClass(d.bookingStatus)">
+              {{ getBookingStatusKey(d.bookingStatus) | abpLocalization }}
+            </span>
+            <span class="badge bg-light text-dark border rounded-pill">
+              {{ getPaymentStatusKey(d.paymentStatus) | abpLocalization }}
+            </span>
+            @if (d.isEarlyCheckIn) {
+              <span class="badge bg-warning-subtle text-dark border border-warning rounded-pill">
+                <i class="bi bi-sunrise me-1"></i>
+                {{ '::CustomerBooking:EarlyCheckInBadge' | abpLocalization }}
+              </span>
+            }
+          </div>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="fw-bold text-dark mb-1">{{ d.hotelName }}</div>
+            <div class="text-secondary">{{ d.hotelAddress }}, {{ d.hotelCity }}</div>
+            @if (d.hotelPhone) {
+              <div class="text-secondary">{{ d.hotelPhone }}</div>
+            }
+          </div>
+          <div class="col-md-6">
+            <div class="mb-1"><strong>{{ d.roomTypeName }}</strong> · {{ d.ratePlanName }}</div>
+            <div class="text-secondary">
+              {{ '::PublicDiscovery:RoomsByNightsFormula' | abpLocalization: d.roomsCount.toString() : d.nights.toString() }}
+            </div>
+            @if (d.actualCheckInTime) {
+              <div class="text-success fw-semibold mt-1">
+                <i class="bi bi-clock-history me-1"></i>
+                {{ '::CustomerBooking:ActualCheckInTimeLabel' | abpLocalization }}: {{ d.actualCheckInTime | date: 'dd/MM/yyyy HH:mm' }}
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="booking-dates-grid modal-dates-grid">
+          <div class="stay-schedule-panel">
+            <div class="date-block date-block-checkin">
+              <span class="date-label date-label-crimson">
+                <i class="bi bi-calendar-check-fill"></i>
+                {{ '::Landing:CheckInDate' | abpLocalization }}
+              </span>
+              <div class="date-value date-value-crimson">{{ formatIsoDateShort(d.checkInDate) }}</div>
+              <div class="date-sub">{{ formatWeekday(d.checkInDate) }} · {{ d.standardCheckInTime }}</div>
+            </div>
+
+            <div class="stay-connector">
+              <div class="connector-track" aria-hidden="true">
+                <span class="connector-line"></span>
+                <i class="bi bi-arrow-right-short"></i>
+              </div>
+            </div>
+
+            <div class="date-block date-block-checkout">
+              <span class="date-label">
+                <i class="bi bi-calendar-event"></i>
+                {{ '::Landing:CheckOutDate' | abpLocalization }}
+              </span>
+              <div class="date-value">{{ formatIsoDateShort(d.checkOutDate) }}</div>
+              <div class="date-sub">{{ formatWeekday(d.checkOutDate) }} · {{ d.standardCheckOutTime }}</div>
+            </div>
+          </div>
+
+          <div class="booked-on-panel">
+            <span class="date-label date-label-slate">
+              <i class="bi bi-receipt-cutoff"></i>
+              {{ '::CustomerBooking:BookedAtLabel' | abpLocalization }}
+            </span>
+            <div class="booked-date-value">{{ d.creationTime | date: 'dd/MM/yyyy' }}</div>
+            <div class="booked-time-badge">
+              <i class="bi bi-clock"></i>
+              {{ d.creationTime | date: 'HH:mm' }}
+            </div>
+          </div>
+        </div>
+
+        <div class="row g-3 pt-2 border-top">
+          <div class="col-md-6">
+            <div class="fw-semibold text-dark mb-1">{{ '::CustomerBooking:BookerSectionTitle' | abpLocalization }}</div>
+            <div>{{ d.bookerFullName }}</div>
+            <div class="text-secondary">{{ d.bookerEmail }} · {{ d.bookerPhone }}</div>
+          </div>
+          <div class="col-md-6">
+            <div class="fw-semibold text-dark mb-1">{{ '::CustomerBooking:GuestSectionTitle' | abpLocalization }}</div>
+            @for (rg of d.roomGuests; track rg.roomIndex) {
+              <div>
+                <span class="text-muted">{{ '::CustomerBooking:RoomGuestTitle' | abpLocalization: rg.roomIndex.toString() }}:</span>
+                <strong class="ms-1">{{ rg.guestFullName }}</strong>
+              </div>
+            }
+          </div>
+        </div>
+
+        @if (d.specialRequests) {
+          <div class="p-2 px-3 rounded-3 bg-light border">
+            <div class="fw-semibold text-dark">{{ '::CustomerBooking:SpecialRequestsTitle' | abpLocalization }}</div>
+            <div class="text-secondary">{{ d.specialRequests }}</div>
+          </div>
+        }
+
+        <div class="pt-2 border-top d-flex flex-column gap-1">
+          @if (d.isEarlyCheckIn) {
+            <div class="d-flex justify-content-between align-items-center">
+              @if (d.earlyCheckInWaived) {
+                <span class="text-muted">{{ '::CustomerBooking:EarlyCheckInWaivedLabel' | abpLocalization }}</span>
+                <span class="fw-semibold text-success">0 ₫</span>
+              } @else if ((d.earlyCheckInFee ?? 0) > 0) {
+                <span class="text-muted">{{ '::CustomerBooking:EarlyCheckInFeeLabel' | abpLocalization }}</span>
+                <span class="fw-semibold text-dark">+{{ d.earlyCheckInFee | number: '1.0-0' }} ₫</span>
+              }
+            </div>
+          }
+          @if (d.isEarlyCheckOut) {
+            @if ((d.earlyCheckOutPenaltyAmount ?? 0) > 0) {
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted">{{ '::CustomerBooking:EarlyCheckOutPenaltyLabel' | abpLocalization }}</span>
+                <span class="fw-semibold text-dark">{{ d.earlyCheckOutPenaltyAmount | number: '1.0-0' }} ₫</span>
+              </div>
+            }
+            @if ((d.earlyCheckOutRefundDueAmount ?? 0) > 0) {
+              <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted">{{ '::CustomerBooking:EarlyCheckOutRefundDueLabel' | abpLocalization }}</span>
+                <span class="fw-semibold text-success">{{ d.earlyCheckOutRefundDueAmount | number: '1.0-0' }} ₫</span>
+              </div>
+            }
+          }
+          @if (d.isLateCheckOut) {
+            <div class="d-flex justify-content-between align-items-center">
+              @if (d.lateCheckOutWaived) {
+                <span class="text-muted">{{ '::CustomerBooking:LateCheckOutWaivedLabel' | abpLocalization }}</span>
+                <span class="fw-semibold text-success">0 ₫</span>
+              } @else if ((d.lateCheckOutFee ?? 0) > 0) {
+                <span class="text-muted">{{ '::CustomerBooking:LateCheckOutFeeLabel' | abpLocalization }}</span>
+                <span class="fw-semibold text-dark">+{{ d.lateCheckOutFee | number: '1.0-0' }} ₫</span>
+              }
+            </div>
+          }
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="fw-bold text-dark">{{ '::PublicDiscovery:TotalPayableLabel' | abpLocalization }}</span>
+            <span class="fs-5 fw-bold text-danger">{{ d.totalAmount | number: '1.0-0' }} ₫</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted">{{ '::CustomerBooking:TotalPaidLabel' | abpLocalization }}</span>
+            <span class="fw-semibold text-success">{{ (d.totalPaidAmount ?? 0) | number: '1.0-0' }} ₫</span>
+          </div>
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="text-muted">{{ '::CustomerBooking:OutstandingBalanceLabel' | abpLocalization }}</span>
+            <span class="fw-bold" [class.text-danger]="(d.outstandingAmount ?? 0) > 0">
+              {{ (d.outstandingAmount ?? 0) | number: '1.0-0' }} ₫
+            </span>
+          </div>
+        </div>
+
+        @if ((d.linkedBookings?.length ?? 0) > 0) {
+          <div class="p-3 rounded-3 border bg-light d-flex flex-column gap-2">
+            <div class="fw-semibold text-dark">
+              <i class="bi bi-link-45deg me-1 text-danger"></i>
+              {{ '::CustomerBooking:LinkedStayGroupLabel' | abpLocalization }}
+            </div>
+            @for (lb of d.linkedBookings; track lb.bookingId) {
+              <div class="d-flex justify-content-between align-items-center p-2 rounded-2 bg-white border">
+                <div>
+                  <span class="font-monospace fw-bold text-danger">{{ lb.bookingCode }}</span>
+                  <span class="text-muted ms-2">{{ lb.roomTypeName }} ({{ lb.roomsCount }})</span>
+                  <div class="text-muted" style="font-size: 0.78rem;">
+                    {{ formatIsoDateShort(lb.checkInDate) }} → {{ formatIsoDateShort(lb.checkOutDate) }}
+                  </div>
+                </div>
+                <div class="text-end">
+                  <div class="fw-bold">{{ lb.totalAmount | number: '1.0-0' }} ₫</div>
+                  @if (lb.outstandingAmount > 0) {
+                    <div class="text-danger" style="font-size: 0.76rem;">
+                      {{ '::CustomerBooking:OutstandingBalanceLabel' | abpLocalization }}: {{ lb.outstandingAmount | number: '1.0-0' }} ₫
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+
+        @if ((d.roomAdditions?.length ?? 0) > 0) {
+          <div class="p-3 rounded-3 border bg-light d-flex flex-column gap-2">
+            <div class="fw-semibold text-dark">
+              <i class="bi bi-door-open me-1 text-danger"></i>
+              {{ '::CustomerBooking:RoomAdditionsHistoryTitle' | abpLocalization }}
+            </div>
+            @for (add of d.roomAdditions; track add.id) {
+              <div class="d-flex justify-content-between align-items-center p-2 rounded-2 bg-white border">
+                <div>
+                  <div class="fw-semibold">
+                    {{ add.roomTypeNameSnapshot }} × {{ add.addedRoomsCount }}
+                    <span class="badge bg-light text-dark border ms-1">
+                      @if (add.linkedBookingCode) {
+                        {{ '::CustomerBooking:RoomAdditionModeLinked' | abpLocalization: add.linkedBookingCode }}
+                      } @else {
+                        {{ '::CustomerBooking:RoomAdditionModeMerge' | abpLocalization }}
+                      }
+                    </span>
+                  </div>
+                  <div class="text-muted" style="font-size: 0.78rem;">
+                    {{ formatIsoDateShort(add.checkInDate) }} → {{ formatIsoDateShort(add.checkOutDate) }}
+                    @if (add.assignedRoomNumbersSnapshot) {
+                      · {{ add.assignedRoomNumbersSnapshot }}
+                    }
+                  </div>
+                </div>
+                <div class="fw-bold text-danger">+{{ add.additionalAmount | number: '1.0-0' }} ₫</div>
+              </div>
+            }
+          </div>
+        }
+
+        @if (d.cancellationReason) {
+          <div class="p-2 px-3 rounded-3 bg-danger-subtle border border-danger-subtle text-danger-emphasis">
+            <div class="fw-semibold">
+              <i class="bi bi-x-octagon me-1"></i>
+              {{ '::CustomerBooking:CancellationReasonLabel' | abpLocalization }}
+            </div>
+            <div>{{ d.cancellationReason }}</div>
+          </div>
+        }
+
+        @if (d.bookingStatus === BookingStatus.Cancelled && ((d.totalPaidAmount ?? 0) > 0 || (d.cancellationRefundDueAmount ?? 0) > 0)) {
+          <div
+            class="p-2 px-3 rounded-3 border d-flex flex-column gap-1"
+            [ngClass]="
+              (d.cancellationRefundDueAmount ?? 0) > 0
+                ? 'bg-success-subtle border-success-subtle text-success-emphasis'
+                : 'bg-warning-subtle border-warning-subtle text-warning-emphasis'
+            "
+          >
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="fw-semibold">
+                <i class="bi bi-cash-coin me-1"></i>
+                {{ '::CustomerBooking:CancellationRefundDueLabel' | abpLocalization }}
+              </span>
+              <span class="fw-bold">{{ (d.cancellationRefundDueAmount ?? 0) | number: '1.0-0' }} ₫</span>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <span>{{ '::CustomerBooking:CancellationRefundStatusLabel' | abpLocalization }}</span>
+              <span class="fw-semibold">
+                @if ((d.cancellationRefundDueAmount ?? 0) <= 0) {
+                  {{ '::CustomerBooking:CancellationRefundStatusNone' | abpLocalization }}
+                } @else if (d.cancellationRefundStatus === 2) {
+                  {{ '::CustomerBooking:EarlyCheckOutRefundStatusRefunded' | abpLocalization }}
+                } @else {
+                  {{ '::CustomerBooking:EarlyCheckOutRefundStatusPending' | abpLocalization }}
+                }
+              </span>
+            </div>
+          </div>
+        }
+
+        @if (canPayOnline(d) || canCancelBooking(d)) {
+          <div class="d-flex flex-wrap justify-content-end gap-2 pt-1">
+            @if (canCancelBooking(d)) {
+              <button
+                type="button"
+                class="btn btn-outline-danger btn-sm rounded-pill px-4 fw-semibold"
+                (click)="openCancelModal(d)"
+              >
+                <i class="bi bi-x-circle me-1"></i>
+                {{ '::CustomerBooking:CancelBookingButton' | abpLocalization }}
+              </button>
+            }
+            @if (canPayOnline(d)) {
+              <button
+                type="button"
+                class="btn btn-danger btn-sm rounded-pill px-4 fw-semibold"
+                [disabled]="payingBookingId() === d.id"
+                (click)="payNow(d.id)"
+              >
+                <i class="bi bi-wallet2 me-1"></i>
+                {{ getPayButtonKey(d) | abpLocalization }}
+              </button>
+            }
+          </div>
+        }
+
+        @if (d.stayExtensions && d.stayExtensions.length > 0) {
+          <div class="pt-2 border-top">
+            <div class="fw-semibold text-dark mb-2">{{ '::CustomerBooking:StayExtensionsTitle' | abpLocalization }}</div>
+            <div class="d-flex flex-column gap-2">
+              @for (ext of d.stayExtensions; track ext.id) {
+                <div class="d-flex justify-content-between align-items-center p-2 rounded-3 bg-light border">
+                  <div>
+                    <div class="fw-semibold">
+                      {{ formatIsoDateShort(ext.previousCheckOutDate) }} → {{ formatIsoDateShort(ext.newCheckOutDate) }}
+                      <span class="badge bg-dark ms-1">+{{ ext.addedNights }}</span>
+                    </div>
+                    <div class="text-muted" style="font-size: 0.75rem;">
+                      {{ ext.ratePlanNameSnapshot }} · {{ ext.creationTime | date: 'dd/MM/yyyy HH:mm' }}
+                    </div>
+                  </div>
+                  <div class="text-end">
+                    <div class="fw-bold text-danger">+{{ ext.additionalAmount | number: '1.0-0' }} ₫</div>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        @if (d.paymentTransactions && d.paymentTransactions.length > 0) {
+          <div class="pt-2 border-top">
+            <div class="fw-semibold text-dark mb-2">{{ '::Payment:HistoryTitle' | abpLocalization }}</div>
+            <div class="d-flex flex-column gap-2">
+              @for (tx of d.paymentTransactions; track tx.id) {
+                <div class="d-flex justify-content-between align-items-center p-2 rounded-3 bg-light border">
+                  <div>
+                    <span class="font-monospace fw-semibold me-2">{{ tx.transactionCode }}</span>
+                    <span class="text-muted">{{ getPaymentMethodKey(tx.method) | abpLocalization }}</span>
+                    @if (tx.paidAt) {
+                      <div class="text-muted" style="font-size: 0.75rem;">{{ tx.paidAt | date: 'dd/MM/yyyy HH:mm' }}</div>
+                    }
+                  </div>
+                  <div class="text-end">
+                    <div class="fw-bold">{{ tx.amount | number: '1.0-0' }} ₫</div>
+                    <span
+                      class="badge rounded-pill"
+                      [ngClass]="tx.status === PaymentTransactionStatus.Succeeded ? 'bg-success' : 'bg-secondary'"
+                    >
+                      {{ getTxStatusKey(tx.status) | abpLocalization }}
+                    </span>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </bh-modal>
+
+  <!-- Customer Self-Cancellation Modal -->
+  <bh-modal
+    [isOpen]="cancelModalOpen()"
+    [config]="cancelModalConfig"
+    [busy]="isCancelling()"
+    (isOpenChange)="cancelModalOpen.set($event)"
+    (confirm)="submitCancel()"
+    (cancel)="closeCancelModal()"
+  >
+    @if (cancelTarget(); as target) {
+      <div class="d-flex flex-column gap-3 small">
+        <div class="p-3 rounded-3 bg-light border d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <div class="fw-bold text-dark">
+              <span class="font-monospace text-danger me-2">{{ target.bookingCode }}</span>
+              {{ target.hotelName }}
+            </div>
+            <div class="text-secondary mt-1">
+              {{ target.roomTypeName }} · {{ formatIsoDateShort(target.checkInDate) }} → {{ formatIsoDateShort(target.checkOutDate) }}
+            </div>
+          </div>
+          <div class="text-end">
+            <div class="fw-bold text-danger">{{ target.totalAmount | number: '1.0-0' }} ₫</div>
+            @if ((target.totalPaidAmount ?? 0) > 0) {
+              <div class="text-success" style="font-size: 0.78rem;">
+                {{ '::CustomerBooking:TotalPaidLabel' | abpLocalization }}: {{ target.totalPaidAmount | number: '1.0-0' }} ₫
+              </div>
+            }
+          </div>
+        </div>
+
+        <!-- Dynamic Cancellation Policy Notice (Backend-Authoritative) -->
+        @if (getCancelPolicyType(target) === 'free') {
+          <div class="alert alert-success py-2 px-3 mb-0 d-flex align-items-start gap-2">
+            <i class="bi bi-check-circle-fill mt-1"></i>
+            <span>{{ '::CustomerBooking:CancelPolicyFreeNotice' | abpLocalization }}</span>
+          </div>
+        } @else if (getCancelPolicyType(target) === 'refundable') {
+          <div class="alert alert-info py-2 px-3 mb-0 d-flex align-items-start gap-2">
+            <i class="bi bi-info-circle-fill mt-1"></i>
+            <span>
+              {{
+                '::CustomerBooking:CancelPolicyRefundableNotice'
+                  | abpLocalization: getCancelCutoffHours(target) : formatAmountVnd(getCancelRefundAmount(target))
+              }}
+            </span>
+          </div>
+        } @else if (getCancelPolicyType(target) === 'pastCutoff') {
+          <div class="alert alert-warning py-2 px-3 mb-0 d-flex align-items-start gap-2">
+            <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+            <span>
+              {{
+                '::CustomerBooking:CancelPolicyPastCutoffNotice'
+                  | abpLocalization: getCancelCutoffHours(target) : formatAmountVnd(target.totalPaidAmount)
+              }}
+            </span>
+          </div>
+        } @else {
+          <div class="alert alert-warning py-2 px-3 mb-0 d-flex align-items-start gap-2">
+            <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+            <span>
+              {{
+                '::CustomerBooking:CancelPolicyNonRefundableNotice'
+                  | abpLocalization: formatAmountVnd(target.totalPaidAmount)
+              }}
+            </span>
+          </div>
+        }
+
+        <div class="alert alert-danger py-2 px-3 mb-0 d-flex align-items-start gap-2">
+          <i class="bi bi-exclamation-octagon-fill mt-1"></i>
+          <span>{{ '::CustomerBooking:CancelWarningPermanent' | abpLocalization }}</span>
+        </div>
+
+        <div>
+          <label class="form-label fw-semibold text-dark mb-2">
+            {{ '::CustomerBooking:CancelReasonLabel' | abpLocalization }}
+            <span class="text-danger fw-normal">*</span>
+          </label>
+
+          <div class="cancel-presets-wrap mb-2">
+            <span class="presets-hint">{{ '::CustomerBooking:CancelQuickReasonHint' | abpLocalization }}</span>
+            @for (preset of cancelReasonPresets(); track preset) {
+              <button
+                type="button"
+                class="cancel-preset-chip"
+                [class.active]="isCancelPresetActive(preset)"
+                (click)="selectCancelPreset(preset)"
+              >
+                <i class="bi" [ngClass]="isCancelPresetActive(preset) ? 'bi-check2' : 'bi-plus'"></i>
+                {{ preset }}
+              </button>
+            }
+          </div>
+
+          <textarea
+            rows="3"
+            maxlength="500"
+            class="form-control"
+            [placeholder]="'::CustomerBooking:CancelReasonPlaceholder' | abpLocalization"
+            [ngModel]="cancelReason()"
+            (ngModelChange)="cancelReason.set($event)"
+          ></textarea>
+        </div>
+      </div>
+    }
+  </bh-modal>
+</div>

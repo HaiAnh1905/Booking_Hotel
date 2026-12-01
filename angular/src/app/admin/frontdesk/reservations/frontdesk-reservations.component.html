@@ -111,45 +111,100 @@
 
         <ng-container *ngIf="column.field === 'room'">
           <div class="cell-primary">{{ item.roomTypeName || '—' }}</div>
-          <div class="cell-sub">
-            <span *ngIf="item.assignedRoomNumber" class="room-chip">{{ item.assignedRoomNumber }}</span>
-            <span *ngIf="!item.assignedRoomNumber" class="text-muted">{{ 'Frontdesk:Unassigned' | abpLocalization }}</span>
+          <div class="cell-sub d-flex flex-wrap gap-1 align-items-center">
+            <ng-container *ngIf="item.assignedRoomNumbers && item.assignedRoomNumbers.length > 0; else singleOrEmptyRoom">
+              <span *ngFor="let rn of item.assignedRoomNumbers" class="room-chip">{{ rn }}</span>
+            </ng-container>
+            <ng-template #singleOrEmptyRoom>
+              <span *ngIf="item.assignedRoomNumber" class="room-chip">{{ item.assignedRoomNumber }}</span>
+              <span
+                *ngIf="!item.assignedRoomNumber && (item.bookingStatus === BookingStatus.Cancelled || item.bookingStatus === BookingStatus.NoShow)"
+                class="text-muted">
+                —
+              </span>
+              <span
+                *ngIf="!item.assignedRoomNumber && item.bookingStatus !== BookingStatus.Cancelled && item.bookingStatus !== BookingStatus.NoShow"
+                class="text-muted">
+                {{ 'Frontdesk:Unassigned' | abpLocalization }}
+              </span>
+            </ng-template>
+            <span
+              *ngIf="item.roomAssignmentStatus === RoomAssignmentStatus.PartiallyAssigned"
+              class="room-chip"
+              style="background: #fef3c7; color: #92400e; border-color: #f59e0b;">
+              {{ 'Frontdesk:PartiallyAssigned' | abpLocalization }}
+              ({{ 'Frontdesk:AssignedProgress' | abpLocalization: ((item.assignedRoomNumbers?.length ?? (item.assignedRoomNumber ? 1 : 0)) + ''): ((item.roomsCount ?? 1) + '') }})
+            </span>
+            <span
+              *ngIf="item.roomAssignmentStatus !== RoomAssignmentStatus.PartiallyAssigned && (item.roomsCount ?? 1) > 1"
+              class="text-muted"
+              style="font-size: 0.75rem;">
+              ({{ 'Frontdesk:AssignedProgress' | abpLocalization: ((item.assignedRoomNumbers?.length ?? (item.assignedRoomNumber ? 1 : 0)) + ''): ((item.roomsCount ?? 1) + '') }})
+            </span>
           </div>
         </ng-container>
 
         <ng-container *ngIf="column.field === 'dates'">
-          <div class="cell-primary">{{ item.checkInDate | date:'dd/MM/yyyy' }} → {{ item.checkOutDate | date:'dd/MM/yyyy' }}</div>
+          <div class="cell-primary dates-nowrap">{{ item.checkInDate | date:'dd/MM' }} → {{ item.checkOutDate | date:'dd/MM/yyyy' }}</div>
         </ng-container>
 
         <ng-container *ngIf="column.field === 'status'">
-          <bh-status-badge [variant]="getStatusVariant(item.bookingStatus)">
-            {{ ('Frontdesk:BookingStatus_' + item.bookingStatus) | abpLocalization }}
-          </bh-status-badge>
+          <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px;">
+            <bh-status-badge [variant]="getStatusVariant(item.bookingStatus)">
+              {{ ('Frontdesk:BookingStatus_' + item.bookingStatus) | abpLocalization }}
+            </bh-status-badge>
+            <span
+              *ngIf="item.isEarlyCheckIn"
+              class="room-chip"
+              style="background: #dcfce7; color: #166534; border-color: #86efac; font-size: 0.7rem;">
+              <i class="fa-solid fa-sun me-1"></i>{{ 'Frontdesk:EarlyCheckInBadge' | abpLocalization }}
+            </span>
+          </div>
         </ng-container>
 
         <ng-container *ngIf="column.field === 'payment'">
-          <div class="cell-primary">{{ item.totalAmount | number }} ₫</div>
+          <div class="cell-primary dates-nowrap">{{ item.totalAmount | number }} ₫</div>
           <div class="cell-sub">{{ ('Frontdesk:PaymentStatus_' + item.paymentStatus) | abpLocalization }}</div>
+          <div
+            *ngIf="item.outstandingAmount > 0 && item.bookingStatus !== BookingStatus.Cancelled && item.bookingStatus !== BookingStatus.Rejected && item.bookingStatus !== BookingStatus.NoShow"
+            class="cell-sub text-danger fw-semibold dates-nowrap">
+            {{ 'Frontdesk:OutstandingAmount' | abpLocalization }}: {{ item.outstandingAmount | number }} ₫
+          </div>
         </ng-container>
 
         <ng-container *ngIf="column.field === 'actions'">
           <div class="row-actions">
-            <button type="button" class="icon-btn" (click)="openDetail(item.id)" [title]="'Frontdesk:ViewReservation' | abpLocalization">
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="openDetail(item.id)"
+              [title]="'Frontdesk:ViewReservation' | abpLocalization">
               <i class="fa-solid fa-eye"></i>
             </button>
             <button
               *ngIf="item.bookingStatus === BookingStatus.Confirmed"
               type="button"
-              class="btn-frontdesk-primary btn-xs"
+              class="icon-btn icon-btn-checkin"
+              [disabled]="!canCheckInNow(item.checkInDate, item.checkOutDate)"
+              [title]="!canCheckInNow(item.checkInDate, item.checkOutDate) ? ('Frontdesk:CheckInNotYetAvailable' | abpLocalization: formatDateShort(item.checkInDate)) : ('RoomRack:CheckInAction' | abpLocalization)"
               (click)="goToCheckIn(item.id)">
-              {{ 'RoomRack:CheckInAction' | abpLocalization }}
+              <i class="fa-solid fa-user-check"></i>
+            </button>
+            <button
+              *ngIf="canExtendStay(item)"
+              type="button"
+              class="icon-btn icon-btn-extend"
+              [title]="'Frontdesk:ActionExtendStay' | abpLocalization"
+              (click)="openExtendStayModal(item)">
+              <i class="fa-solid fa-calendar-plus"></i>
             </button>
             <button
               *ngIf="item.bookingStatus === BookingStatus.CheckedIn"
               type="button"
-              class="btn-checkout-sm btn-xs"
+              class="icon-btn icon-btn-checkout"
+              [title]="'RoomRack:CheckOutAction' | abpLocalization"
               (click)="goToCheckOut(item.id)">
-              {{ 'RoomRack:CheckOutAction' | abpLocalization }}
+              <i class="fa-solid fa-door-open"></i>
             </button>
           </div>
         </ng-container>
@@ -177,13 +232,29 @@
           <span class="detail-code">{{ d.bookingCode }}</span>
           <div class="detail-dates">{{ d.checkInDate | date:'dd/MM/yyyy' }} → {{ d.checkOutDate | date:'dd/MM/yyyy' }}</div>
         </div>
-        <bh-status-badge [variant]="getStatusVariant(d.bookingStatus)">
-          {{ ('Frontdesk:BookingStatus_' + d.bookingStatus) | abpLocalization }}
-        </bh-status-badge>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
+          <bh-status-badge [variant]="getStatusVariant(d.bookingStatus)">
+            {{ ('Frontdesk:BookingStatus_' + d.bookingStatus) | abpLocalization }}
+          </bh-status-badge>
+          <span
+            *ngIf="d.isEarlyCheckIn"
+            class="room-chip"
+            style="background: #dcfce7; color: #166534; border-color: #86efac; font-size: 0.75rem;">
+            <i class="fa-solid fa-sun me-1"></i>{{ 'Frontdesk:EarlyCheckInBadge' | abpLocalization }}
+          </span>
+        </div>
       </div>
 
       <!-- Action Buttons (Strict RM-012 Scope: Confirm, Assign/Change Room, Edit Info, Cancel, Check-in/out; NO Reject/No-Show/Price edit) -->
       <div class="drawer-action-bar">
+        <button
+          *ngIf="canMarkPaid(d)"
+          type="button"
+          class="btn-frontdesk-primary"
+          (click)="openMarkPaidModal()">
+          <i class="fa-solid fa-money-bill-wave"></i> {{ 'Frontdesk:ActionMarkPaid' | abpLocalization }}
+        </button>
+
         <button
           *ngIf="d.bookingStatus === BookingStatus.PendingConfirmation"
           type="button"
@@ -193,11 +264,19 @@
         </button>
 
         <button
-          *ngIf="d.bookingStatus === BookingStatus.PendingConfirmation || d.bookingStatus === BookingStatus.Confirmed || d.bookingStatus === BookingStatus.CheckedIn"
+          *ngIf="d.bookingStatus === BookingStatus.PendingPayment || d.bookingStatus === BookingStatus.PendingConfirmation || d.bookingStatus === BookingStatus.Confirmed"
           type="button"
           class="btn-frontdesk-outline"
           (click)="openAssignRoomModal()">
-          <i class="fa-solid fa-key"></i> {{ 'Frontdesk:ActionAssignRoom' | abpLocalization }}
+          <i class="fa-solid fa-key"></i> {{ 'Frontdesk:ActionManageRooms' | abpLocalization }}
+        </button>
+
+        <button
+          *ngIf="d.bookingStatus === BookingStatus.CheckedIn && getAssignedRoomIds(d).length === 1"
+          type="button"
+          class="btn-frontdesk-outline"
+          (click)="openAssignRoomModal()">
+          <i class="fa-solid fa-right-left"></i> {{ 'Frontdesk:ActionReassignRoom' | abpLocalization }}
         </button>
 
         <button
@@ -212,8 +291,50 @@
           *ngIf="d.bookingStatus === BookingStatus.Confirmed"
           type="button"
           class="btn-frontdesk-primary"
+          [disabled]="!canCheckInNow(d.checkInDate, d.checkOutDate)"
+          [title]="!canCheckInNow(d.checkInDate, d.checkOutDate) ? ('Frontdesk:CheckInNotYetAvailable' | abpLocalization: formatDateShort(d.checkInDate)) : ''"
           (click)="goToCheckIn(d.id)">
           <i class="fa-solid fa-user-check"></i> {{ 'RoomRack:CheckInAction' | abpLocalization }}
+        </button>
+
+        <button
+          *ngIf="canExtendStay(d)"
+          type="button"
+          class="btn-frontdesk-primary"
+          (click)="openExtendStayModal(d)">
+          <i class="fa-solid fa-calendar-plus"></i> {{ 'Frontdesk:ActionExtendStay' | abpLocalization }}
+        </button>
+
+        <button
+          *ngIf="d.bookingStatus === BookingStatus.CheckedIn"
+          type="button"
+          class="btn-frontdesk-outline"
+          (click)="openLateCheckOutModal()">
+          <i class="fa-solid fa-clock"></i> {{ 'Frontdesk:LateCheckOutButton' | abpLocalization }}
+        </button>
+
+        <button
+          *ngIf="d.bookingStatus === BookingStatus.CheckedIn"
+          type="button"
+          class="btn-frontdesk-primary"
+          (click)="openAddRoomModal()">
+          <i class="fa-solid fa-door-open"></i> {{ 'Frontdesk:AddRoomButton' | abpLocalization }}
+        </button>
+
+        <button
+          *ngIf="d.earlyCheckOutRefundStatus === BookingRefundStatus.PendingRefund && (d.earlyCheckOutRefundDueAmount ?? 0) > 0"
+          type="button"
+          class="btn-frontdesk-primary"
+          (click)="openConfirmRefundModal('earlyCheckOut')">
+          <i class="fa-solid fa-hand-holding-dollar"></i> {{ 'Frontdesk:EarlyCheckOutConfirmRefundButton' | abpLocalization }}
+        </button>
+
+        <button
+          *ngIf="d.cancellationRefundStatus === BookingRefundStatus.PendingRefund && (d.cancellationRefundDueAmount ?? 0) > 0"
+          type="button"
+          class="btn-frontdesk-primary"
+          (click)="openConfirmRefundModal('cancellation')">
+          <i class="fa-solid fa-hand-holding-dollar"></i> {{ 'Frontdesk:CancellationConfirmRefundButton' | abpLocalization }}
         </button>
 
         <button
@@ -225,7 +346,7 @@
         </button>
 
         <button
-          *ngIf="d.bookingStatus === BookingStatus.PendingConfirmation || d.bookingStatus === BookingStatus.Confirmed"
+          *ngIf="d.bookingStatus === BookingStatus.PendingPayment || d.bookingStatus === BookingStatus.PendingConfirmation || d.bookingStatus === BookingStatus.Confirmed"
           type="button"
           class="btn-danger-outline"
           (click)="openCancelModal()">
@@ -233,11 +354,11 @@
         </button>
       </div>
 
-      <!-- Guest Section -->
+      <!-- Guest Section (Actual Staying Guest(s)) -->
       <section class="info-box">
         <h3>{{ 'Frontdesk:GuestInfoSection' | abpLocalization }}</h3>
         <div class="info-row"><span>{{ 'Frontdesk:ColFullName' | abpLocalization }}</span><strong>{{ d.guestFullName }}</strong></div>
-        <div class="info-row"><span>{{ 'Frontdesk:ColPhone' | abpLocalization }}</span><strong>{{ d.guestPhone }}</strong></div>
+        <div class="info-row"><span>{{ 'Frontdesk:ColPhone' | abpLocalization }}</span><strong>{{ d.guestPhone || '—' }}</strong></div>
         <div class="info-row"><span>{{ 'Frontdesk:ColEmail' | abpLocalization }}</span><strong>{{ d.guestEmail || '—' }}</strong></div>
         <div class="info-row">
           <span>{{ 'Frontdesk:IdentityNumber' | abpLocalization }}</span>
@@ -248,26 +369,346 @@
             </span>
           </strong>
         </div>
+        <ng-container *ngIf="d.roomGuests && d.roomGuests.length > 1">
+          <div class="info-row" *ngFor="let rg of d.roomGuests">
+            <span>{{ 'CustomerBooking:RoomGuestTitle' | abpLocalization: (rg.roomIndex + '') }}</span>
+            <strong>
+              {{ rg.guestFullName }}
+              <span *ngIf="rg.guestNationality" class="text-muted">({{ rg.guestNationality }})</span>
+            </strong>
+          </div>
+        </ng-container>
+      </section>
+
+      <!-- Booker Section (shown when booked for someone else) -->
+      <section class="info-box" *ngIf="d.isBookingForSomeoneElse && d.bookerFullName">
+        <h3>{{ 'CustomerBooking:BookerSectionTitle' | abpLocalization }}</h3>
+        <div class="info-row"><span>{{ 'Frontdesk:ColFullName' | abpLocalization }}</span><strong>{{ d.bookerFullName }}</strong></div>
+        <div class="info-row" *ngIf="d.bookerPhone"><span>{{ 'Frontdesk:ColPhone' | abpLocalization }}</span><strong>{{ d.bookerPhone }}</strong></div>
+        <div class="info-row" *ngIf="d.bookerEmail"><span>{{ 'Frontdesk:ColEmail' | abpLocalization }}</span><strong>{{ d.bookerEmail }}</strong></div>
       </section>
 
       <!-- Stay & Room Section -->
       <section class="info-box">
         <h3>{{ 'Frontdesk:StayInfoSection' | abpLocalization }}</h3>
         <div class="info-row"><span>{{ 'RoomRack:ColRoomType' | abpLocalization }}</span><strong>{{ d.roomTypeName || '—' }}</strong></div>
-        <div class="info-row"><span>{{ 'Approvals:RoomNumber' | abpLocalization }}</span><strong>{{ d.assignedRoomNumber || ('Frontdesk:Unassigned' | abpLocalization) }}</strong></div>
+        <div class="info-row" *ngIf="(d.roomsCount ?? 1) > 1">
+          <span>{{ 'Frontdesk:FilterRoomAssign' | abpLocalization }}</span>
+          <strong>
+            <span
+              *ngIf="d.roomAssignmentStatus === RoomAssignmentStatus.PartiallyAssigned"
+              class="room-chip"
+              style="background: #fef3c7; color: #92400e; border-color: #f59e0b; margin-right: 6px;">
+              {{ 'Frontdesk:PartiallyAssigned' | abpLocalization }}
+            </span>
+            {{ 'Frontdesk:AssignedProgress' | abpLocalization: (getAssignedRoomIds(d).length + ''): ((d.roomsCount ?? 1) + '') }}
+          </strong>
+        </div>
+        <div class="info-row" *ngIf="!d.assignedRooms || d.assignedRooms.length === 0">
+          <span>{{ 'Approvals:RoomNumber' | abpLocalization }}</span>
+          <strong>
+            {{
+              (d.assignedRoomNumbers && d.assignedRoomNumbers.length > 0)
+                ? d.assignedRoomNumbers.join(', ')
+                : (d.assignedRoomNumber || ((d.bookingStatus === BookingStatus.Cancelled || d.bookingStatus === BookingStatus.NoShow) ? '—' : ('Frontdesk:Unassigned' | abpLocalization)))
+            }}
+          </strong>
+        </div>
+        <div *ngIf="d.assignedRooms && d.assignedRooms.length > 0" style="margin: 8px 0; display: flex; flex-direction: column; gap: 6px;">
+          <div
+            *ngFor="let ar of d.assignedRooms"
+            style="display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc;">
+            <div>
+              <strong class="room-chip" style="margin-right: 6px;">{{ ar.roomNumber }}</strong>
+              <span class="text-muted" style="font-size: 0.78rem;">
+                {{ 'RoomRack:FloorX' | abpLocalization: (ar.floor + '') }}
+              </span>
+            </div>
+            <button
+              *ngIf="d.bookingStatus === BookingStatus.PendingPayment || d.bookingStatus === BookingStatus.PendingConfirmation || d.bookingStatus === BookingStatus.Confirmed || d.bookingStatus === BookingStatus.CheckedIn"
+              type="button"
+              class="btn-frontdesk-outline btn-xs"
+              (click)="openReassignSpecificRoomModal(ar.roomId, ar.roomNumber)">
+              <i class="fa-solid fa-right-left"></i> {{ 'Frontdesk:ActionReassignRoom' | abpLocalization }}
+            </button>
+          </div>
+        </div>
         <div class="info-row" *ngIf="d.actualCheckInTime"><span>{{ 'Frontdesk:ActualCheckIn' | abpLocalization }}</span><strong>{{ d.actualCheckInTime | date:'dd/MM/yyyy HH:mm' }}</strong></div>
         <div class="info-row" *ngIf="d.actualCheckOutTime"><span>{{ 'Frontdesk:ActualCheckOut' | abpLocalization }}</span><strong>{{ d.actualCheckOutTime | date:'dd/MM/yyyy HH:mm' }}</strong></div>
         <div class="info-row" *ngIf="d.specialRequests"><span>{{ 'Frontdesk:SpecialRequests' | abpLocalization }}</span><strong>{{ d.specialRequests }}</strong></div>
         <div class="info-row" *ngIf="d.frontdeskNotes"><span>{{ 'Frontdesk:FrontdeskNotes' | abpLocalization }}</span><strong>{{ d.frontdeskNotes }}</strong></div>
         <div class="info-row" *ngIf="d.cancellationReason"><span>{{ 'Frontdesk:CancellationReason' | abpLocalization }}</span><strong class="text-danger">{{ d.cancellationReason }}</strong></div>
+        <ng-container *ngIf="d.bookingStatus === BookingStatus.Cancelled && ((d.totalPaidAmount ?? 0) > 0 || (d.cancellationRefundDueAmount ?? 0) > 0)">
+          <div class="info-row">
+            <span>{{ 'Frontdesk:CancellationRefundDueLabel' | abpLocalization }}</span>
+            <strong [ngClass]="(d.cancellationRefundDueAmount ?? 0) > 0 ? 'text-success' : 'text-danger'">
+              {{ (d.cancellationRefundDueAmount ?? 0) | number:'1.0-0' }} ₫
+            </strong>
+          </div>
+          <div class="info-row">
+            <span>{{ 'Frontdesk:CancellationRefundStatusLabel' | abpLocalization }}</span>
+            <strong>
+              {{
+                (d.cancellationRefundDueAmount ?? 0) <= 0
+                  ? ('Frontdesk:CancellationRefundStatusNone' | abpLocalization)
+                  : d.cancellationRefundStatus === BookingRefundStatus.Refunded
+                    ? ('Frontdesk:EarlyCheckOutRefundStatusRefunded' | abpLocalization)
+                    : ('Frontdesk:EarlyCheckOutRefundStatusPending' | abpLocalization)
+              }}
+            </strong>
+          </div>
+          <div class="info-row" *ngIf="d.cancellationRefundMethod">
+            <span>{{ 'Frontdesk:EarlyCheckOutRefundMethodLabel' | abpLocalization }}</span>
+            <strong>{{ d.cancellationRefundMethod }}</strong>
+          </div>
+          <div class="info-row" *ngIf="d.cancellationRefundNotes">
+            <span>{{ 'Frontdesk:EarlyCheckOutRefundNotesLabel' | abpLocalization }}</span>
+            <strong>{{ d.cancellationRefundNotes }}</strong>
+          </div>
+        </ng-container>
       </section>
 
-      <!-- Financial Section (Strictly Read-Only) -->
+      <!-- Linked Stay Group Bookings (RM-021) -->
+      <section class="info-box" *ngIf="(d.linkedBookings?.length ?? 0) > 0">
+        <h3><i class="fa-solid fa-link me-1"></i> {{ 'Frontdesk:LinkedBookingsSection' | abpLocalization }}</h3>
+        <div
+          *ngFor="let lb of d.linkedBookings"
+          class="info-row"
+          style="align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #e2e8f0;">
+          <div style="display: flex; flex-direction: column; gap: 2px;">
+            <div>
+              <span class="font-monospace fw-bold">{{ lb.bookingCode }}</span>
+              <span class="room-chip ms-2" style="font-size: 0.72rem;">
+                {{ (lb.isParent ? 'Frontdesk:LinkedBookingParentTag' : 'Frontdesk:LinkedBookingChildTag') | abpLocalization }}
+              </span>
+            </div>
+            <small class="text-muted">
+              {{ lb.roomTypeName }} ({{ lb.roomsCount }}) · {{ lb.checkInDate | date:'dd/MM' }} → {{ lb.checkOutDate | date:'dd/MM' }}
+              <span *ngIf="lb.assignedRoomNumbers"> · {{ lb.assignedRoomNumbers }}</span>
+            </small>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <strong [class.text-danger]="lb.outstandingAmount > 0">{{ lb.totalAmount | number:'1.0-0' }} ₫</strong>
+            <button type="button" class="btn-frontdesk-outline" style="padding: 3px 8px; font-size: 0.78rem;" (click)="openLinkedBooking(lb.bookingId)">
+              {{ 'Frontdesk:LinkedBookingOpenAction' | abpLocalization }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Room Additions History (RM-021) -->
+      <section class="info-box" *ngIf="(d.roomAdditions?.length ?? 0) > 0">
+        <h3><i class="fa-solid fa-door-open me-1"></i> {{ 'Frontdesk:RoomAdditionsSection' | abpLocalization }}</h3>
+        <div
+          *ngFor="let add of d.roomAdditions"
+          style="padding: 6px 0; border-bottom: 1px dashed #e2e8f0; font-size: 0.85rem;">
+          <div class="info-row">
+            <strong>{{ add.roomTypeNameSnapshot }} × {{ add.addedRoomsCount }}</strong>
+            <strong class="text-primary">+{{ add.additionalAmount | number:'1.0-0' }} ₫</strong>
+          </div>
+          <div class="text-muted" style="font-size: 0.78rem;">
+            {{ add.checkInDate | date:'dd/MM/yyyy' }} → {{ add.checkOutDate | date:'dd/MM/yyyy' }} ({{ add.nights }} đêm)
+            <span *ngIf="add.assignedRoomNumbersSnapshot"> · {{ add.assignedRoomNumbersSnapshot }}</span>
+            <span *ngIf="add.linkedBookingCode"> · {{ add.linkedBookingCode }}</span>
+          </div>
+          <div class="text-muted" style="font-size: 0.76rem;" *ngIf="add.processedByUserName || add.notes">
+            <span *ngIf="add.processedByUserName">{{ add.processedByUserName }} · {{ add.creationTime | date:'dd/MM/yyyy HH:mm' }}</span>
+            <span *ngIf="add.notes"> — {{ add.notes }}</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Financial Section (Strictly Read-Only, computed from PaymentTransactions) -->
       <section class="info-box readonly-box">
         <h3>{{ 'Frontdesk:FinancialInfoSection' | abpLocalization }}</h3>
         <div class="info-row"><span>{{ 'Frontdesk:TotalAmount' | abpLocalization }}</span><strong>{{ d.totalAmount | number }} ₫</strong></div>
-        <div class="info-row"><span>{{ 'Frontdesk:DepositAmount' | abpLocalization }}</span><strong>{{ d.depositAmount | number }} ₫</strong></div>
+        <div class="info-row" *ngIf="d.isEarlyCheckIn">
+          <span>{{ 'Frontdesk:EarlyCheckInFeeLabel' | abpLocalization }}</span>
+          <strong>
+            <ng-container *ngIf="d.earlyCheckInWaived; else earlyFeeApplied">
+              <span class="room-chip" style="background: #dcfce7; color: #166534; border-color: #86efac;">
+                {{ 'Frontdesk:EarlyCheckInWaivedBadge' | abpLocalization }} (0 ₫)
+              </span>
+            </ng-container>
+            <ng-template #earlyFeeApplied>
+              +{{ (d.earlyCheckInFee ?? 0) | number:'1.0-0' }} ₫
+            </ng-template>
+          </strong>
+        </div>
+        <div class="info-row"><span>{{ 'Frontdesk:TotalPaidAmount' | abpLocalization }}</span><strong class="text-success">{{ d.totalPaidAmount | number }} ₫</strong></div>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:OutstandingAmount' | abpLocalization }}</span>
+          <strong [class.text-danger]="d.outstandingAmount > 0">{{ d.outstandingAmount | number }} ₫</strong>
+        </div>
         <div class="info-row"><span>{{ 'Frontdesk:PaymentStatusLabel' | abpLocalization }}</span><strong>{{ ('Frontdesk:PaymentStatus_' + d.paymentStatus) | abpLocalization }}</strong></div>
+      </section>
+
+      <!-- Early Check-in Details (RM-019) -->
+      <section class="info-box" *ngIf="d.isEarlyCheckIn" style="border-color: #86efac; background: #f0fdf4;">
+        <h3 style="color: #166534;">
+          <i class="fa-solid fa-sun me-1"></i>{{ 'Frontdesk:EarlyCheckInSectionTitle' | abpLocalization }}
+        </h3>
+        <div class="info-row" *ngIf="(d.earlyCheckInMinutes ?? 0) > 0">
+          <span>{{ 'Frontdesk:EarlyCheckInBadge' | abpLocalization }}</span>
+          <strong>{{ 'Frontdesk:EarlyCheckInMinutesInfo' | abpLocalization: ((d.earlyCheckInMinutes ?? 0) + '') }}</strong>
+        </div>
+        <div class="info-row" *ngIf="d.actualCheckInTime">
+          <span>{{ 'Frontdesk:ActualCheckIn' | abpLocalization }}</span>
+          <strong>{{ d.actualCheckInTime | date:'dd/MM/yyyy HH:mm' }}</strong>
+        </div>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:EarlyCheckInFeeLabel' | abpLocalization }}</span>
+          <strong>
+            <span *ngIf="d.earlyCheckInWaived" class="room-chip" style="background: #dcfce7; color: #166534; border-color: #22c55e;">
+              {{ 'Frontdesk:EarlyCheckInWaivedBadge' | abpLocalization }} (0 ₫)
+            </span>
+            <span *ngIf="!d.earlyCheckInWaived">{{ (d.earlyCheckInFee ?? 0) | number:'1.0-0' }} ₫</span>
+          </strong>
+        </div>
+        <ng-container *ngIf="d.earlyCheckInWaived">
+          <div class="info-row" *ngIf="(d.earlyCheckInOriginalFee ?? 0) > 0">
+            <span>{{ 'Frontdesk:EarlyCheckInOriginalFeeLabel' | abpLocalization }}</span>
+            <strong style="text-decoration: line-through; color: #64748b;">{{ (d.earlyCheckInOriginalFee ?? 0) | number:'1.0-0' }} ₫</strong>
+          </div>
+          <div class="info-row" *ngIf="d.earlyCheckInWaivedByUserName">
+            <span>{{ 'Frontdesk:EarlyCheckInWaivedByLabel' | abpLocalization }}</span>
+            <strong>{{ d.earlyCheckInWaivedByUserName }}</strong>
+          </div>
+          <div class="info-row" *ngIf="d.earlyCheckInWaivedReason">
+            <span>{{ 'Frontdesk:EarlyCheckInWaivedReasonLabel' | abpLocalization }}</span>
+            <strong>{{ d.earlyCheckInWaivedReason }}</strong>
+          </div>
+        </ng-container>
+      </section>
+
+      <!-- Early Check-out & Manual Refund Details (RM-020) -->
+      <section class="info-box" *ngIf="d.isEarlyCheckOut" style="border-color: #fde68a; background: #fffbeb;">
+        <h3 style="color: #92400e;">
+          <i class="fa-solid fa-calendar-minus me-1"></i>{{ 'Manager:Booking:EarlyCheckOutSectionTitle' | abpLocalization }}
+        </h3>
+        <div class="info-row" *ngIf="d.originalCheckOutDate">
+          <span>{{ 'Manager:Booking:OriginalCheckOutDate' | abpLocalization }}</span>
+          <strong>{{ d.originalCheckOutDate | date:'dd/MM/yyyy' }}</strong>
+        </div>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:EarlyCheckOutReleasedNights' | abpLocalization }}</span>
+          <strong>{{ d.earlyCheckOutReleasedNights ?? 0 }}</strong>
+        </div>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:EarlyCheckOutPenaltyLabel' | abpLocalization }}</span>
+          <strong>{{ (d.earlyCheckOutPenaltyAmount ?? 0) | number:'1.0-0' }} ₫</strong>
+        </div>
+        <div class="info-row" *ngIf="(d.earlyCheckOutRefundDueAmount ?? 0) > 0">
+          <span>{{ 'Frontdesk:EarlyCheckOutRefundDueLabel' | abpLocalization }}</span>
+          <strong class="text-success">{{ (d.earlyCheckOutRefundDueAmount ?? 0) | number:'1.0-0' }} ₫</strong>
+        </div>
+        <div class="info-row" *ngIf="(d.earlyCheckOutRefundDueAmount ?? 0) > 0">
+          <span>{{ 'Frontdesk:PaymentStatusLabel' | abpLocalization }}</span>
+          <strong>
+            {{
+              (d.earlyCheckOutRefundStatus === BookingRefundStatus.Refunded
+                ? 'Frontdesk:EarlyCheckOutRefundStatusRefunded'
+                : 'Frontdesk:EarlyCheckOutRefundStatusPending') | abpLocalization
+            }}
+          </strong>
+        </div>
+      </section>
+
+      <!-- Late Check-out Details (RM-020) -->
+      <section class="info-box" *ngIf="d.isLateCheckOut" style="border-color: #bae6fd; background: #f0f9ff;">
+        <h3 style="color: #0369a1;">
+          <i class="fa-solid fa-clock me-1"></i>{{ 'Manager:Booking:LateCheckOutSectionTitle' | abpLocalization }}
+        </h3>
+        <div class="info-row" *ngIf="d.approvedLateCheckOutTime">
+          <span>{{ 'Frontdesk:LateCheckOutRequestedTimeLabel' | abpLocalization }}</span>
+          <strong>{{ d.approvedLateCheckOutTime }}</strong>
+        </div>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:LateCheckOutFeeLabel' | abpLocalization }}</span>
+          <strong>{{ (d.lateCheckOutFee ?? 0) | number:'1.0-0' }} ₫</strong>
+        </div>
+      </section>
+
+      <!-- Outstanding Check-out Exception Metadata (US5) -->
+      <section class="info-box" *ngIf="d.outstandingCheckoutReason" style="border-color: #fca5a5; background: #fff7f7;">
+        <h3 style="color: #991b1b;">{{ 'Frontdesk:CheckoutOutstandingInfoSection' | abpLocalization }}</h3>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:CheckoutOutstandingAmountRecorded' | abpLocalization }}</span>
+          <strong class="text-danger">{{ (d.outstandingAmountAtCheckout ?? 0) | number }} ₫</strong>
+        </div>
+        <div class="info-row" *ngIf="d.outstandingCheckoutApprovedByUserName">
+          <span>{{ 'Frontdesk:CheckoutOutstandingApprovedBy' | abpLocalization }}</span>
+          <strong>{{ d.outstandingCheckoutApprovedByUserName }}</strong>
+        </div>
+        <div class="info-row" *ngIf="d.outstandingCheckoutTime">
+          <span>{{ 'Frontdesk:CheckoutOutstandingApprovedAt' | abpLocalization }}</span>
+          <strong>{{ d.outstandingCheckoutTime | date:'dd/MM/yyyy HH:mm' }}</strong>
+        </div>
+        <div class="info-row">
+          <span>{{ 'Approvals:Reason' | abpLocalization }}</span>
+          <strong>{{ d.outstandingCheckoutReason }}</strong>
+        </div>
+      </section>
+
+      <!-- Stay Extension History (RM-017 FR-015) -->
+      <section class="info-box" *ngIf="d.stayExtensions && d.stayExtensions.length > 0">
+        <h3>{{ 'Frontdesk:ExtendStayHistoryTitle' | abpLocalization }}</h3>
+        <div class="info-row" *ngFor="let ext of d.stayExtensions" style="flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 0; border-bottom: 1px solid #f1f5f9;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <strong>
+              {{ ext.previousCheckOutDate | date:'dd/MM/yyyy' }} → {{ ext.newCheckOutDate | date:'dd/MM/yyyy' }}
+              <span class="room-chip" style="margin-left: 6px;">{{ 'Frontdesk:ExtendStayHistoryNights' | abpLocalization: (ext.addedNights + '') }}</span>
+            </strong>
+            <strong class="text-success">+{{ ext.additionalAmount | number }} ₫</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: #64748b;">
+            <span>
+              {{ ext.ratePlanNameSnapshot || ext.ratePlanCodeSnapshot }}
+              <span *ngIf="ext.isAlternativeRatePlan"> · {{ 'Frontdesk:ExtendStayAlternativeRatePlanBadge' | abpLocalization }}</span>
+            </span>
+            <span>{{ ext.newTotalAmount | number }} ₫</span>
+          </div>
+          <div style="font-size: 0.78rem; color: #64748b;">
+            <span>{{ ext.creationTime | date:'dd/MM/yyyy HH:mm' }}</span>
+            <span *ngIf="ext.processedByUserName"> · {{ ext.processedByUserName }}</span>
+          </div>
+          <div *ngIf="ext.notes" style="font-size: 0.78rem; color: #475569; font-style: italic;">{{ ext.notes }}</div>
+        </div>
+      </section>
+
+      <!-- Payment Transaction History -->
+      <section class="info-box" *ngIf="d.paymentTransactions && d.paymentTransactions.length > 0">
+        <h3>{{ 'Frontdesk:PaymentHistoryTitle' | abpLocalization }}</h3>
+        <div class="info-row" *ngFor="let tx of d.paymentTransactions" style="flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 0; border-bottom: 1px solid #f1f5f9;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <strong style="font-family: monospace;">{{ tx.transactionCode }}</strong>
+            <strong>{{ tx.amount | number }} ₫</strong>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: #64748b;">
+            <span>{{ getPaymentMethodKey(tx.method) | abpLocalization }}<ng-container *ngIf="tx.referenceCode"> · {{ tx.referenceCode }}</ng-container></span>
+            <span>{{ getTxStatusKey(tx.status) | abpLocalization }}</span>
+          </div>
+          <div *ngIf="tx.paidAt || tx.processedByUserName" style="font-size: 0.78rem; color: #64748b;">
+            <span *ngIf="tx.paidAt">{{ tx.paidAt | date:'dd/MM/yyyy HH:mm' }}</span>
+            <span *ngIf="tx.processedByUserName"> · {{ tx.processedByUserName }}</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Stay Audit Logs (RM-017 / RM-018 / RM-019) -->
+      <section class="info-box" *ngIf="d.stayAuditLogs && d.stayAuditLogs.length > 0">
+        <h3>{{ 'Frontdesk:StayAuditLogsTitle' | abpLocalization }}</h3>
+        <div class="info-row" *ngFor="let log of d.stayAuditLogs" style="flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 0; border-bottom: 1px solid #f1f5f9;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+            <span class="room-chip" style="font-size: 0.75rem;">
+              {{ ('Manager:Booking:AuditAction_' + log.actionType) | abpLocalization }}
+            </span>
+            <span style="font-size: 0.76rem; color: #64748b;">
+              {{ log.actionTime | date:'dd/MM/yyyy HH:mm:ss' }} · {{ log.actorUserName }}
+            </span>
+          </div>
+          <div *ngIf="log.reason" style="font-size: 0.8rem; color: #475569;">{{ log.reason }}</div>
+        </div>
       </section>
     </div>
   </aside>
@@ -284,28 +725,24 @@
     </p>
   </bh-modal>
 
-  <!-- Assign Room Modal -->
-  <bh-modal
-    [isOpen]="isAssignModalOpen()"
-    [config]="assignModalConfig"
-    [busy]="isBusy()"
-    (confirm)="submitAssignRoom()"
-    (cancel)="isAssignModalOpen.set(false)">
-    <div class="modal-form">
-      <label class="form-label">
-        {{ 'Frontdesk:SelectAvailableRoom' | abpLocalization }} <span class="text-danger">*</span>
-      </label>
-      <div *ngIf="availableRooms().length === 0" class="alert-muted">
-        {{ 'Frontdesk:NoAvailableRooms' | abpLocalization }}
-      </div>
-      <bh-searchable-select
-        *ngIf="availableRooms().length > 0"
-        [options]="availableRoomOptions()"
-        [ngModel]="selectedRoomId()"
-        (ngModelChange)="selectedRoomId.set($event)">
-      </bh-searchable-select>
-    </div>
-  </bh-modal>
+  <!-- Multi-Room Assign / 1-for-1 Reassign Modal (RM-018) -->
+  <bh-frontdesk-multi-room-assign-modal
+    *ngIf="selectedDetail() as d"
+    [isOpen]="isMultiRoomModalOpen()"
+    [mode]="multiRoomModalMode()"
+    [hotelId]="propertyService.currentHotelId() || ''"
+    [bookingId]="d.id"
+    [bookingCode]="d.bookingCode"
+    [guestFullName]="d.guestFullName"
+    [roomTypeName]="d.roomTypeName"
+    [bookingStatus]="d.bookingStatus"
+    [roomsCount]="d.roomsCount ?? 1"
+    [currentRoomIds]="getAssignedRoomIds(d)"
+    [fromRoomId]="reassignFromRoomId()"
+    [fromRoomNumber]="reassignFromRoomNumber()"
+    (closed)="isMultiRoomModalOpen.set(false)"
+    (saved)="onRoomsAssigned($event)">
+  </bh-frontdesk-multi-room-assign-modal>
 
   <!-- Edit Operational Info Modal -->
   <bh-modal
@@ -338,6 +775,84 @@
     </div>
   </bh-modal>
 
+  <!-- Mark Paid Modal -->
+  <bh-modal
+    [isOpen]="isMarkPaidModalOpen()"
+    [config]="markPaidModalConfig"
+    [busy]="isBusy()"
+    (confirm)="submitMarkPaid()"
+    (cancel)="isMarkPaidModalOpen.set(false)">
+    <div class="modal-form" *ngIf="selectedDetail() as d">
+      <div class="alert-muted" style="margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between;">
+          <span>{{ 'Frontdesk:TotalAmount' | abpLocalization }}:</span>
+          <strong>{{ d.totalAmount | number }} ₫</strong>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span>{{ 'Frontdesk:TotalPaidAmount' | abpLocalization }}:</span>
+          <strong class="text-success">{{ d.totalPaidAmount | number }} ₫</strong>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span>{{ 'Frontdesk:OutstandingAmount' | abpLocalization }}:</span>
+          <strong class="text-danger">{{ d.outstandingAmount | number }} ₫</strong>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">
+          {{ 'Frontdesk:MarkPaidAmountInputLabel' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+        <input
+          type="number"
+          min="1"
+          [max]="d.outstandingAmount"
+          step="1000"
+          class="form-control"
+          [ngModel]="markPaidAmount()"
+          (ngModelChange)="markPaidAmount.set($event !== null && $event !== '' ? +$event : null)" />
+        <div style="display: flex; gap: 8px; margin-top: 6px;">
+          <button type="button" class="btn-frontdesk-outline btn-xs" (click)="setMarkPaidQuickRatio(1)">
+            {{ 'Frontdesk:MarkPaidPayFullQuick' | abpLocalization }}
+          </button>
+          <button
+            *ngIf="d.outstandingAmount >= 2000"
+            type="button"
+            class="btn-frontdesk-outline btn-xs"
+            (click)="setMarkPaidQuickRatio(0.5)">
+            {{ 'Frontdesk:MarkPaidPayHalfQuick' | abpLocalization }}
+          </button>
+        </div>
+        <small class="text-muted d-block mt-1">{{ 'Frontdesk:MarkPaidAmountHint' | abpLocalization }}</small>
+      </div>
+      <div class="form-group">
+        <label class="form-label">{{ 'Frontdesk:MarkPaidMethodLabel' | abpLocalization }} <span class="text-danger">*</span></label>
+        <bh-searchable-select
+          [options]="markPaidMethodOptions()"
+          [ngModel]="markPaidMethod()"
+          (ngModelChange)="markPaidMethod.set($event)">
+        </bh-searchable-select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">{{ 'Frontdesk:MarkPaidReferenceLabel' | abpLocalization }}</label>
+        <input
+          type="text"
+          class="form-control"
+          [placeholder]="'Frontdesk:MarkPaidReferencePlaceholder' | abpLocalization"
+          [ngModel]="markPaidReference()"
+          (ngModelChange)="markPaidReference.set($event)" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">{{ 'Frontdesk:MarkPaidNotesLabel' | abpLocalization }}</label>
+        <textarea
+          rows="2"
+          class="form-control"
+          [placeholder]="'Frontdesk:MarkPaidNotesPlaceholder' | abpLocalization"
+          [ngModel]="markPaidNotes()"
+          (ngModelChange)="markPaidNotes.set($event)">
+        </textarea>
+      </div>
+    </div>
+  </bh-modal>
+
   <!-- Cancel Booking Modal -->
   <bh-modal
     [isOpen]="isCancelModalOpen()"
@@ -345,8 +860,35 @@
     [busy]="isBusy()"
     (confirm)="submitCancel()"
     (cancel)="isCancelModalOpen.set(false)">
-    <div class="modal-form">
+    <div class="modal-form" *ngIf="selectedDetail() as d">
       <div class="alert-warning-box">{{ 'Frontdesk:CancelBookingWarning' | abpLocalization }}</div>
+      <div
+        *ngIf="d.cancellationPolicyOutcome === 'Refundable'"
+        class="alert alert-info py-2 px-3 mb-2 small">
+        <i class="fa-solid fa-circle-info me-1"></i>
+        {{
+          '::CustomerBooking:CancelPolicyRefundableNotice'
+            | abpLocalization: '' + (d.cancellationCutoffHours ?? 0) : formatAmountVnd(d.estimatedCancellationRefundAmount)
+        }}
+      </div>
+      <div
+        *ngIf="d.cancellationPolicyOutcome === 'PastCutoff'"
+        class="alert alert-warning py-2 px-3 mb-2 small">
+        <i class="fa-solid fa-triangle-exclamation me-1"></i>
+        {{
+          '::CustomerBooking:CancelPolicyPastCutoffNotice'
+            | abpLocalization: '' + (d.cancellationCutoffHours ?? 0) : formatAmountVnd(d.totalPaidAmount)
+        }}
+      </div>
+      <div
+        *ngIf="d.cancellationPolicyOutcome === 'NonRefundable'"
+        class="alert alert-danger py-2 px-3 mb-2 small">
+        <i class="fa-solid fa-ban me-1"></i>
+        {{
+          '::CustomerBooking:CancelPolicyNonRefundableNotice'
+            | abpLocalization: formatAmountVnd(d.totalPaidAmount)
+        }}
+      </div>
       <div class="form-group">
         <label class="form-label">{{ 'Frontdesk:CancellationReason' | abpLocalization }} <span class="text-danger">*</span></label>
         <textarea
@@ -355,6 +897,102 @@
           [placeholder]="'Frontdesk:CancelReasonPlaceholder' | abpLocalization"
           [ngModel]="cancelReason()"
           (ngModelChange)="cancelReason.set($event)">
+        </textarea>
+      </div>
+    </div>
+  </bh-modal>
+
+  <!-- Extend Stay Modal (RM-017) -->
+  <bh-frontdesk-extend-stay-modal
+    [isOpen]="isExtendStayModalOpen()"
+    [hotelId]="propertyService.currentHotelId()"
+    [bookingId]="extendStayTarget()?.id ?? null"
+    [bookingCode]="extendStayTarget()?.bookingCode ?? ''"
+    [guestFullName]="extendStayTarget()?.guestFullName ?? ''"
+    [currentCheckOutDate]="extendStayTarget()?.checkOutDate ?? ''"
+    (closed)="isExtendStayModalOpen.set(false)"
+    (extended)="onStayExtended($event)"
+    (openConflictBooking)="onOpenConflictBooking($event)">
+  </bh-frontdesk-extend-stay-modal>
+
+  <!-- Check-out Modal with Outstanding Balance Guard (RM-017 / RM-020) -->
+  <bh-frontdesk-checkout-modal
+    [isOpen]="isCheckOutModalOpen()"
+    [hotelId]="propertyService.currentHotelId()"
+    [target]="checkOutTarget()"
+    (closed)="isCheckOutModalOpen.set(false)"
+    (checkedOut)="onCheckedOut($event)"
+    (collectPaymentRequested)="onCollectPaymentFromCheckout($event)">
+  </bh-frontdesk-checkout-modal>
+
+  <!-- Late Check-out Modal with Inline Conflict Resolution (RM-020) -->
+  <bh-frontdesk-late-checkout-modal
+    *ngIf="selectedDetail() as d"
+    [isOpen]="isLateCheckOutModalOpen()"
+    [hotelId]="propertyService.currentHotelId()"
+    [bookingId]="d.id"
+    [bookingCode]="d.bookingCode"
+    [guestFullName]="d.guestFullName"
+    [roomNumbers]="d.assignedRoomNumbers?.join(', ') || d.assignedRoomNumber || ''"
+    (closed)="isLateCheckOutModalOpen.set(false)"
+    (updated)="onLateCheckOutUpdated($event)">
+  </bh-frontdesk-late-checkout-modal>
+
+  <!-- Add Room to In-House Stay Modal (RM-021) -->
+  <bh-frontdesk-add-room-modal
+    *ngIf="selectedDetail() as d"
+    [isOpen]="isAddRoomModalOpen()"
+    [hotelId]="propertyService.currentHotelId()"
+    [bookingId]="d.id"
+    [bookingCode]="d.bookingCode"
+    [guestFullName]="d.guestFullName"
+    [currentCheckOutDate]="d.checkOutDate"
+    (closed)="isAddRoomModalOpen.set(false)"
+    (added)="onRoomAdded($event)">
+  </bh-frontdesk-add-room-modal>
+
+  <!-- Confirm Manual Early Check-out Refund Modal (RM-020 Q1) -->
+  <bh-modal
+    [isOpen]="isConfirmRefundModalOpen()"
+    [config]="confirmRefundModalConfig"
+    [busy]="isBusy()"
+    (confirm)="submitConfirmRefund()"
+    (cancel)="isConfirmRefundModalOpen.set(false)">
+    <div class="modal-form" *ngIf="selectedDetail() as d">
+      <div class="info-row mb-3">
+        <span>
+          {{
+            (refundModalMode() === 'cancellation'
+              ? 'Frontdesk:CancellationRefundDueLabel'
+              : 'Frontdesk:EarlyCheckOutRefundDueLabel') | abpLocalization
+          }}
+        </span>
+        <strong class="text-success">
+          {{
+            (refundModalMode() === 'cancellation'
+              ? (d.cancellationRefundDueAmount ?? 0)
+              : (d.earlyCheckOutRefundDueAmount ?? 0)) | number:'1.0-0'
+          }} ₫
+        </strong>
+      </div>
+      <div class="form-group mb-3">
+        <label class="form-label">
+          {{ 'Frontdesk:EarlyCheckOutRefundMethodLabel' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+        <bh-searchable-select
+          [options]="refundMethodOptions()"
+          [ngModel]="refundMethod()"
+          (ngModelChange)="refundMethod.set($event)">
+        </bh-searchable-select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">{{ 'Frontdesk:EarlyCheckOutRefundNotesLabel' | abpLocalization }}</label>
+        <textarea
+          rows="2"
+          class="form-control"
+          [placeholder]="'Frontdesk:EarlyCheckOutRefundNotesPlaceholder' | abpLocalization"
+          [ngModel]="refundNotes()"
+          (ngModelChange)="refundNotes.set($event)">
         </textarea>
       </div>
     </div>

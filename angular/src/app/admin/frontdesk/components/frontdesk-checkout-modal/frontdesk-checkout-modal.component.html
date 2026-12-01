@@ -1,0 +1,272 @@
+<div class="co-modal-backdrop" *ngIf="isOpen && target" (click)="close()">
+  <div class="co-modal-dialog" (click)="$event.stopPropagation()">
+    <div class="co-modal-header">
+      <div class="header-left">
+        <span class="header-icon"><i class="fa-solid fa-door-open"></i></span>
+        <div>
+          <h3>{{ 'Frontdesk:CheckOutModalTitle' | abpLocalization }}</h3>
+          <span class="booking-sub">{{ target.bookingCode }} · {{ target.guestFullName }}</span>
+        </div>
+      </div>
+      <button type="button" class="close-btn" [disabled]="isSubmitting()" (click)="close()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="co-modal-body">
+      <div *ngIf="isLoadingLive()" class="loading-wrap">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+
+      <ng-container *ngIf="!isLoadingLive()">
+        <!-- Mode Banner (Standard / Early / Overdue Late) -->
+        <div *ngIf="preview() as p" class="mb-3">
+          <div *ngIf="p.mode === CheckOutMode.EarlyCheckOut" class="alert-amber">
+            <i class="fa-solid fa-calendar-minus"></i>
+            <div>
+              <strong>{{ 'Frontdesk:CheckOutModeEarly' | abpLocalization }}</strong>
+              <div>{{ 'Frontdesk:EarlyCheckOutBanner' | abpLocalization : ((p.originalCheckOutDate | date:'dd/MM/yyyy') || '') }}</div>
+              <small>{{ (p.isNonRefundableRatePlan ? 'Frontdesk:EarlyCheckOutNonRefundableNote' : 'Frontdesk:EarlyCheckOutFlexiblePolicyNote') | abpLocalization }}</small>
+            </div>
+          </div>
+
+          <div *ngIf="p.mode === CheckOutMode.LateCheckOut" class="alert-amber">
+            <i class="fa-solid fa-clock"></i>
+            <div>
+              <strong>{{ 'Frontdesk:CheckOutModeLate' | abpLocalization }}</strong>
+              <div>{{ 'Frontdesk:LateCheckOutOverdueBanner' | abpLocalization : ('' + p.overdueMinutes) : ('' + p.overdueDays) }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Financial Balance Box -->
+        <div class="balance-card" [class.has-debt]="hasDebt()">
+          <div class="b-row">
+            <span>{{ 'Approvals:RoomNumber' | abpLocalization }}</span>
+            <strong>{{ liveDetail()?.assignedRoomNumbers?.join(', ') || target.assignedRoomNumber || '—' }}</strong>
+          </div>
+
+          <ng-container *ngIf="preview() as p">
+            <ng-container *ngIf="p.mode === CheckOutMode.EarlyCheckOut">
+              <div class="b-row">
+                <span>{{ 'Frontdesk:EarlyCheckOutStayedNights' | abpLocalization }}</span>
+                <strong>{{ p.stayedNights }}</strong>
+              </div>
+              <div class="b-row">
+                <span>{{ 'Frontdesk:EarlyCheckOutReleasedNights' | abpLocalization }}</span>
+                <strong class="text-success">{{ p.releasedNights }}</strong>
+              </div>
+              <div class="b-row">
+                <span>{{ 'Frontdesk:EarlyCheckOutStayedAmount' | abpLocalization }}</span>
+                <strong>{{ p.stayedNightsAmount | number }} ₫</strong>
+              </div>
+              <div class="b-row" *ngIf="p.earlyCheckInFee > 0">
+                <span>{{ 'Frontdesk:EarlyCheckInFeeLabel' | abpLocalization }}</span>
+                <strong>{{ p.earlyCheckInFee | number }} ₫</strong>
+              </div>
+              <div class="b-row">
+                <span>{{ 'Frontdesk:EarlyCheckOutPenaltyLabel' | abpLocalization }}</span>
+                <strong>{{ activeFeeOrPenalty() | number }} ₫</strong>
+              </div>
+            </ng-container>
+
+            <ng-container *ngIf="p.mode === CheckOutMode.LateCheckOut">
+              <div class="b-row" *ngIf="p.existingLateCheckOutFee > 0">
+                <span>{{ 'Frontdesk:LateCheckOutExistingFeeLabel' | abpLocalization }}</span>
+                <strong>{{ p.existingLateCheckOutFee | number }} ₫</strong>
+              </div>
+              <div class="b-row">
+                <span>{{ 'Frontdesk:LateCheckOutDeltaFeeLabel' | abpLocalization }}</span>
+                <strong class="text-danger">+{{ activeFeeOrPenalty() | number }} ₫</strong>
+              </div>
+            </ng-container>
+          </ng-container>
+
+          <div class="b-row">
+            <span>{{ 'Frontdesk:TotalAmount' | abpLocalization }}</span>
+            <strong>{{ effectiveTotalAmount() | number }} ₫</strong>
+          </div>
+          <div class="b-row">
+            <span>{{ 'Frontdesk:TotalPaidAmount' | abpLocalization }}</span>
+            <strong class="text-success">{{ effectiveTotalPaid() | number }} ₫</strong>
+          </div>
+          <div class="b-row b-outstanding" *ngIf="effectiveRefundDue() <= 0">
+            <span>{{ 'Frontdesk:OutstandingAmount' | abpLocalization }}</span>
+            <strong [class.text-danger]="hasDebt()">{{ effectiveOutstanding() | number }} ₫</strong>
+          </div>
+          <div class="b-row b-outstanding" *ngIf="effectiveRefundDue() > 0">
+            <span>{{ 'Frontdesk:EarlyCheckOutRefundDueLabel' | abpLocalization }}</span>
+            <strong class="text-success">{{ effectiveRefundDue() | number }} ₫</strong>
+          </div>
+          <div class="b-row">
+            <span>{{ 'Frontdesk:PaymentStatusLabel' | abpLocalization }}</span>
+            <strong>{{ ('Frontdesk:PaymentStatus_' + effectivePaymentStatus()) | abpLocalization }}</strong>
+          </div>
+        </div>
+
+        <!-- RM-021 Non-blocking Linked Stay Group Reminder -->
+        <div *ngIf="preview()?.linkedGroupBookings?.length" class="alert-amber mb-3" style="flex-direction: column; align-items: stretch; gap: 6px;">
+          <div style="display: flex; align-items: center; gap: 6px; font-weight: 700;">
+            <i class="fa-solid fa-link"></i>
+            <span>{{ 'Frontdesk:CheckOutLinkedGroupReminderTitle' | abpLocalization }}</span>
+          </div>
+          <div style="font-size: 0.82rem;">{{ 'Frontdesk:CheckOutLinkedGroupReminderDesc' | abpLocalization }}</div>
+          <div *ngFor="let lb of preview()?.linkedGroupBookings" style="display: flex; justify-content: space-between; font-size: 0.82rem; padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.65);">
+            <span>
+              <strong class="font-monospace">{{ lb.bookingCode }}</strong> · {{ lb.roomTypeName }}
+              <span *ngIf="lb.assignedRoomNumbers">({{ lb.assignedRoomNumbers }})</span>
+            </span>
+            <span [class.text-danger]="lb.outstandingAmount > 0" style="font-weight: 600;">
+              {{ ('Frontdesk:BookingStatus_' + lb.bookingStatus) | abpLocalization }}
+              <ng-container *ngIf="lb.outstandingAmount > 0"> · {{ lb.outstandingAmount | number:'1.0-0' }} ₫</ng-container>
+            </span>
+          </div>
+        </div>
+
+        <!-- Hybrid Waiver & Guest Confirmation when Early Penalty or Late Delta > 0 -->
+        <div *ngIf="preview() as p" class="mb-3">
+          <ng-container *ngIf="p.mode !== CheckOutMode.Standard && (rawFeeOrPenalty() > 0 || hasApprovedWaiverTicket())">
+            <div *ngIf="hasApprovedWaiverTicket()" class="alert-info mb-2">
+              <i class="fa-solid fa-circle-check"></i>
+              <span>
+                {{ 'Frontdesk:EarlyCheckInTicketApprovedBanner' | abpLocalization : (p.latestApprovalTicket?.reviewedByManagerName || '') }}
+              </span>
+            </div>
+
+            <div *ngIf="!hasApprovedWaiverTicket() && p.latestApprovalTicket?.status === TicketStatus.Pending" class="alert-amber mb-2">
+              <i class="fa-solid fa-hourglass-half"></i>
+              <span>{{ 'Frontdesk:EarlyCheckInTicketPendingBanner' | abpLocalization }}</span>
+            </div>
+
+            <ng-container *ngIf="!hasApprovedWaiverTicket() && rawFeeOrPenalty() > 0">
+              <div *ngIf="p.canWaiveFeeOrPenalty; else requestWaiverTpl" class="mb-2">
+                <label class="exception-toggle">
+                  <input
+                    type="checkbox"
+                    [ngModel]="waiveFeeOrPenalty()"
+                    (ngModelChange)="waiveFeeOrPenalty.set($event)" />
+                  <span>{{ 'Frontdesk:CheckOutWaiveToggleLabel' | abpLocalization }}</span>
+                </label>
+                <div *ngIf="waiveFeeOrPenalty()" class="reason-block mt-2">
+                  <label class="form-label">
+                    {{ 'Frontdesk:CheckOutWaiveReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+                  </label>
+                  <textarea
+                    rows="2"
+                    class="form-control"
+                    [placeholder]="'Frontdesk:CheckOutWaiveReasonPlaceholder' | abpLocalization"
+                    [ngModel]="waiveReason()"
+                    (ngModelChange)="waiveReason.set($event)"></textarea>
+                </div>
+              </div>
+
+              <ng-template #requestWaiverTpl>
+                <button
+                  type="button"
+                  class="btn-collect-now mb-2"
+                  (click)="isApprovalModalOpen.set(true)">
+                  <i class="fa-solid fa-file-signature"></i>
+                  {{ 'Frontdesk:CheckOutRequestWaiverButton' | abpLocalization }}
+                </button>
+              </ng-template>
+            </ng-container>
+
+            <label *ngIf="activeFeeOrPenalty() > 0" class="exception-toggle">
+              <input
+                type="checkbox"
+                [ngModel]="guestConfirmedFee()"
+                (ngModelChange)="guestConfirmedFee.set($event)" />
+              <span>{{ 'Frontdesk:CheckOutGuestConfirmLabel' | abpLocalization }} <span class="text-danger">*</span></span>
+            </label>
+          </ng-container>
+        </div>
+
+        <!-- Outstanding Balance Warning & Exception Control (RM-017) -->
+        <div *ngIf="hasDebt()" class="debt-warning-box">
+          <div class="debt-head">
+            <i class="fa-solid fa-circle-exclamation"></i>
+            <div>
+              <strong>{{ 'Frontdesk:CheckoutOutstandingWarningTitle' | abpLocalization }}</strong>
+              <p class="mb-0">{{ 'Frontdesk:CheckoutOutstandingWarningDesc' | abpLocalization }}</p>
+            </div>
+          </div>
+
+          <button type="button" class="btn-collect-now" (click)="onCollectPayment()">
+            <i class="fa-solid fa-money-bill-wave"></i>
+            {{ 'Frontdesk:CheckoutCollectPaymentNow' | abpLocalization }}
+          </button>
+
+          <ng-container *ngIf="hasExceptionPermission(); else noPermTpl">
+            <label class="exception-toggle">
+              <input
+                type="checkbox"
+                [ngModel]="allowWithOutstanding()"
+                (ngModelChange)="allowWithOutstanding.set($event)" />
+              <span>{{ 'Frontdesk:CheckoutAllowOutstandingToggle' | abpLocalization }}</span>
+            </label>
+
+            <div *ngIf="allowWithOutstanding()" class="reason-block">
+              <label class="form-label">
+                {{ 'Frontdesk:CheckoutOutstandingReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+              </label>
+              <textarea
+                rows="2"
+                class="form-control"
+                [placeholder]="'Frontdesk:CheckoutOutstandingReasonPlaceholder' | abpLocalization"
+                [ngModel]="outstandingReason()"
+                (ngModelChange)="outstandingReason.set($event)"></textarea>
+            </div>
+          </ng-container>
+
+          <ng-template #noPermTpl>
+            <div class="no-perm-notice">
+              <i class="fa-solid fa-lock"></i>
+              <span>{{ 'Frontdesk:CheckoutOutstandingBlockedNoPerm' | abpLocalization }}</span>
+            </div>
+          </ng-template>
+        </div>
+
+        <div class="alert-info">
+          <i class="fa-solid fa-circle-info"></i>
+          <span>{{ 'Frontdesk:CheckOutRoomReadyNote' | abpLocalization }}</span>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">{{ 'Frontdesk:FrontdeskNotes' | abpLocalization }}</label>
+          <textarea
+            rows="2"
+            class="form-control"
+            [ngModel]="frontdeskNotes()"
+            (ngModelChange)="frontdeskNotes.set($event)"></textarea>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="co-modal-footer">
+      <button type="button" class="btn-cancel" [disabled]="isSubmitting()" (click)="close()">
+        {{ 'Common:Cancel' | abpLocalization }}
+      </button>
+      <button
+        type="button"
+        class="btn-checkout-confirm"
+        [disabled]="!canConfirm()"
+        (click)="submitCheckOut()">
+        <i class="fa-solid fa-check"></i>
+        {{ 'Frontdesk:CheckOutButton' | abpLocalization }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<bh-frontdesk-approval-modal
+  *ngIf="isApprovalModalOpen() && hotelId && target"
+  [isOpen]="isApprovalModalOpen()"
+  [hotelId]="hotelId"
+  [bookingId]="target.id"
+  [roomNumber]="liveDetail()?.assignedRoomNumbers?.join(', ') || target.assignedRoomNumber || ''"
+  [presetTicketType]="approvalTicketTypeForMode()"
+  [presetAmount]="rawFeeOrPenalty()"
+  [lockTicketType]="true"
+  (close)="isApprovalModalOpen.set(false)"
+  (submitted)="onApprovalTicketSubmitted()">
+</bh-frontdesk-approval-modal>

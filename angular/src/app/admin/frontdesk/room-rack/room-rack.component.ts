@@ -1,17 +1,27 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
-import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { Router, RouterModule } from '@angular/router';
+import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/ng.core';
 import { BhDataTableComponent } from '../../../shared/components/data-table/bh-data-table.component';
 import { BhStatusBadgeComponent } from '../../../shared/components/status-badge/bh-status-badge.component';
 import { BhEmptyStateComponent } from '../../../shared/components/empty-state/bh-empty-state.component';
 import { BhLoadingSpinnerComponent } from '../../../shared/components/loading-spinner/bh-loading-spinner.component';
+import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
+import { BhSearchableSelectComponent, SelectOption } from '../../../shared/components/searchable-select/bh-searchable-select.component';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
-import { BhDataTableColumn, BhPageChangeEvent, BhPaginationState, StatusBadgeVariant } from '../../../shared/models/ui-models';
+import { BhDataTableColumn, BhModalConfig, BhPageChangeEvent, BhPaginationState, StatusBadgeVariant } from '../../../shared/models/ui-models';
 import { PropertyContextService } from '../../services/property-context.service';
+import { FrontdeskExtendStayModalComponent } from '../components/frontdesk-extend-stay-modal/frontdesk-extend-stay-modal.component';
+import {
+  FrontdeskCheckoutModalComponent,
+  FrontdeskCheckoutTarget,
+} from '../components/frontdesk-checkout-modal/frontdesk-checkout-modal.component';
+import { FrontdeskAddRoomModalComponent } from '../components/frontdesk-add-room-modal/frontdesk-add-room-modal.component';
+import { FrontdeskAlertsRefreshService } from '../services/frontdesk-alerts-refresh.service';
 import {
   BookingStatus,
+  FrontdeskAvailableRoomDto,
   FrontdeskReservationListItemDto,
   FrontdeskRoomRackDto,
   FrontdeskRoomRackItemDto,
@@ -26,11 +36,17 @@ import {
   imports: [
     CommonModule,
     FormsModule,
+    RouterModule,
     LocalizationPipe,
     BhDataTableComponent,
     BhStatusBadgeComponent,
     BhEmptyStateComponent,
     BhLoadingSpinnerComponent,
+    BhModalComponent,
+    BhSearchableSelectComponent,
+    FrontdeskExtendStayModalComponent,
+    FrontdeskCheckoutModalComponent,
+    FrontdeskAddRoomModalComponent,
   ],
   templateUrl: './room-rack.component.html',
   styleUrls: ['./room-rack.component.scss'],
@@ -39,14 +55,41 @@ import {
 export class RoomRackComponent {
   readonly propertyService = inject(PropertyContextService);
   private frontdeskService = inject(FrontdeskService);
+  private permissionService = inject(PermissionService);
   private toastr = inject(BhToastrService);
   private localization = inject(LocalizationService);
   private router = inject(Router);
+  private alertsRefresh = inject(FrontdeskAlertsRefreshService);
+
+  readonly isAddRoomModalOpen = signal<boolean>(false);
+  readonly addRoomTarget = signal<{ id: string; bookingCode: string; guestFullName: string; checkOutDate: string } | null>(null);
+
+  openAddRoomModal(room: FrontdeskRoomRackItemDto): void {
+    const b = room.currentBooking;
+    if (!b || b.bookingStatus !== BookingStatus.CheckedIn) return;
+    this.addRoomTarget.set({
+      id: b.bookingId,
+      bookingCode: b.bookingCode,
+      guestFullName: b.guestFullName,
+      checkOutDate: b.checkOutDate,
+    });
+    this.isAddRoomModalOpen.set(true);
+  }
+
+  onRoomAdded(): void {
+    this.isAddRoomModalOpen.set(false);
+    const hotelId = this.propertyService.currentHotelId();
+    if (hotelId) {
+      this.loadRooms(hotelId);
+    }
+    this.alertsRefresh.triggerRefresh();
+  }
 
   readonly RackStatus = FrontdeskRoomRackStatus;
   readonly BookingStatus = BookingStatus;
 
   readonly viewMode = signal<'grid' | 'table'>('grid');
+  readonly groupBy = signal<'floor' | 'roomType'>('floor');
   readonly selectedFloor = signal<number | null>(null);
   readonly selectedStatus = signal<FrontdeskRoomRackStatus | null>(null);
   readonly searchQuery = signal<string>('');
@@ -60,6 +103,43 @@ export class RoomRackComponent {
   readonly unassignedBookings = signal<FrontdeskReservationListItemDto[]>([]);
   readonly isLoadingUnassigned = signal<boolean>(false);
   readonly assigningBookingId = signal<string | null>(null);
+
+  // Change Room Modal (for a room with an active booking)
+  readonly isChangeRoomModalOpen = signal<boolean>(false);
+  readonly isChangingRoom = signal<boolean>(false);
+  readonly isLoadingAvailableRooms = signal<boolean>(false);
+  readonly availableRoomsForChange = signal<FrontdeskAvailableRoomDto[]>([]);
+  readonly selectedNewRoomId = signal<string>('');
+
+  // Extend Stay Modal (RM-017)
+  readonly isExtendStayModalOpen = signal<boolean>(false);
+  readonly extendStayTarget = signal<{
+    id: string;
+    bookingCode: string;
+    guestFullName: string;
+    checkOutDate: string;
+  } | null>(null);
+
+  // Check-out Modal (RM-017)
+  readonly isCheckOutModalOpen = signal<boolean>(false);
+  readonly checkOutTarget = signal<FrontdeskCheckoutTarget | null>(null);
+
+  readonly changeRoomModalConfig: BhModalConfig = {
+    titleKey: 'Frontdesk:AssignRoomModalTitle',
+    confirmTextKey: 'Common:Save',
+    cancelTextKey: 'Common:Cancel',
+    confirmVariant: 'primary',
+    size: 'md',
+    iconClass: 'fa-solid fa-key',
+  };
+
+  readonly changeRoomOptions = computed<SelectOption[]>(() =>
+    this.availableRoomsForChange().map(r => ({
+      value: r.roomId,
+      label: `${r.roomNumber} (${r.roomTypeName})`,
+      sublabel: this.localization.instant('RoomRack:FloorX', String(r.floor)),
+    }))
+  );
 
   readonly tableColumns: BhDataTableColumn<FrontdeskRoomRackItemDto>[] = [
     { field: 'roomNumber', headerKey: 'Approvals:RoomNumber', sortable: true },
@@ -101,6 +181,37 @@ export class RoomRackComponent {
     const list = this.filteredRooms();
     const start = (this.currentPage() - 1) * this.pageSize();
     return list.slice(start, start + this.pageSize());
+  });
+
+  readonly groupedRooms = computed(() => {
+    const list = this.filteredRooms();
+    const mode = this.groupBy();
+    const map = new Map<string, { key: string; title: string; rooms: FrontdeskRoomRackItemDto[]; readyCount: number; occupiedCount: number }>();
+
+    for (const room of list) {
+      const key = mode === 'floor' ? `floor_${room.floor}` : `rt_${room.roomTypeId || room.roomTypeName}`;
+      const title =
+        mode === 'floor'
+          ? this.localization.instant('RoomRack:FloorX', String(room.floor))
+          : room.roomTypeName || '—';
+
+      let group = map.get(key);
+      if (!group) {
+        group = { key, title, rooms: [], readyCount: 0, occupiedCount: 0 };
+        map.set(key, group);
+      }
+      group.rooms.push(room);
+      if (room.rackStatus === FrontdeskRoomRackStatus.Ready) group.readyCount++;
+      if (room.rackStatus === FrontdeskRoomRackStatus.Occupied) group.occupiedCount++;
+    }
+
+    const groups = Array.from(map.values());
+    if (mode === 'floor') {
+      groups.sort((a, b) => (a.rooms[0]?.floor ?? 0) - (b.rooms[0]?.floor ?? 0));
+    } else {
+      groups.sort((a, b) => a.title.localeCompare(b.title));
+    }
+    return groups;
   });
 
   readonly pagination = computed<BhPaginationState>(() => ({
@@ -170,6 +281,10 @@ export class RoomRackComponent {
 
   toggleViewMode(mode: 'grid' | 'table'): void {
     this.viewMode.set(mode);
+  }
+
+  setGroupBy(mode: 'roomType' | 'floor'): void {
+    this.groupBy.set(mode);
   }
 
   setFloorFilter(floor: number | null): void {
@@ -262,8 +377,164 @@ export class RoomRackComponent {
     this.unassignedBookings.set([]);
   }
 
+  canChangeRoom(bookingStatus: BookingStatus): boolean {
+    return (
+      bookingStatus === BookingStatus.PendingConfirmation ||
+      bookingStatus === BookingStatus.Confirmed ||
+      bookingStatus === BookingStatus.CheckedIn
+    );
+  }
+
+  canExtendStay(room: FrontdeskRoomRackItemDto): boolean {
+    if (room.currentBooking?.bookingStatus !== BookingStatus.CheckedIn) return false;
+    return this.permissionService.getGrantedPolicy('BookingHotel.Bookings.ExtendStay');
+  }
+
+  openExtendStayModal(targetRoom?: FrontdeskRoomRackItemDto): void {
+    const room = targetRoom ?? this.selectedRoom();
+    const booking = room?.currentBooking;
+    if (!room || !booking) return;
+
+    this.extendStayTarget.set({
+      id: booking.bookingId,
+      bookingCode: booking.bookingCode,
+      guestFullName: booking.guestFullName,
+      checkOutDate: booking.checkOutDate,
+    });
+    this.isExtendStayModalOpen.set(true);
+  }
+
+  onStayExtended(): void {
+    this.isExtendStayModalOpen.set(false);
+    this.loadRooms();
+  }
+
+  onOpenConflictBooking(conflictBookingId: string): void {
+    this.isExtendStayModalOpen.set(false);
+    this.goToReservation(conflictBookingId);
+  }
+
+  openCheckOutModal(targetRoom?: FrontdeskRoomRackItemDto): void {
+    const room = targetRoom ?? this.selectedRoom();
+    const booking = room?.currentBooking;
+    if (!room || !booking) return;
+
+    this.checkOutTarget.set({
+      id: booking.bookingId,
+      bookingCode: booking.bookingCode,
+      guestFullName: booking.guestFullName,
+      assignedRoomNumber: room.roomNumber,
+      checkOutDate: booking.checkOutDate,
+      totalAmount: booking.totalAmount,
+      totalPaidAmount: booking.totalPaidAmount ?? 0,
+      outstandingAmount: booking.outstandingAmount ?? 0,
+      paymentStatus: booking.paymentStatus,
+    });
+    this.isCheckOutModalOpen.set(true);
+  }
+
+  onCheckedOut(): void {
+    this.isCheckOutModalOpen.set(false);
+    this.selectedRoom.set(null);
+    this.loadRooms();
+  }
+
+  onCollectPaymentFromCheckout(bookingId: string): void {
+    this.isCheckOutModalOpen.set(false);
+    this.router.navigate(['/frontdesk/reservations'], {
+      queryParams: { bookingId, collectPayment: '1' },
+    });
+  }
+
+  openChangeRoomModal(targetRoom?: FrontdeskRoomRackItemDto): void {
+    const room = targetRoom ?? this.selectedRoom();
+    const booking = room?.currentBooking;
+    const hotelId = this.propertyService.currentHotelId();
+    if (!room || !booking || !hotelId) return;
+
+    if (targetRoom) {
+      this.selectedRoom.set(targetRoom);
+    }
+
+    this.availableRoomsForChange.set([]);
+    this.selectedNewRoomId.set('');
+    this.isLoadingAvailableRooms.set(true);
+    this.isChangeRoomModalOpen.set(true);
+
+    this.frontdeskService
+      .getAvailableRooms(
+        booking.bookingId,
+        hotelId,
+        booking.bookingStatus === BookingStatus.CheckedIn,
+        room.roomId
+      )
+      .subscribe({
+      next: rooms => {
+        const filtered = (rooms || []).filter(r => r.roomId !== room.roomId);
+        this.availableRoomsForChange.set(filtered);
+        if (filtered.length > 0) {
+          this.selectedNewRoomId.set(filtered[0].roomId);
+        }
+        this.isLoadingAvailableRooms.set(false);
+      },
+      error: err => {
+        this.isLoadingAvailableRooms.set(false);
+        this.toastr.error(
+          err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+          this.localization.instant('Toastr:Error')
+        );
+      },
+    });
+  }
+
+  submitChangeRoom(): void {
+    const room = this.selectedRoom();
+    const booking = room?.currentBooking;
+    const hotelId = this.propertyService.currentHotelId();
+    const newRoomId = this.selectedNewRoomId();
+    if (!room || !booking || !hotelId || !newRoomId || this.isChangingRoom()) return;
+
+    this.isChangingRoom.set(true);
+    this.frontdeskService
+      .reassignRoom(booking.bookingId, {
+        hotelId,
+        fromRoomId: room.roomId,
+        toRoomId: newRoomId,
+      })
+      .subscribe({
+      next: () => {
+        this.isChangingRoom.set(false);
+        this.isChangeRoomModalOpen.set(false);
+        this.toastr.success(this.localization.instant('Frontdesk:AssignRoomSuccess'));
+        this.selectedRoom.set(null);
+        this.loadRooms(hotelId);
+      },
+      error: err => {
+        this.isChangingRoom.set(false);
+        this.toastr.error(
+          err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+          this.localization.instant('Toastr:Error')
+        );
+      },
+    });
+  }
+
   goToReservationsList(): void {
     this.router.navigate(['/frontdesk/reservations']);
+  }
+
+  canCheckInNow(checkInDate: string, checkOutDate: string): boolean {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const ci = (checkInDate || '').split('T')[0];
+    const co = (checkOutDate || '').split('T')[0];
+    if (!ci || !co) return false;
+    return todayIso >= ci && todayIso < co;
+  }
+
+  formatDateShort(dateStr: string): string {
+    const parts = (dateStr || '').split('T')[0].split('-');
+    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : dateStr;
   }
 
   goToCheckIn(bookingId: string): void {

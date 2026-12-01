@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
@@ -8,19 +8,27 @@ import {
 } from '../../services/operational-approval.service';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../shared/components/searchable-select/bh-searchable-select.component';
 
 @Component({
   selector: 'bh-frontdesk-approval-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe, BhModalComponent],
+  imports: [CommonModule, FormsModule, LocalizationPipe, BhModalComponent, BhSearchableSelectComponent],
   templateUrl: './frontdesk-approval-modal.component.html',
   styleUrls: ['./frontdesk-approval-modal.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class FrontdeskApprovalModalComponent {
+export class FrontdeskApprovalModalComponent implements OnChanges {
   @Input() isOpen = false;
   @Input() hotelId = '';
   @Input() roomNumber = '';
+  @Input() bookingId?: string | null;
+  @Input() presetTicketType?: ApprovalTicketType;
+  @Input() presetAmount?: number | null;
+  @Input() lockTicketType = false;
   @Output() close = new EventEmitter<void>();
   @Output() submitted = new EventEmitter<void>();
 
@@ -42,9 +50,27 @@ export class FrontdeskApprovalModalComponent {
     { value: ApprovalTicketType.RoomUpgrade, labelKey: 'ApprovalTicketType:RoomUpgrade' },
   ];
 
+  readonly ticketTypeOptions = computed<SelectOption[]>(() =>
+    this.ticketTypes.map(t => ({
+      value: t.value,
+      label: this.localization.instant(t.labelKey),
+    }))
+  );
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if ((changes['isOpen'] && this.isOpen) || changes['presetTicketType'] || changes['presetAmount']) {
+      if (this.presetTicketType !== undefined) {
+        this.ticketType.set(this.presetTicketType);
+      }
+      if (this.presetAmount !== undefined) {
+        this.amount.set(this.presetAmount);
+      }
+    }
+  }
+
   onSubmit(): void {
     if (!this.reason().trim() || this.reason().trim().length < 5) {
-      this.toastr.warning(this.localization.instant('Approvals:RejectionReasonRequired'));
+      this.toastr.warning(this.localization.instant('BookingHotel:ApprovalTicketReasonRequired'));
       return;
     }
 
@@ -53,10 +79,14 @@ export class FrontdeskApprovalModalComponent {
     this.approvalService
       .create({
         hotelId: this.hotelId,
+        bookingId: this.bookingId || undefined,
         ticketType: Number(this.ticketType()),
-        roomNumber: this.roomNumber,
-        amount: this.amount() || undefined,
-        discountPercent: this.discountPercent() || undefined,
+        roomNumber: this.roomNumber || undefined,
+        amount: this.amount() ?? undefined,
+        discountPercent:
+          this.ticketType() === ApprovalTicketType.DiscountOverride
+            ? this.discountPercent() || undefined
+            : undefined,
         reason: this.reason().trim(),
       })
       .subscribe({
@@ -75,7 +105,7 @@ export class FrontdeskApprovalModalComponent {
 
   onCancel(): void {
     this.reason.set('');
-    this.amount.set(null);
+    this.amount.set(this.presetAmount ?? null);
     this.discountPercent.set(10);
     this.close.emit();
   }

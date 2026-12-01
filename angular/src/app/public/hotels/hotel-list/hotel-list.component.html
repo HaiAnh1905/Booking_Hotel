@@ -1,0 +1,321 @@
+<div class="bh-hotel-list-page">
+  <!-- Clean White Top Search Strip (no dark banner background) -->
+  <section class="bh-list-search-strip py-3">
+    <div class="container-fluid px-lg-5">
+      <div class="bh-compact-search-wrapper mx-auto">
+        <bh-hotel-search-bar
+          variant="compact"
+          [criteria]="searchCriteria()"
+          [availableCities]="availableCities()"
+          [requireDestination]="true"
+          (searchSubmit)="onSearchBarSubmit($event)"
+        ></bh-hotel-search-bar>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content: Filter Sidebar + Results Grid -->
+  <section class="container-fluid px-lg-5 py-4">
+    <div class="row g-4">
+      <!-- Left Filter Sidebar -->
+      <aside class="col-lg-3">
+        <div class="card border-0 shadow-sm rounded-4 p-4 bh-filter-card">
+          <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+            <h5 class="fw-bold mb-0 text-dark">
+              <i class="bi bi-sliders text-danger me-2"></i>
+              {{ '::PublicDiscovery:FilterTitle' | abpLocalization }}
+            </h5>
+            <button
+              type="button"
+              class="btn btn-link btn-sm text-danger text-decoration-none p-0"
+              (click)="resetFilters()"
+            >
+              {{ '::PublicDiscovery:ResetFilters' | abpLocalization }}
+            </button>
+          </div>
+
+          <form (ngSubmit)="applySidebarFilters()" class="d-flex flex-column gap-3">
+            <!-- City -->
+            <div>
+              <label class="form-label mb-1">
+                {{ '::PublicDiscovery:FilterCityLabel' | abpLocalization }}
+              </label>
+              <bh-searchable-select
+                [options]="citySelectOptions()"
+                [searchable]="true"
+                [clearable]="false"
+                [(ngModel)]="city"
+                name="city"
+              ></bh-searchable-select>
+            </div>
+
+            <!-- Star Rating -->
+            <div>
+              <label class="form-label mb-1">
+                {{ '::PublicDiscovery:FilterStarLabel' | abpLocalization }}
+              </label>
+              <bh-searchable-select
+                [options]="starSelectOptions()"
+                [searchable]="false"
+                [clearable]="false"
+                [(ngModel)]="minStarRating"
+                name="minStarRating"
+              ></bh-searchable-select>
+            </div>
+
+            <!-- Nightly Price Range -->
+            <div>
+              <label class="form-label mb-1">
+                {{ '::PublicDiscovery:FilterPriceLabel' | abpLocalization }}
+              </label>
+              <div class="row g-2">
+                <div class="col-6">
+                  <input
+                    type="number"
+                    min="0"
+                    step="100000"
+                    class="form-control"
+                    [placeholder]="'::PublicDiscovery:FilterMinPricePlaceholder' | abpLocalization"
+                    [(ngModel)]="minPrice"
+                    name="minPrice"
+                  />
+                </div>
+                <div class="col-6">
+                  <input
+                    type="number"
+                    min="0"
+                    step="100000"
+                    class="form-control"
+                    [placeholder]="'::PublicDiscovery:FilterMaxPricePlaceholder' | abpLocalization"
+                    [(ngModel)]="maxPrice"
+                    name="maxPrice"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-bh-primary w-100 mt-1">
+              {{ '::PublicDiscovery:ApplyFilters' | abpLocalization }}
+            </button>
+          </form>
+        </div>
+      </aside>
+
+      <!-- Right Hotel Cards Column -->
+      <div class="col-lg-9">
+        <!-- Toolbar: Result Count + Active Stay Summary + Sort -->
+        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4 bg-white p-3 rounded-4 shadow-sm">
+          <div>
+            @if (searchCriteria().destination) {
+              <span class="fw-bold text-danger me-2">{{ searchCriteria().destination }} •</span>
+            }
+            <span class="fw-bold text-dark">
+              {{ '::PublicDiscovery:ResultsFound' | abpLocalization: totalCount().toString() }}
+            </span>
+            <span class="text-muted small ms-2">
+              (
+              @if (nights() === 1) {
+                {{ '::PublicDiscovery:NightSingle' | abpLocalization }}
+              } @else {
+                {{ '::PublicDiscovery:NightsCount' | abpLocalization: nights().toString() }}
+              }
+              •
+              @if (totalGuests() === 1) {
+                {{ '::PublicDiscovery:GuestSingleOption' | abpLocalization }}
+              } @else {
+                {{ '::PublicDiscovery:GuestOption' | abpLocalization: totalGuests().toString() }}
+              }
+              •
+              @if (searchCriteria().rooms === 1) {
+                {{ '::PublicDiscovery:RoomSingleOption' | abpLocalization }}
+              } @else {
+                {{ '::PublicDiscovery:RoomsCountOption' | abpLocalization: searchCriteria().rooms.toString() }}
+              }
+              )
+            </span>
+          </div>
+
+          <div class="d-flex align-items-center gap-2">
+            <label class="form-label mb-0 text-nowrap small">
+              {{ '::PublicDiscovery:SortLabel' | abpLocalization }}
+            </label>
+            <div style="min-width: 210px;">
+              <bh-searchable-select
+                class="sort-select"
+                [options]="sortSelectOptions()"
+                [searchable]="false"
+                [clearable]="false"
+                [(ngModel)]="sortBy"
+                (ngModelChange)="onSortChange()"
+                name="sortBy"
+              ></bh-searchable-select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Results Body -->
+        @if (isLoading()) {
+          <div class="py-5 bg-white rounded-4 shadow-sm">
+            <bh-loading-spinner></bh-loading-spinner>
+          </div>
+        } @else if (loadFailed()) {
+          <div class="bg-white rounded-4 shadow-sm p-4">
+            <bh-empty-state
+              iconClass="bi bi-exclamation-triangle text-danger"
+              titleKey="::PublicDiscovery:LoadError"
+              actionButtonKey="::PublicDiscovery:Retry"
+              (action)="retryLoad()"
+            ></bh-empty-state>
+          </div>
+        } @else if (hotels().length === 0) {
+          <div class="bg-white rounded-4 shadow-sm p-4">
+            <bh-empty-state
+              iconClass="bi bi-search"
+              titleKey="::PublicDiscovery:EmptyListTitle"
+              descriptionKey="::PublicDiscovery:EmptyListDesc"
+              actionButtonKey="::PublicDiscovery:ResetFilters"
+              (action)="resetFilters()"
+            ></bh-empty-state>
+          </div>
+        } @else {
+          <div class="d-flex flex-column gap-3">
+            @for (hotel of hotels(); track hotel.id) {
+              <article
+                class="card bh-listing-card bh-horizontal-card border-0 rounded-4 overflow-hidden shadow-sm"
+                (click)="viewHotelDetail(hotel.id)"
+              >
+                <div class="bh-horizontal-card-inner">
+                  <!-- Left: Brand Visual Panel -->
+                  <div
+                    class="bh-card-visual position-relative p-3 d-flex flex-column justify-content-between"
+                    [style.backgroundImage]="hotel.thumbnailUrl ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.35) 0%, rgba(15, 23, 42, 0.12) 45%, rgba(15, 23, 42, 0.65) 100%), url(' + hotel.thumbnailUrl + ')' : null"
+                    [style.backgroundSize]="hotel.thumbnailUrl ? 'cover' : null"
+                    [style.backgroundPosition]="hotel.thumbnailUrl ? 'center' : null"
+                  >
+                    <div class="d-flex justify-content-between align-items-start gap-2 bh-visual-top-row">
+                      <span class="badge bg-black bg-opacity-75 text-white px-2 py-1 rounded-pill small bh-city-badge">
+                        <i class="bi bi-geo-alt-fill text-danger me-1 flex-shrink-0"></i>
+                        <span class="text-truncate">{{ hotel.city }}</span>
+                      </span>
+                      <span class="badge bh-star-badge px-2 py-1 rounded-pill flex-shrink-0">
+                        @for (star of getStarArray(hotel.starRating); track star) {
+                          <i class="bi bi-star-fill text-warning"></i>
+                        }
+                      </span>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-end gap-2">
+                      <span class="hotel-code-chip">{{ hotel.code }}</span>
+                      @if (hotel.hasBookableRooms) {
+                        @if (hotel.availableRoomCount > 1) {
+                          <span class="badge bg-success px-2 py-1 rounded-pill">
+                            {{ '::PublicDiscovery:RoomsAvailable' | abpLocalization: hotel.availableRoomCount.toString() }}
+                          </span>
+                        } @else {
+                          <span class="badge bg-success px-2 py-1 rounded-pill">
+                            {{ '::PublicDiscovery:RoomAvailableSingle' | abpLocalization }}
+                          </span>
+                        }
+                      } @else if (hotel.availableRoomCount > 0 && hotel.availableRoomCount < searchCriteria().rooms) {
+                        <span class="badge bg-warning text-dark px-2 py-1 rounded-pill">
+                          {{ '::PublicDiscovery:NotEnoughRooms' | abpLocalization: searchCriteria().rooms.toString() }}
+                        </span>
+                      } @else {
+                        <span class="badge bg-secondary px-2 py-1 rounded-pill">
+                          {{ '::PublicDiscovery:SoldOut' | abpLocalization }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+
+                  <!-- Middle: Hotel Info & Amenities -->
+                  <div class="bh-card-info p-3 p-md-4 d-flex flex-column justify-content-between">
+                    <div>
+                      <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                        <h5 class="card-title fw-bold text-dark mb-0">{{ hotel.name }}</h5>
+                      </div>
+
+                      <p class="text-muted small mb-2">
+                        <i class="bi bi-pin-map-fill text-danger me-1"></i>
+                        {{ hotel.address }}
+                      </p>
+
+                      @if (hotel.shortDescription) {
+                        <p class="text-secondary small mb-3 desc-clamp">{{ hotel.shortDescription }}</p>
+                      }
+
+                      @if (hotel.amenities.length > 0) {
+                        <div class="d-flex flex-wrap gap-1 mb-2">
+                          @for (amenity of hotel.amenities.slice(0, 4); track amenity) {
+                            <span class="bh-amenity-chip">{{ amenity }}</span>
+                          }
+                        </div>
+                      }
+                    </div>
+
+                    <div class="text-muted small mt-2">
+                      <i class="bi bi-door-open me-1 text-secondary"></i>
+                      {{ '::PublicDiscovery:RoomTypesCount' | abpLocalization: hotel.roomTypeCount.toString() }}
+                    </div>
+                  </div>
+
+                  <!-- Right: Price & Action CTA Column -->
+                  <div class="bh-card-pricing p-3 p-md-4 d-flex flex-column justify-content-between align-items-md-end text-md-end">
+                    <div class="w-100 text-md-end">
+                      @if (hotel.startingNightlyPrice != null) {
+                        <div class="small text-muted">{{ '::PublicDiscovery:PriceFrom' | abpLocalization }}</div>
+                        <div class="fs-4 fw-bold text-danger lh-sm my-1">
+                          {{ hotel.startingNightlyPrice | number:'1.0-0' }} ₫
+                        </div>
+                        <div class="small text-muted">{{ '::PublicDiscovery:PerNight' | abpLocalization }}</div>
+                      } @else {
+                        <span class="bh-price-updating-chip">
+                          {{ '::PublicDiscovery:PriceUpdating' | abpLocalization }}
+                        </span>
+                      }
+                    </div>
+
+                    <button
+                      type="button"
+                      class="btn btn-bh-primary btn-sm rounded-pill mt-3 w-100 bh-view-detail-btn"
+                      (click)="$event.stopPropagation(); viewHotelDetail(hotel.id)"
+                    >
+                      <span>{{ '::PublicDiscovery:ViewDetailAndRooms' | abpLocalization }}</span>
+                      <i class="bi bi-box-arrow-up-right"></i>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
+
+          <!-- Pagination -->
+          @if (totalPages() > 1) {
+            <nav class="d-flex flex-wrap justify-content-between align-items-center mt-4 gap-3 bg-white p-3 rounded-4 shadow-sm">
+              <span class="text-muted small">
+                {{ '::PublicDiscovery:PageInfo' | abpLocalization: page.toString() : totalPages().toString() }}
+              </span>
+              <ul class="pagination pagination-sm mb-0">
+                <li class="page-item" [class.disabled]="page <= 1">
+                  <button type="button" class="page-link" (click)="goToPage(page - 1)">
+                    {{ '::PublicDiscovery:PrevPage' | abpLocalization }}
+                  </button>
+                </li>
+                @for (p of getPageNumbers(); track p) {
+                  <li class="page-item" [class.active]="p === page">
+                    <button type="button" class="page-link" (click)="goToPage(p)">{{ p }}</button>
+                  </li>
+                }
+                <li class="page-item" [class.disabled]="page >= totalPages()">
+                  <button type="button" class="page-link" (click)="goToPage(page + 1)">
+                    {{ '::PublicDiscovery:NextPage' | abpLocalization }}
+                  </button>
+                </li>
+              </ul>
+            </nav>
+          }
+        }
+      </div>
+    </div>
+  </section>
+</div>

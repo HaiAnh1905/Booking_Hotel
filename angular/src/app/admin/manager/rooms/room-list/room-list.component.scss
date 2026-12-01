@@ -798,6 +798,70 @@
     }
   }
 
+  .reason-presets-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+
+    .presets-hint {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #64748b;
+      margin-right: 2px;
+    }
+
+    .reason-preset-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.14s ease;
+
+      i {
+        font-size: 0.68rem;
+        color: #64748b;
+      }
+
+      &:hover {
+        border-color: #38bdf8;
+        background: #f0f9ff;
+        color: #0369a1;
+        i { color: #0284c7; }
+      }
+
+      &.active {
+        border-color: #0284c7;
+        background: #e0f2fe;
+        color: #0369a1;
+        font-weight: 600;
+        i { color: #0284c7; }
+      }
+
+      &.emergency:hover {
+        border-color: #fca5a5;
+        background: #fef2f2;
+        color: #b91c1c;
+        i { color: #dc2626; }
+      }
+
+      &.emergency.active {
+        border-color: #dc2626;
+        background: #fee2e2;
+        color: #991b1b;
+        font-weight: 600;
+        i { color: #dc2626; }
+      }
+    }
+  }
+
   .room-selector-pills {
     display: flex;
     flex-wrap: wrap;

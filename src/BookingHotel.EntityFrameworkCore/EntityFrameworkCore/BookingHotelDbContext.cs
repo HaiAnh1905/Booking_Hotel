@@ -24,6 +24,7 @@ using BookingHotel.Bookings;
 using BookingHotel.Guests;
 using BookingHotel.Complaints;
 using BookingHotel.Reviews;
+using BookingHotel.Payments;
 
 namespace BookingHotel.EntityFrameworkCore;
 
@@ -37,6 +38,7 @@ public class BookingHotelDbContext :
 {
     /* Add DbSet properties for your Aggregate Roots / Entities here. */
     public DbSet<Hotel> Hotels { get; set; }
+    public DbSet<HotelImage> HotelImages { get; set; }
     public DbSet<HotelSuspensionRecord> HotelSuspensionRecords { get; set; }
     public DbSet<TenantOrganizationProfile> TenantOrganizationProfiles { get; set; }
     public DbSet<UserHotelAssignment> UserHotelAssignments { get; set; }
@@ -53,6 +55,11 @@ public class BookingHotelDbContext :
     public DbSet<RoomPriceOverride> RoomPriceOverrides { get; set; }
     public DbSet<PricingAuditLog> PricingAuditLogs { get; set; }
     public DbSet<Booking> Bookings { get; set; }
+    public DbSet<BookingRoomGuest> BookingRoomGuests { get; set; }
+    public DbSet<BookingStayExtension> BookingStayExtensions { get; set; }
+    public DbSet<BookingRoomAddition> BookingRoomAdditions { get; set; }
+    public DbSet<StayOperationAuditLog> StayOperationAuditLogs { get; set; }
+    public DbSet<PaymentTransaction> PaymentTransactions { get; set; }
     public DbSet<RoomAssignment> RoomAssignments { get; set; }
     public DbSet<InternalGuestNote> InternalGuestNotes { get; set; }
     public DbSet<Complaint> Complaints { get; set; }
@@ -170,7 +177,19 @@ public class BookingHotelDbContext :
             b.Property(x => x.Status).IsRequired().HasDefaultValue(HotelStatus.Operating);
             b.Property(x => x.StandardCheckInTime).IsRequired().HasDefaultValue(new TimeSpan(14, 0, 0));
             b.Property(x => x.StandardCheckOutTime).IsRequired().HasDefaultValue(new TimeSpan(12, 0, 0));
+            b.Property(x => x.TurnoverBufferMinutes).IsRequired().HasDefaultValue(60);
+            b.Property(x => x.TimeZoneId).IsRequired().HasMaxLength(64).HasDefaultValue("Asia/Ho_Chi_Minh");
             b.Property(x => x.BookingCutoffDays).IsRequired().HasDefaultValue(14);
+            b.Property(x => x.AllowEarlyCheckIn).IsRequired().HasDefaultValue(true);
+            b.Property(x => x.EarliestAllowedCheckInTime).IsRequired().HasDefaultValue(new TimeSpan(6, 0, 0));
+            b.Property(x => x.EarlyCheckInTiersJson).HasMaxLength(4000);
+            b.Property(x => x.CheckOutGraceMinutes).IsRequired().HasDefaultValue(15);
+            b.Property(x => x.CheckOutAlertLeadMinutes).IsRequired().HasDefaultValue(60);
+            b.Property(x => x.AllowLateCheckOut).IsRequired().HasDefaultValue(true);
+            b.Property(x => x.LatestAllowedCheckOutTime).IsRequired().HasDefaultValue(new TimeSpan(21, 0, 0));
+            b.Property(x => x.LateCheckOutTiersJson).HasMaxLength(4000);
+            b.Property(x => x.EarlyCheckOutPenaltyType).IsRequired().HasDefaultValue(EarlyCheckOutPenaltyType.Free);
+            b.Property(x => x.EarlyCheckOutPenaltyValue).HasPrecision(18, 2).HasDefaultValue(0m);
 
             b.HasMany(x => x.SuspensionRecords)
                 .WithOne()
@@ -178,8 +197,30 @@ public class BookingHotelDbContext :
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
 
+            b.HasMany(x => x.Images)
+                .WithOne()
+                .HasForeignKey(x => x.HotelId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
             b.HasIndex(x => new { x.TenantId, x.Code }).IsUnique().HasFilter("[IsDeleted] = 0");
             b.HasIndex(x => new { x.TenantId, x.Status });
+        });
+
+        builder.Entity<HotelImage>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "HotelImages", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.Url).IsRequired().HasMaxLength(1024);
+            b.Property(x => x.PublicId).IsRequired().HasMaxLength(512);
+            b.Property(x => x.Caption).HasMaxLength(500);
+            b.Property(x => x.IsPrimary).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.SortOrder).IsRequired().HasDefaultValue(0);
+
+            b.HasIndex(x => new { x.TenantId, x.HotelId, x.SortOrder });
+            b.HasIndex(x => new { x.TenantId, x.HotelId, x.IsPrimary });
         });
 
         builder.Entity<HotelSuspensionRecord>(b =>
@@ -364,14 +405,23 @@ public class BookingHotelDbContext :
             b.ToTable(BookingHotelConsts.DbTablePrefix + "Bookings", BookingHotelConsts.DbSchema);
             b.ConfigureByConvention();
             b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.RatePlanCode).HasMaxLength(32).HasDefaultValue(string.Empty);
+            b.Property(x => x.RatePlanName).HasMaxLength(128).HasDefaultValue(string.Empty);
+            b.Property(x => x.RoomsCount).IsRequired().HasDefaultValue(1);
+            b.Property(x => x.AdultsCount).IsRequired().HasDefaultValue(2);
+            b.Property(x => x.ChildrenCount).IsRequired().HasDefaultValue(0);
             b.Property(x => x.BookingCode).IsRequired().HasMaxLength(32);
             b.Property(x => x.GuestFullName).IsRequired().HasMaxLength(128);
             b.Property(x => x.GuestPhone).IsRequired().HasMaxLength(32);
             b.Property(x => x.GuestEmail).HasMaxLength(128);
+            b.Property(x => x.BookerCountry).HasMaxLength(128);
+            b.Property(x => x.IsBookingForSomeoneElse).IsRequired().HasDefaultValue(false);
             b.Property(x => x.GuestIdentityNumberMasked).HasMaxLength(32);
             b.Property(x => x.IsIdentityVerified).IsRequired().HasDefaultValue(false);
             b.Property(x => x.TotalAmount).HasPrecision(18, 2);
             b.Property(x => x.DepositAmount).HasPrecision(18, 2);
+            b.Property(x => x.ExpectedPaymentAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.PaymentPolicy).IsRequired().HasDefaultValue(BookingPaymentPolicy.PayAtHotel);
             b.Property(x => x.PenaltyAmount).HasPrecision(18, 2);
             b.Property(x => x.ContractNotes).HasMaxLength(2000);
             b.Property(x => x.WaivePenaltyReason).HasMaxLength(1000);
@@ -379,11 +429,215 @@ public class BookingHotelDbContext :
             b.Property(x => x.FrontdeskNotes).HasMaxLength(2000);
             b.Property(x => x.CancellationReason).HasMaxLength(1000);
             b.Property(x => x.RejectionReason).HasMaxLength(1000);
+            b.Property(x => x.IdempotencyKey).HasMaxLength(64);
+            b.Property(x => x.PricingSnapshotJson);
+            b.Property(x => x.OutstandingCheckoutReason).HasMaxLength(1000);
+            b.Property(x => x.OutstandingCheckoutApprovedByUserName).HasMaxLength(256);
+            b.Property(x => x.OutstandingAmountAtCheckout).HasPrecision(18, 2);
+            b.Property(x => x.IsEarlyCheckIn).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.EarlyCheckInMinutes).IsRequired().HasDefaultValue(0);
+            b.Property(x => x.EarlyCheckInFee).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.EarlyCheckInOriginalFee).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.EarlyCheckInWaived).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.EarlyCheckInWaivedReason).HasMaxLength(1000);
+            b.Property(x => x.EarlyCheckInWaivedByUserName).HasMaxLength(256);
+            b.HasIndex(x => x.EarlyCheckInApprovalTicketId)
+                .HasDatabaseName("IX_AppBookings_EarlyCheckInApprovalTicketId")
+                .HasFilter("[EarlyCheckInApprovalTicketId] IS NOT NULL");
+
+            b.Property(x => x.IsEarlyCheckOut).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.EarlyCheckOutReleasedNights).IsRequired().HasDefaultValue(0);
+            b.Property(x => x.EarlyCheckOutPenaltyAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.EarlyCheckOutOriginalPenaltyAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.EarlyCheckOutPenaltyWaived).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.EarlyCheckOutPenaltyWaivedReason).HasMaxLength(500);
+            b.Property(x => x.EarlyCheckOutPenaltyWaivedByUserName).HasMaxLength(256);
+            b.Property(x => x.EarlyCheckOutRefundDueAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.EarlyCheckOutRefundStatus).IsRequired().HasDefaultValue(BookingRefundStatus.None);
+            b.Property(x => x.EarlyCheckOutRefundedByUserName).HasMaxLength(256);
+            b.Property(x => x.EarlyCheckOutRefundMethod).HasMaxLength(128);
+            b.Property(x => x.EarlyCheckOutRefundNotes).HasMaxLength(500);
+            b.Property(x => x.CancellationRefundDueAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.CancellationRefundStatus).IsRequired().HasDefaultValue(BookingRefundStatus.None);
+            b.Property(x => x.CancellationRefundedByUserName).HasMaxLength(256);
+            b.Property(x => x.CancellationRefundMethod).HasMaxLength(128);
+            b.Property(x => x.CancellationRefundNotes).HasMaxLength(500);
+            b.Property(x => x.IsLateCheckOut).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.LateCheckOutMinutes).IsRequired().HasDefaultValue(0);
+            b.Property(x => x.LateCheckOutFee).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.LateCheckOutOriginalFee).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.LateCheckOutWaived).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.LateCheckOutWaivedReason).HasMaxLength(500);
+            b.Property(x => x.LateCheckOutWaivedByUserName).HasMaxLength(256);
+            b.HasIndex(x => x.EarlyCheckOutApprovalTicketId)
+                .HasDatabaseName("IX_AppBookings_EarlyCheckOutApprovalTicketId")
+                .HasFilter("[EarlyCheckOutApprovalTicketId] IS NOT NULL");
+            b.HasIndex(x => x.LateCheckOutApprovalTicketId)
+                .HasDatabaseName("IX_AppBookings_LateCheckOutApprovalTicketId")
+                .HasFilter("[LateCheckOutApprovalTicketId] IS NOT NULL");
+            b.HasIndex(x => x.ParentBookingId)
+                .HasDatabaseName("IX_AppBookings_ParentBookingId")
+                .HasFilter("[ParentBookingId] IS NOT NULL");
+
+            b.HasMany(x => x.RoomGuests)
+                .WithOne()
+                .HasForeignKey(x => x.BookingId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
             b.HasIndex(x => new { x.TenantId, x.BookingCode }).IsUnique().HasFilter("[IsDeleted] = 0");
             b.HasIndex(x => new { x.TenantId, x.HotelId, x.BookingStatus });
             b.HasIndex(x => new { x.TenantId, x.HotelId, x.CheckInDate, x.CheckOutDate });
             b.HasIndex(x => new { x.TenantId, x.HotelId, x.RoomTypeId })
                 .HasDatabaseName("IX_AppBookings_Tenant_Hotel_RoomType");
+            b.HasIndex(x => new { x.GuestId, x.CreationTime })
+                .HasDatabaseName("IX_AppBookings_GuestId_CreationTime");
+            b.HasIndex(x => new { x.GuestId, x.IdempotencyKey })
+                .IsUnique()
+                .HasDatabaseName("UX_AppBookings_Guest_IdempotencyKey")
+                .HasFilter("[IdempotencyKey] IS NOT NULL AND [IsDeleted] = 0");
+        });
+
+        builder.Entity<BookingRoomGuest>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "BookingRoomGuests", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.BookingId).IsRequired();
+            b.Property(x => x.RoomIndex).IsRequired();
+            b.Property(x => x.GuestFullName).IsRequired().HasMaxLength(128);
+            b.Property(x => x.GuestNationality).HasMaxLength(128);
+            b.Property(x => x.GuestContactInfo).HasMaxLength(128);
+            b.Property(x => x.IsSameAsBooker).IsRequired().HasDefaultValue(true);
+
+            b.HasIndex(x => new { x.BookingId, x.RoomIndex })
+                .IsUnique()
+                .HasDatabaseName("IX_AppBookingRoomGuests_Booking_RoomIndex")
+                .HasFilter("[IsDeleted] = 0");
+        });
+
+        builder.Entity<BookingStayExtension>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "BookingStayExtensions", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.BookingId).IsRequired();
+            b.Property(x => x.PreviousCheckOutDate).IsRequired();
+            b.Property(x => x.NewCheckOutDate).IsRequired();
+            b.Property(x => x.AddedNights).IsRequired();
+            b.Property(x => x.RoomsCount).IsRequired().HasDefaultValue(1);
+            b.Property(x => x.RatePlanCodeSnapshot).IsRequired().HasMaxLength(32);
+            b.Property(x => x.RatePlanNameSnapshot).IsRequired().HasMaxLength(128);
+            b.Property(x => x.IsAlternativeRatePlan).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.DailyBreakdownJson).IsRequired();
+            b.Property(x => x.PreviousTotalAmount).HasPrecision(18, 2);
+            b.Property(x => x.AdditionalAmount).HasPrecision(18, 2);
+            b.Property(x => x.NewTotalAmount).HasPrecision(18, 2);
+            b.Property(x => x.Notes).HasMaxLength(1000);
+            b.Property(x => x.ProcessedByUserName).HasMaxLength(256);
+
+            b.HasOne<Booking>()
+                .WithMany()
+                .HasForeignKey(x => x.BookingId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasIndex(x => new { x.TenantId, x.BookingId, x.CreationTime })
+                .HasDatabaseName("IX_AppBookingStayExtensions_BookingId_CreationTime");
+            b.HasIndex(x => new { x.TenantId, x.HotelId, x.CreationTime })
+                .HasDatabaseName("IX_AppBookingStayExtensions_HotelId_CreationTime");
+        });
+
+        builder.Entity<BookingRoomAddition>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "BookingRoomAdditions", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.ParentBookingId).IsRequired();
+            b.Property(x => x.LinkedBookingCode).HasMaxLength(64);
+            b.Property(x => x.Mode).IsRequired();
+            b.Property(x => x.RoomTypeId).IsRequired();
+            b.Property(x => x.RoomTypeNameSnapshot).IsRequired().HasMaxLength(256);
+            b.Property(x => x.RatePlanCodeSnapshot).IsRequired().HasMaxLength(32);
+            b.Property(x => x.RatePlanNameSnapshot).HasMaxLength(256);
+            b.Property(x => x.CheckInDate).IsRequired();
+            b.Property(x => x.CheckOutDate).IsRequired();
+            b.Property(x => x.Nights).IsRequired();
+            b.Property(x => x.AddedRoomsCount).IsRequired().HasDefaultValue(1);
+            b.Property(x => x.AssignedRoomNumbersSnapshot).HasMaxLength(500);
+            b.Property(x => x.DailyBreakdownJson).IsRequired().HasDefaultValue("[]");
+            b.Property(x => x.AdditionalAmount).HasPrecision(18, 2);
+            b.Property(x => x.Notes).HasMaxLength(1000);
+            b.Property(x => x.ProcessedByUserName).HasMaxLength(256);
+
+            b.HasIndex(x => new { x.HotelId, x.ParentBookingId })
+                .HasDatabaseName("IX_AppBookingRoomAdditions_HotelId_ParentBookingId");
+            b.HasIndex(x => x.LinkedBookingId)
+                .HasDatabaseName("IX_AppBookingRoomAdditions_LinkedBookingId")
+                .HasFilter("[LinkedBookingId] IS NOT NULL");
+        });
+
+        builder.Entity<StayOperationAuditLog>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "StayOperationAuditLogs", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.BookingId).IsRequired();
+            b.Property(x => x.BookingCode).IsRequired().HasMaxLength(32);
+            b.Property(x => x.ActionType).IsRequired();
+            b.Property(x => x.ActorUserId).IsRequired();
+            b.Property(x => x.ActorUserName).IsRequired().HasMaxLength(256);
+            b.Property(x => x.ActionTime).IsRequired();
+            b.Property(x => x.BeforeValueJson).HasMaxLength(4000);
+            b.Property(x => x.AfterValueJson).HasMaxLength(4000);
+            b.Property(x => x.Reason).HasMaxLength(1000);
+
+            b.HasOne<Booking>()
+                .WithMany()
+                .HasForeignKey(x => x.BookingId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasIndex(x => new { x.TenantId, x.BookingId, x.ActionTime })
+                .HasDatabaseName("IX_AppStayOperationAuditLogs_BookingId_ActionTime");
+            b.HasIndex(x => new { x.TenantId, x.HotelId, x.ActionTime })
+                .HasDatabaseName("IX_AppStayOperationAuditLogs_HotelId_ActionTime");
+            b.HasIndex(x => new { x.TenantId, x.HotelId, x.ActionType, x.ActionTime })
+                .HasDatabaseName("IX_AppStayOperationAuditLogs_HotelId_ActionType_ActionTime");
+        });
+
+        builder.Entity<PaymentTransaction>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "PaymentTransactions", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.BookingId).IsRequired();
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.TransactionCode).IsRequired().HasMaxLength(64);
+            b.Property(x => x.Channel).IsRequired();
+            b.Property(x => x.Method).IsRequired();
+            b.Property(x => x.Amount).HasPrecision(18, 2);
+            b.Property(x => x.Currency).IsRequired().HasMaxLength(10).HasDefaultValue("VND");
+            b.Property(x => x.Status).IsRequired();
+            b.Property(x => x.GatewayTransactionNo).HasMaxLength(128);
+            b.Property(x => x.GatewayResponseCode).HasMaxLength(32);
+            b.Property(x => x.GatewayBankCode).HasMaxLength(64);
+            b.Property(x => x.ReferenceCode).HasMaxLength(128);
+            b.Property(x => x.Notes).HasMaxLength(1000);
+            b.Property(x => x.ProcessedByUserName).HasMaxLength(256);
+
+            b.HasOne<Booking>()
+                .WithMany()
+                .HasForeignKey(x => x.BookingId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasIndex(x => x.TransactionCode)
+                .IsUnique()
+                .HasDatabaseName("IX_AppPaymentTransactions_TransactionCode")
+                .HasFilter("[IsDeleted] = 0");
+            b.HasIndex(x => new { x.BookingId, x.Status })
+                .HasDatabaseName("IX_AppPaymentTransactions_BookingId_Status");
+            b.HasIndex(x => new { x.HotelId, x.CreationTime })
+                .HasDatabaseName("IX_AppPaymentTransactions_HotelId_CreationTime");
         });
 
         builder.Entity<RoomAssignment>(b =>
@@ -393,7 +647,11 @@ public class BookingHotelDbContext :
             b.Property(x => x.BookingId).IsRequired();
             b.Property(x => x.RoomId).IsRequired();
             b.Property(x => x.RoomTypeId).IsRequired();
+            b.Property(x => x.PlannedCheckInDateTime).IsRequired();
+            b.Property(x => x.PlannedCheckOutDateTime).IsRequired();
             b.HasIndex(x => new { x.TenantId, x.RoomId, x.FromDate, x.ToDate, x.IsActive });
+            b.HasIndex(x => new { x.TenantId, x.RoomId, x.IsActive, x.PlannedCheckInDateTime, x.PlannedCheckOutDateTime })
+                .HasDatabaseName("IX_AppRoomAssignments_Tenant_Room_Active_PlannedWindow");
             b.HasIndex(x => x.BookingId);
         });
 

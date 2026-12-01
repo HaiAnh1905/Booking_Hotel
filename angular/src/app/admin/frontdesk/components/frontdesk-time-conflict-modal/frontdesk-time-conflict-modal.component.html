@@ -1,0 +1,162 @@
+<div class="bh-modal-backdrop" *ngIf="isOpen" (click)="close()">
+  <div class="bh-modal-card" (click)="$event.stopPropagation()">
+    <div class="bh-modal-header">
+      <div>
+        <h3 class="modal-title">{{ 'Frontdesk:TimeConflictModalTitle' | abpLocalization }}</h3>
+        <p class="modal-subtitle mb-0">
+          <span class="booking-code-tag">{{ bookingCode }}</span>
+          <span>• {{ guestFullName }}</span>
+          <span *ngIf="roomNumber">• {{ roomNumber }}</span>
+        </p>
+      </div>
+      <button type="button" class="close-btn" (click)="close()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="bh-modal-body">
+      <div class="info-note">
+        <i class="fa-solid fa-flask"></i>
+        <span>{{ 'Frontdesk:TimeConflictModalSubtitle' | abpLocalization }}</span>
+      </div>
+
+      <div class="current-window-box">
+        <span class="lbl">{{ 'Frontdesk:TimeConflictCurrentWindow' | abpLocalization }}:</span>
+        <strong>
+          {{ currentCheckInDateTime | date:'dd/MM/yyyy HH:mm' }} → {{ currentCheckOutDateTime | date:'dd/MM/yyyy HH:mm' }}
+        </strong>
+      </div>
+
+      <!-- Proposed Time Controls -->
+      <div class="time-inputs-grid">
+        <div class="form-field">
+          <label class="form-label">{{ 'Frontdesk:TimeConflictProposedCheckIn' | abpLocalization }}</label>
+          <input
+            type="datetime-local"
+            class="form-control"
+            [ngModel]="proposedCheckInLocal()"
+            (ngModelChange)="proposedCheckInLocal.set($event)" />
+        </div>
+        <div class="form-field">
+          <label class="form-label">{{ 'Frontdesk:TimeConflictProposedCheckOut' | abpLocalization }}</label>
+          <input
+            type="datetime-local"
+            class="form-control"
+            [ngModel]="proposedCheckOutLocal()"
+            (ngModelChange)="proposedCheckOutLocal.set($event)" />
+        </div>
+      </div>
+
+      <div class="quick-actions-row">
+        <button type="button" class="quick-chip" (click)="applyQuickLateHours(1)">
+          {{ 'Frontdesk:TimeConflictQuickPlus1h' | abpLocalization }}
+        </button>
+        <button type="button" class="quick-chip" (click)="applyQuickLateHours(2)">
+          {{ 'Frontdesk:TimeConflictQuickPlus2h' | abpLocalization }}
+        </button>
+        <button type="button" class="quick-chip" (click)="applyQuickLateHours(3)">
+          {{ 'Frontdesk:TimeConflictQuickPlus3h' | abpLocalization }}
+        </button>
+        <button type="button" class="quick-chip" (click)="applyQuickLateHours(6)">
+          {{ 'Frontdesk:TimeConflictQuickPlus6h' | abpLocalization }}
+        </button>
+        <button type="button" class="btn-run-check ms-auto" (click)="runCheck()" [disabled]="isChecking()">
+          <i class="fa-solid" [class.fa-magnifying-glass]="!isChecking()" [class.fa-spinner]="isChecking()" [class.fa-spin]="isChecking()"></i>
+          {{ 'Frontdesk:TimeConflictCheckButton' | abpLocalization }}
+        </button>
+      </div>
+
+      <div *ngIf="isChecking()" class="py-4">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+
+      <!-- Result Panel -->
+      <ng-container *ngIf="!isChecking() && result() as res">
+        <div class="result-banner" [class.banner-ok]="res.canAccommodate" [class.banner-blocked]="!res.canAccommodate">
+          <i class="fa-solid" [class.fa-circle-check]="res.canAccommodate" [class.fa-triangle-exclamation]="!res.canAccommodate"></i>
+          <span>
+            {{
+              (res.canAccommodate ? 'Frontdesk:TimeConflictCanAccommodate' : 'Frontdesk:TimeConflictBlocked')
+                | abpLocalization: (res.turnoverBufferMinutes + '')
+            }}
+          </span>
+        </div>
+
+        <!-- Booking Conflicts -->
+        <div class="conflicts-section" *ngIf="res.bookingConflicts.length > 0">
+          <h4>{{ 'Frontdesk:TimeConflictBookingHeading' | abpLocalization }}</h4>
+          <div class="conflict-card" *ngFor="let c of res.bookingConflicts">
+            <div class="conflict-header">
+              <div>
+                <span class="room-chip">{{ c.roomNumber }}</span>
+                <span class="booking-code-tag ms-1">{{ c.conflictingBookingCode }}</span>
+                <strong class="ms-2">{{ c.conflictingGuestName }}</strong>
+                <span class="text-muted small ms-1" *ngIf="c.conflictingGuestPhone">({{ c.conflictingGuestPhone }})</span>
+              </div>
+              <span class="conflict-pill" [class.pill-overlap]="c.turnoverStatus === TimelineTurnoverStatus.DirectOverlap">
+                <ng-container *ngIf="c.turnoverStatus === TimelineTurnoverStatus.DirectOverlap">
+                  {{ 'Frontdesk:TimeConflictDirectOverlap' | abpLocalization: (absMinutes(c.gapMinutes) + '') }}
+                </ng-container>
+                <ng-container *ngIf="c.turnoverStatus !== TimelineTurnoverStatus.DirectOverlap">
+                  {{ 'Frontdesk:TimeConflictShortfall' | abpLocalization: (c.shortfallMinutes + ''): (c.gapMinutes + '') }}
+                </ng-container>
+              </span>
+            </div>
+
+            <div class="conflict-window">
+              <i class="fa-regular fa-clock me-1"></i>
+              {{ c.conflictingCheckInDateTime | date:'dd/MM/yyyy HH:mm' }} → {{ c.conflictingCheckOutDateTime | date:'dd/MM/yyyy HH:mm' }}
+            </div>
+
+            <div class="suggestions-box" *ngIf="c.canReassignConflictingBooking">
+              <div class="suggestions-title">{{ 'Frontdesk:TimeConflictSuggestedRooms' | abpLocalization }}:</div>
+              <div *ngIf="c.suggestedAlternativeRooms.length === 0" class="no-alt-text">
+                {{ 'Frontdesk:TimeConflictNoAlternativeRooms' | abpLocalization }}
+              </div>
+              <div class="suggested-rooms-list" *ngIf="c.suggestedAlternativeRooms.length > 0">
+                <button
+                  type="button"
+                  class="alt-room-btn"
+                  *ngFor="let alt of c.suggestedAlternativeRooms.slice(0, 6)"
+                  (click)="triggerReassignConflict(c, alt.roomId)">
+                  <i class="fa-solid fa-door-open me-1"></i>
+                  {{ alt.roomNumber }}
+                  <span class="alt-floor">({{ 'Frontdesk:TimelineFloorLabel' | abpLocalization: (alt.floor + '') }})</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn-reassign-next"
+                  (click)="triggerReassignConflict(c)">
+                  <i class="fa-solid fa-arrows-rotate me-1"></i>
+                  {{ 'Frontdesk:TimeConflictReassignNextBtn' | abpLocalization }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Closure Conflicts -->
+        <div class="conflicts-section" *ngIf="res.closureConflicts.length > 0">
+          <h4>{{ 'Frontdesk:TimeConflictClosureHeading' | abpLocalization }}</h4>
+          <div class="conflict-card closure-card" *ngFor="let cl of res.closureConflicts">
+            <div class="conflict-header">
+              <div>
+                <span class="room-chip">{{ cl.roomNumber }}</span>
+                <strong class="ms-2">{{ cl.reason }}</strong>
+              </div>
+            </div>
+            <div class="conflict-window">
+              {{ cl.startDate | date:'dd/MM/yyyy' }} → {{ cl.endDate ? (cl.endDate | date:'dd/MM/yyyy') : '∞' }}
+            </div>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="bh-modal-footer">
+      <button type="button" class="btn-secondary-outline" (click)="close()">
+        {{ 'Common:Close' | abpLocalization }}
+      </button>
+    </div>
+  </div>
+</div>

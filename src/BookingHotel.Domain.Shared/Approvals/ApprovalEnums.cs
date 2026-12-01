@@ -6,7 +6,8 @@ public enum ApprovalTicketType
     PenaltyWaiver = 2,
     EarlyCheckIn = 3,
     LateCheckOut = 4,
-    RoomUpgrade = 5
+    RoomUpgrade = 5,
+    EarlyCheckOut = 6
 }
 
 public enum ApprovalTicketStatus

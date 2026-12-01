@@ -1,0 +1,134 @@
+<div
+  class="bh-date-range-picker"
+  [class.is-open]="isOpen()"
+  [class.drop-up]="isDropUp()"
+  [class.is-disabled]="disabled">
+
+  <!-- Labels Row -->
+  <div class="drp-labels-row">
+    <label class="form-label mb-1">
+      {{ startLabelKey | abpLocalization }}
+      <span *ngIf="startRequired" class="text-danger">*</span>
+    </label>
+    <span class="drp-arrow-spacer"></span>
+    <label class="form-label mb-1">
+      {{ endLabelKey | abpLocalization }}
+      <span *ngIf="endRequired" class="text-danger">*</span>
+    </label>
+  </div>
+
+  <!-- Trigger Pair -->
+  <div class="drp-triggers-row">
+    <button
+      type="button"
+      class="drp-trigger-box"
+      [class.is-active]="isOpen() && selectingStage() === 'start'"
+      [disabled]="disabled"
+      (click)="openFor('start', $event)">
+      <i class="fa-regular fa-calendar drp-icon"></i>
+      <span *ngIf="startSignal()" class="drp-value">{{ formatDisplay(startSignal()) }}</span>
+      <span *ngIf="!startSignal()" class="drp-placeholder">{{ 'DateRangePicker:StartPlaceholder' | abpLocalization }}</span>
+    </button>
+
+    <div class="drp-connector">
+      <i class="fa-solid fa-arrow-right"></i>
+      <span *ngIf="durationDays() as days" class="drp-days-pill">
+        {{ (days === 1 ? 'DateRangePicker:DaySingle' : 'DateRangePicker:DaysCount') | abpLocalization: (days + '') }}
+      </span>
+    </div>
+
+    <button
+      type="button"
+      class="drp-trigger-box"
+      [class.is-active]="isOpen() && selectingStage() === 'end'"
+      [disabled]="disabled"
+      (click)="openFor('end', $event)">
+      <i class="fa-regular fa-calendar-check drp-icon"></i>
+      <span *ngIf="endSignal()" class="drp-value">{{ formatDisplay(endSignal()) }}</span>
+      <span *ngIf="!endSignal()" class="drp-placeholder">{{ 'DateRangePicker:EndPlaceholder' | abpLocalization }}</span>
+      <span
+        *ngIf="!endRequired && endSignal() && !disabled"
+        class="drp-clear-btn"
+        role="button"
+        [title]="'DateRangePicker:ClearEnd' | abpLocalization"
+        (click)="clearEndDate($event)">
+        <i class="fa-solid fa-xmark"></i>
+      </span>
+    </button>
+  </div>
+
+  <!-- Custom Interactive Calendar Popover -->
+  <div
+    *ngIf="isOpen()"
+    class="drp-popover shadow-lg"
+    [style.top.px]="popoverTop()"
+    [style.left.px]="popoverLeft()"
+    (click)="$event.stopPropagation()">
+    <!-- Stage Indicator & Month Nav -->
+    <div class="drp-pop-header">
+      <button
+        type="button"
+        class="drp-nav-btn"
+        [disabled]="!canGoPrevMonth()"
+        (click)="prevMonth()">
+        <i class="fa-solid fa-chevron-left"></i>
+      </button>
+
+      <div class="drp-month-center">
+        <div class="drp-month-title">{{ monthLabel() }}</div>
+        <div class="drp-stage-hint">
+          <i class="fa-solid fa-hand-pointer me-1"></i>
+          {{
+            (selectingStage() === 'start'
+              ? 'DateRangePicker:SelectStartDate'
+              : 'DateRangePicker:SelectEndDate') | abpLocalization
+          }}
+        </div>
+      </div>
+
+      <button type="button" class="drp-nav-btn" (click)="nextMonth()">
+        <i class="fa-solid fa-chevron-right"></i>
+      </button>
+    </div>
+
+    <!-- Weekday Headers -->
+    <div class="drp-weekdays">
+      <span *ngFor="let wd of weekdayHeaders()" class="drp-wd">{{ wd }}</span>
+    </div>
+
+    <!-- Calendar Days Grid -->
+    <div class="drp-grid">
+      <ng-container *ngFor="let week of calendarWeeks()">
+        <button
+          *ngFor="let cell of week"
+          type="button"
+          class="drp-day"
+          [class.is-other-month]="!cell.isCurrentMonth"
+          [class.is-disabled]="cell.isDisabled"
+          [class.is-today]="cell.isToday && cell.isCurrentMonth"
+          [class.is-start]="cell.isCurrentMonth && isRangeStart(cell.dateStr)"
+          [class.is-end]="cell.isCurrentMonth && isRangeEnd(cell.dateStr)"
+          [class.is-in-range]="cell.isCurrentMonth && isInSelectedRange(cell.dateStr)"
+          [disabled]="cell.isDisabled"
+          (mouseenter)="onDayHover(cell)"
+          (click)="onDayClick(cell)">
+          {{ cell.dayNumber }}
+        </button>
+      </ng-container>
+    </div>
+
+    <!-- Quick Duration Presets -->
+    <div *ngIf="showQuickPresets" class="drp-presets-bar">
+      <span class="drp-presets-lbl">{{ 'DateRangePicker:QuickDurationLabel' | abpLocalization }}</span>
+      <div class="drp-presets-list">
+        <button
+          *ngFor="let d of quickPresets"
+          type="button"
+          class="drp-preset-chip"
+          (click)="applyQuickPreset(d)">
+          {{ (d === 1 ? 'DateRangePicker:DaySingle' : 'DateRangePicker:DaysCount') | abpLocalization: (d + '') }}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>

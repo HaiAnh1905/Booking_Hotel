@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, ViewChild, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { AuthService, ConfigStateService, LocalizationPipe } from '@abp/ng.core';
@@ -19,9 +19,39 @@ export class CustomerLayoutComponent {
   private oAuthStorage = inject(OAuthStorage);
   private configState = inject(ConfigStateService);
 
+  @ViewChild('userMenuContainer') userMenuContainer?: ElementRef<HTMLElement>;
+  @ViewChild('headerContainer') headerContainer?: ElementRef<HTMLElement>;
+
   currentYear = new Date().getFullYear();
   isMobileMenuOpen = signal<boolean>(false);
   isUserMenuOpen = signal<boolean>(false);
+  isLangMenuOpen = signal<boolean>(false);
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    const target = event.target as Node | null;
+    if (!target) {
+      return;
+    }
+
+    if (this.isUserMenuOpen() && !this.userMenuContainer?.nativeElement.contains(target)) {
+      this.isUserMenuOpen.set(false);
+    }
+
+    if (this.isMobileMenuOpen() && !this.headerContainer?.nativeElement.contains(target)) {
+      this.isMobileMenuOpen.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.isUserMenuOpen()) {
+      this.isUserMenuOpen.set(false);
+    }
+    if (this.isMobileMenuOpen()) {
+      this.isMobileMenuOpen.set(false);
+    }
+  }
 
   get isAuthenticated(): boolean {
     return this.authService.isAuthenticated;
@@ -67,11 +97,19 @@ export class CustomerLayoutComponent {
     this.isUserMenuOpen.update(v => !v);
   }
 
+  onLangMenuOpenChange(open: boolean) {
+    this.isLangMenuOpen.set(open);
+    if (open) {
+      this.isUserMenuOpen.set(false);
+    }
+  }
+
   login() {
     this.authService.navigateToLogin();
   }
 
   logout() {
+    this.isUserMenuOpen.set(false);
     this.authService.logout().subscribe();
   }
 }

@@ -70,6 +70,29 @@ public class FrontdeskStayDomainServiceTests
         Should.NotThrow(() => _service.ValidateCanCheckOut(checkedIn));
         Should.Throw<BusinessException>(() => _service.ValidateCanCheckIn(checkedIn))
             .Code.ShouldBe("BookingHotel:FrontdeskInvalidBookingTransition");
+
+        // Block check-in before arrival date (e.g. arriving Dec 23 for Dec 24 booking)
+        var futureBooking = new Booking(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "BK-FUTURE-001",
+            "Nguyễn Văn Sớm",
+            "0901234567",
+            "early@example.com",
+            new DateTime(2026, 12, 24),
+            new DateTime(2026, 12, 26),
+            1_000_000m,
+            bookingStatus: BookingStatus.Confirmed);
+
+        Should.Throw<BusinessException>(() => _service.ValidateCanCheckIn(futureBooking, new DateTime(2026, 12, 23, 22, 0, 0)))
+            .Code.ShouldBe("BookingHotel:FrontdeskCheckInBeforeArrivalDate");
+
+        // Allow early check-in on the SAME arrival date (e.g. 09:00 AM on Dec 24)
+        Should.NotThrow(() => _service.ValidateCanCheckIn(futureBooking, new DateTime(2026, 12, 24, 9, 0, 0)));
+
+        // Block check-in on or after check-out date
+        Should.Throw<BusinessException>(() => _service.ValidateCanCheckIn(futureBooking, new DateTime(2026, 12, 26, 10, 0, 0)))
+            .Code.ShouldBe("BookingHotel:FrontdeskCheckInAfterCheckOutDate");
     }
 
     [Fact]
@@ -139,6 +162,218 @@ public class FrontdeskStayDomainServiceTests
         var guestGuid = Guid.NewGuid();
         _service.NormalizeGuestKey(guestGuid, "+84 901-234-567", Guid.NewGuid()).ShouldBe($"id:{guestGuid:N}");
         _service.NormalizeGuestKey(null, "+84 901-234-567", Guid.NewGuid()).ShouldBe("phone:84901234567");
+    }
+
+    [Fact]
+    public void ValidateOutstandingCheckoutReason_RequiresAtLeast5Chars()
+    {
+        Should.Throw<BusinessException>(() => _service.ValidateOutstandingCheckoutReason(null))
+            .Code.ShouldBe("BookingHotel:CheckoutOutstandingReasonRequired");
+        Should.Throw<BusinessException>(() => _service.ValidateOutstandingCheckoutReason("   abc  "))
+            .Code.ShouldBe("BookingHotel:CheckoutOutstandingReasonRequired");
+
+        _service.ValidateOutstandingCheckoutReason("  Công ty ABC cam kết thanh toán sau 3 ngày  ")
+            .ShouldBe("Công ty ABC cam kết thanh toán sau 3 ngày");
+    }
+
+    [Fact]
+    public void ResolveDisplayAssignments_Should_Return_FinalCheckoutRooms_ForCompletedBooking()
+    {
+        var booking = CreateBooking(BookingStatus.Completed);
+        var room201 = Guid.NewGuid();
+        var room202 = Guid.NewGuid();
+        var room301 = Guid.NewGuid();
+        var roomTypeId = Guid.NewGuid();
+
+        var a1 = CreateHistoricalAssignment(booking.Id, room201, roomTypeId,
+            new DateTime(2026, 11, 26, 15, 2, 0), new DateTime(2026, 11, 26, 15, 10, 0));
+        var a2 = CreateHistoricalAssignment(booking.Id, room202, roomTypeId,
+            new DateTime(2026, 11, 26, 15, 10, 0), new DateTime(2026, 11, 26, 15, 16, 0));
+        var a3 = CreateHistoricalAssignment(booking.Id, room301, roomTypeId,
+            new DateTime(2026, 11, 26, 15, 16, 0), new DateTime(2026, 11, 26, 15, 20, 0));
+        var aFinal = CreateHistoricalAssignment(booking.Id, room201, roomTypeId,
+            new DateTime(2026, 11, 26, 15, 20, 0), new DateTime(2026, 11, 30, 8, 47, 1));
+
+        var resolved = _service.ResolveDisplayAssignments(booking, new[] { a1, a2, a3, aFinal });
+        resolved.Count.ShouldBe(1);
+        resolved[0].RoomId.ShouldBe(room201);
+        resolved[0].Id.ShouldBe(aFinal.Id);
+    }
+
+    [Fact]
+    public void ResolveDisplayAssignments_Should_Handle_MultiRoomCheckout_And_NonCompletedStatuses()
+    {
+        var completedMulti = CreateBooking(BookingStatus.Completed);
+        completedMulti.RoomsCount = 2;
+        var room201 = Guid.NewGuid();
+        var room202 = Guid.NewGuid();
+        var roomOld = Guid.NewGuid();
+        var roomTypeId = Guid.NewGuid();
+        var checkoutTime = new DateTime(2026, 11, 30, 11, 0, 0);
+
+        var oldTransfer = CreateHistoricalAssignment(completedMulti.Id, roomOld, roomTypeId,
+            new DateTime(2026, 11, 28, 14, 0, 0), new DateTime(2026, 11, 28, 14, 30, 0));
+        var final1 = CreateHistoricalAssignment(completedMulti.Id, room201, roomTypeId,
+            new DateTime(2026, 11, 28, 14, 0, 0), checkoutTime);
+        var final2 = CreateHistoricalAssignment(completedMulti.Id, room202, roomTypeId,
+            new DateTime(2026, 11, 28, 14, 30, 0), checkoutTime.AddSeconds(1));
+
+        var resolvedMulti = _service.ResolveDisplayAssignments(completedMulti, new[] { oldTransfer, final1, final2 });
+        resolvedMulti.Count.ShouldBe(2);
+        resolvedMulti.ShouldContain(x => x.RoomId == room201);
+        resolvedMulti.ShouldContain(x => x.RoomId == room202);
+        resolvedMulti.ShouldNotContain(x => x.RoomId == roomOld);
+
+        // Cancelled & Confirmed bookings with only inactive historical assignments must remain unassigned
+        var cancelled = CreateBooking(BookingStatus.Cancelled);
+        _service.ResolveDisplayAssignments(cancelled, new[] { final1 }).ShouldBeEmpty();
+
+        var confirmed = CreateBooking(BookingStatus.Confirmed);
+        _service.ResolveDisplayAssignments(confirmed, new[] { oldTransfer }).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void DateTimeOverlapWithBuffer_Should_Allow_ValidBackToBack_And_Block_InsufficientBufferOrDirectOverlap()
+    {
+        var bookingA = Guid.NewGuid();
+        var bookingB = Guid.NewGuid();
+        var roomId = Guid.NewGuid();
+        var roomTypeId = Guid.NewGuid();
+
+        var assignA = new RoomAssignment(
+            Guid.NewGuid(),
+            bookingA,
+            roomId,
+            roomTypeId,
+            new DateTime(2026, 12, 1),
+            new DateTime(2026, 12, 3),
+            isActive: true,
+            plannedCheckInDateTime: new DateTime(2026, 12, 1, 14, 0, 0),
+            plannedCheckOutDateTime: new DateTime(2026, 12, 3, 12, 0, 0));
+
+        // 1. Standard back-to-back: 12:00 -> 14:00 = 120 min >= 60 min buffer -> VALID
+        var validGap = _service.ComputeTurnoverGap(
+            new DateTime(2026, 12, 3, 12, 0, 0),
+            new DateTime(2026, 12, 3, 14, 0, 0),
+            60);
+        validGap.Status.ShouldBe(TimelineTurnoverStatus.Valid);
+        validGap.GapMinutes.ShouldBe(120);
+        validGap.ShortfallMinutes.ShouldBe(0);
+
+        _service.HasDateTimeOverlapWithBuffer(
+            new DateTime(2026, 12, 3, 14, 0, 0),
+            new DateTime(2026, 12, 5, 12, 0, 0),
+            new[] { assignA },
+            bookingB,
+            60).ShouldBeFalse();
+
+        // 2. Exact boundary: 12:00 -> 13:00 = 60 min == 60 min buffer -> VALID
+        _service.HasDateTimeOverlapWithBuffer(
+            new DateTime(2026, 12, 3, 13, 0, 0),
+            new DateTime(2026, 12, 5, 12, 0, 0),
+            new[] { assignA },
+            bookingB,
+            60).ShouldBeFalse();
+
+        // 3. Insufficient buffer: 12:00 -> 12:45 = 45 min < 60 min -> CONFLICT (InsufficientBuffer)
+        var bufferConflict = _service.FindConflictingAssignment(
+            new DateTime(2026, 12, 3, 12, 45, 0),
+            new DateTime(2026, 12, 5, 12, 0, 0),
+            new[] { assignA },
+            bookingB,
+            60);
+        bufferConflict.ShouldNotBeNull();
+        bufferConflict!.Status.ShouldBe(TimelineTurnoverStatus.InsufficientBuffer);
+        bufferConflict.GapMinutes.ShouldBe(45);
+        bufferConflict.ShortfallMinutes.ShouldBe(15);
+        bufferConflict.Direction.ShouldBe("Previous");
+
+        // 4. Buffer > standard gap (150 min > 120 min) blocks standard 12:00 -> 14:00 back-to-back
+        var strictBufferConflict = _service.FindConflictingAssignment(
+            new DateTime(2026, 12, 3, 14, 0, 0),
+            new DateTime(2026, 12, 5, 12, 0, 0),
+            new[] { assignA },
+            bookingB,
+            150);
+        strictBufferConflict.ShouldNotBeNull();
+        strictBufferConflict!.Status.ShouldBe(TimelineTurnoverStatus.InsufficientBuffer);
+        strictBufferConflict.ShortfallMinutes.ShouldBe(30);
+
+        // 5. Direct overlap: 11:00 < 12:00 -> DirectOverlap
+        var directOverlap = _service.FindConflictingAssignment(
+            new DateTime(2026, 12, 3, 11, 0, 0),
+            new DateTime(2026, 12, 5, 12, 0, 0),
+            new[] { assignA },
+            bookingB,
+            60);
+        directOverlap.ShouldNotBeNull();
+        directOverlap!.Status.ShouldBe(TimelineTurnoverStatus.DirectOverlap);
+        directOverlap.Direction.ShouldBe("Overlap");
+
+        // 6. Same booking excluded from self-conflict
+        _service.HasDateTimeOverlapWithBuffer(
+            new DateTime(2026, 12, 1, 14, 0, 0),
+            new DateTime(2026, 12, 3, 12, 0, 0),
+            new[] { assignA },
+            bookingA,
+            60).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ResolveRoomAssignmentStatus_And_ValidateTurnoverBuffer_Should_EnforceRules()
+    {
+        _service.ResolveRoomAssignmentStatus(2, 0).ShouldBe(RoomAssignmentStatus.Unassigned);
+        _service.ResolveRoomAssignmentStatus(2, 1).ShouldBe(RoomAssignmentStatus.PartiallyAssigned);
+        _service.ResolveRoomAssignmentStatus(2, 2).ShouldBe(RoomAssignmentStatus.Assigned);
+        _service.ResolveRoomAssignmentStatus(1, 1).ShouldBe(RoomAssignmentStatus.Assigned);
+
+        // Buffer range validation (0..240)
+        Should.Throw<BusinessException>(() =>
+            _service.ValidateTurnoverBuffer(-1, new TimeSpan(14, 0, 0), new TimeSpan(12, 0, 0), false))
+            .Code.ShouldBe("BookingHotel:TurnoverBufferOutOfRange");
+
+        Should.Throw<BusinessException>(() =>
+            _service.ValidateTurnoverBuffer(241, new TimeSpan(14, 0, 0), new TimeSpan(12, 0, 0), false))
+            .Code.ShouldBe("BookingHotel:TurnoverBufferOutOfRange");
+
+        // Standard gap = 120 min (12:00 -> 14:00)
+        var ok = _service.ValidateTurnoverBuffer(90, new TimeSpan(14, 0, 0), new TimeSpan(12, 0, 0), false);
+        ok.StandardGapMinutes.ShouldBe(120);
+        ok.ExceedsStandardGap.ShouldBeFalse();
+
+        // Exceeds standard gap without confirmation -> throws
+        Should.Throw<BusinessException>(() =>
+            _service.ValidateTurnoverBuffer(150, new TimeSpan(14, 0, 0), new TimeSpan(12, 0, 0), false))
+            .Code.ShouldBe("BookingHotel:TurnoverBufferExceedsStandardGapConfirmationRequired");
+
+        // Exceeds standard gap WITH confirmation -> succeeds
+        var confirmed = _service.ValidateTurnoverBuffer(150, new TimeSpan(14, 0, 0), new TimeSpan(12, 0, 0), true);
+        confirmed.StandardGapMinutes.ShouldBe(120);
+        confirmed.ExceedsStandardGap.ShouldBeTrue();
+    }
+
+    private static RoomAssignment CreateHistoricalAssignment(
+        Guid bookingId,
+        Guid roomId,
+        Guid roomTypeId,
+        DateTime createdAt,
+        DateTime modifiedAt)
+    {
+        var assignment = new RoomAssignment(
+            Guid.NewGuid(),
+            bookingId,
+            roomId,
+            roomTypeId,
+            DateTime.Today,
+            DateTime.Today.AddDays(2),
+            isActive: false)
+        {
+            LastModificationTime = modifiedAt
+        };
+        typeof(RoomAssignment)
+            .GetProperty(nameof(RoomAssignment.CreationTime))!
+            .SetValue(assignment, createdAt);
+        return assignment;
     }
 
     private static Booking CreateBooking(BookingStatus status) =>

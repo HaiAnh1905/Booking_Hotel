@@ -1,0 +1,596 @@
+<div
+  class="room-timeline-page"
+  [class.portal-frontdesk]="portalMode === 'frontdesk'"
+  [class.portal-manager]="portalMode === 'manager'">
+
+  <!-- Header -->
+  <div class="page-header">
+    <div>
+      <h1>{{ 'Frontdesk:TimelineTitle' | abpLocalization }}</h1>
+      <p class="subtitle">{{ 'Frontdesk:TimelineSubtitle' | abpLocalization }}</p>
+    </div>
+
+    <div class="header-actions">
+      <!-- Frontdesk Quick View Switcher -->
+      <div class="view-switch-group" *ngIf="portalMode === 'frontdesk'">
+        <a routerLink="/frontdesk/room-rack" class="switch-btn">
+          <i class="fa-solid fa-table-cells-large"></i>
+          {{ 'Frontdesk:SwitchToRoomRack' | abpLocalization }}
+        </a>
+        <span class="switch-btn active">
+          <i class="fa-solid fa-timeline"></i>
+          {{ 'Frontdesk:SwitchToTimeline' | abpLocalization }}
+        </span>
+      </div>
+
+      <ng-container *ngIf="timeline() as tl">
+        <span class="schedule-badge">
+          <i class="fa-regular fa-clock"></i>
+          {{
+            'Frontdesk:TimelineStandardHours'
+              | abpLocalization: formatTimeSpan(tl.standardCheckInTime): formatTimeSpan(tl.standardCheckOutTime)
+          }}
+        </span>
+        <span class="buffer-badge" [class.buffer-warn]="tl.turnoverBufferMinutes > tl.standardGapMinutes">
+          <i class="fa-solid fa-broom"></i>
+          {{ 'Frontdesk:TimelineTurnoverBufferBadge' | abpLocalization: (tl.turnoverBufferMinutes + '') }}
+        </span>
+        <button
+          *ngIf="tl.canEditTurnoverBuffer && portalMode === 'manager'"
+          type="button"
+          class="btn-config-buffer"
+          (click)="openBufferModal()">
+          <i class="fa-solid fa-sliders"></i>
+          {{ 'Frontdesk:TimelineConfigureBuffer' | abpLocalization }}
+        </button>
+      </ng-container>
+
+      <button type="button" class="btn-refresh" (click)="loadTimeline()" [disabled]="isLoading()">
+        <i class="fa-solid fa-rotate" [class.fa-spin]="isLoading()"></i>
+        {{ 'RoomRack:Refresh' | abpLocalization }}
+      </button>
+    </div>
+  </div>
+
+  <!-- Summary KPIs -->
+  <div class="summary-strip" *ngIf="timeline() as tl">
+    <div class="kpi-chip">
+      <span class="kpi-val">{{ tl.summary.totalRooms }}</span>
+      <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiRooms' | abpLocalization }}</span>
+    </div>
+    <div class="kpi-chip">
+      <span class="kpi-val">{{ tl.summary.activeBookingsInRange }}</span>
+      <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiActiveStays' | abpLocalization }}</span>
+    </div>
+    <div class="kpi-chip" [class.kpi-amber]="tl.summary.unassignedBookingsCount > 0">
+      <span class="kpi-val">{{ tl.summary.unassignedBookingsCount }}</span>
+      <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiUnassigned' | abpLocalization }}</span>
+    </div>
+    <div class="kpi-chip" [class.kpi-amber]="tl.summary.partiallyAssignedBookingsCount > 0">
+      <span class="kpi-val">{{ tl.summary.partiallyAssignedBookingsCount }}</span>
+      <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiPartiallyAssigned' | abpLocalization }}</span>
+    </div>
+    <div class="kpi-chip" [class.kpi-danger]="tl.summary.bufferWarningCount > 0">
+      <span class="kpi-val">{{ tl.summary.bufferWarningCount }}</span>
+      <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiBufferWarnings' | abpLocalization }}</span>
+    </div>
+    <div class="kpi-chip">
+      <span class="kpi-val">{{ tl.summary.closureCount }}</span>
+      <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiClosures' | abpLocalization }}</span>
+    </div>
+  </div>
+
+  <!-- Filter & Date Navigation Bar -->
+  <div class="toolbar-card">
+    <div class="date-nav-row">
+      <div class="nav-btn-group">
+        <button type="button" class="nav-btn" (click)="shiftRange(-rangeDays())">
+          <i class="fa-solid fa-chevron-left"></i> {{ 'Frontdesk:TimelinePrev' | abpLocalization }}
+        </button>
+        <button type="button" class="nav-btn nav-today" (click)="jumpToToday()">
+          {{ 'Frontdesk:TimelineToday' | abpLocalization }}
+        </button>
+        <button type="button" class="nav-btn" (click)="shiftRange(rangeDays())">
+          {{ 'Frontdesk:TimelineNext' | abpLocalization }} <i class="fa-solid fa-chevron-right"></i>
+        </button>
+      </div>
+
+      <div class="range-display">
+        <i class="fa-regular fa-calendar"></i>
+        <span>{{ startDateIso() | date:'dd/MM/yyyy' }} → {{ endDateIso() | date:'dd/MM/yyyy' }}</span>
+      </div>
+
+      <div class="range-pills">
+        <button type="button" class="range-pill" [class.active]="rangeDays() === 7" (click)="setRangeDays(7)">
+          {{ 'Frontdesk:TimelineDays7' | abpLocalization }}
+        </button>
+        <button type="button" class="range-pill" [class.active]="rangeDays() === 14" (click)="setRangeDays(14)">
+          {{ 'Frontdesk:TimelineDays14' | abpLocalization }}
+        </button>
+        <button type="button" class="range-pill" [class.active]="rangeDays() === 30" (click)="setRangeDays(30)">
+          {{ 'Frontdesk:TimelineDays30' | abpLocalization }}
+        </button>
+      </div>
+
+      <div class="zoom-controls">
+        <button
+          type="button"
+          class="zoom-btn"
+          [disabled]="zoomPercent() <= zoomSteps[0]"
+          [title]="'Frontdesk:TimelineZoomOut' | abpLocalization"
+          (click)="zoomOut()">
+          <i class="fa-solid fa-magnifying-glass-minus"></i>
+        </button>
+        <button
+          type="button"
+          class="zoom-level-btn"
+          [title]="'Frontdesk:TimelineZoomReset' | abpLocalization"
+          (click)="resetZoom()">
+          {{ zoomPercent() }}%
+        </button>
+        <button
+          type="button"
+          class="zoom-btn"
+          [disabled]="zoomPercent() >= zoomSteps[zoomSteps.length - 1]"
+          [title]="'Frontdesk:TimelineZoomIn' | abpLocalization"
+          (click)="zoomIn()">
+          <i class="fa-solid fa-magnifying-glass-plus"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="filters-row">
+      <div class="filter-search">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input
+          type="text"
+          class="form-control"
+          [placeholder]="'Frontdesk:TimelineSearchPlaceholder' | abpLocalization"
+          [ngModel]="keyword()"
+          (ngModelChange)="keyword.set($event)"
+          (keyup.enter)="onFilterChanged()" />
+      </div>
+
+      <div class="filter-select">
+        <bh-searchable-select
+          [options]="roomTypeOptions()"
+          [searchable]="true"
+          [clearable]="false"
+          [ngModel]="selectedRoomTypeId()"
+          (ngModelChange)="selectedRoomTypeId.set($event || ''); onFilterChanged()">
+        </bh-searchable-select>
+      </div>
+
+      <div class="filter-select filter-floor">
+        <bh-searchable-select
+          [options]="floorOptions()"
+          [searchable]="false"
+          [clearable]="false"
+          [ngModel]="selectedFloor()"
+          (ngModelChange)="selectedFloor.set($event || ''); onFilterChanged()">
+        </bh-searchable-select>
+      </div>
+
+      <label class="toggle-check">
+        <input
+          type="checkbox"
+          [ngModel]="includeCompleted()"
+          (ngModelChange)="includeCompleted.set($event); onFilterChanged()" />
+        <span>{{ 'Frontdesk:TimelineShowCompleted' | abpLocalization }}</span>
+      </label>
+
+      <button type="button" class="btn-apply" (click)="onFilterChanged()">
+        {{ 'Common:ApplyFilter' | abpLocalization }}
+      </button>
+    </div>
+
+    <!-- Color Legend -->
+    <div class="legend-row">
+      <span class="legend-item"><i class="swatch swatch-confirmed"></i> {{ 'Frontdesk:TimelineLegendConfirmed' | abpLocalization }}</span>
+      <span class="legend-item"><i class="swatch swatch-checkedin"></i> {{ 'Frontdesk:TimelineLegendCheckedIn' | abpLocalization }}</span>
+      <span class="legend-item"><i class="swatch swatch-completed"></i> {{ 'Frontdesk:TimelineLegendCompleted' | abpLocalization }}</span>
+      <span class="legend-item"><i class="swatch swatch-pending"></i> {{ 'Frontdesk:TimelineLegendPending' | abpLocalization }}</span>
+      <span class="legend-item"><i class="swatch swatch-closure"></i> {{ 'Frontdesk:TimelineLegendClosure' | abpLocalization }}</span>
+      <span class="legend-item"><i class="swatch swatch-warn"></i> {{ 'Frontdesk:TimelineLegendBufferWarn' | abpLocalization }}</span>
+    </div>
+  </div>
+
+  <!-- Loading -->
+  <div *ngIf="isLoading()" class="state-card">
+    <bh-loading-spinner></bh-loading-spinner>
+  </div>
+
+  <!-- Empty -->
+  <div *ngIf="!isLoading() && timeline() && timeline()!.rooms.length === 0" class="state-card">
+    <bh-empty-state
+      iconClass="fa-solid fa-calendar-xmark"
+      titleKey="Frontdesk:TimelineEmptyTitle"
+      descriptionKey="Frontdesk:TimelineEmptyDesc"
+      actionButtonKey="Common:Reset"
+      (action)="resetFilters()">
+    </bh-empty-state>
+  </div>
+
+  <!-- Gantt Timeline Grid -->
+  <div *ngIf="!isLoading() && timeline() as tl" class="timeline-board-wrapper">
+    <div
+      class="timeline-board"
+      *ngIf="tl.rooms.length > 0"
+      [style.--day-count]="dayColumns().length"
+      [style.--day-col-width.px]="dayColWidthPx()"
+      (wheel)="onTimelineWheel($event)">
+      <!-- Header Row -->
+      <div class="timeline-header-row">
+        <div class="room-col-header">{{ 'Frontdesk:TimelineColRoom' | abpLocalization }}</div>
+        <div class="days-header-track">
+          <div
+            class="day-col-cell"
+            *ngFor="let col of dayColumns()"
+            [class.is-today]="col.isToday"
+            [class.is-weekend]="col.isWeekend">
+            <span class="dow">{{ col.weekdayShort }}</span>
+            <span class="dom">{{ col.dayOfMonth }}/{{ col.monthNumber }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Room Rows -->
+      <div class="timeline-row" *ngFor="let row of tl.rooms">
+        <div class="room-col-cell">
+          <div class="room-col-top">
+            <span class="status-dot" [ngClass]="getRoomDotClass(row.rackStatus)"></span>
+            <strong class="room-number">{{ row.roomNumber }}</strong>
+            <span class="floor-tag">{{ 'Frontdesk:TimelineFloorLabel' | abpLocalization: (row.floor + '') }}</span>
+          </div>
+          <div class="room-type-sub">{{ row.roomTypeName }}</div>
+        </div>
+
+        <div class="days-track" [style.min-height.px]="getRowTrackMinHeightPx(row)">
+          <!-- Background day cells -->
+          <div
+            class="track-day-bg"
+            *ngFor="let col of dayColumns()"
+            [class.is-today]="col.isToday"
+            [class.is-weekend]="col.isWeekend">
+          </div>
+
+          <!-- Room Closure Blocks -->
+          <ng-container *ngFor="let cl of row.closures">
+            <ng-container *ngIf="computeClosureLayout(cl) as clLayout">
+              <div
+                class="closure-bar"
+                [style.left.%]="clLayout.leftPercent"
+                [style.width.%]="clLayout.widthPercent"
+                [title]="('Frontdesk:TimelineClosureLabel' | abpLocalization) + ': ' + (cl.reason || ('Frontdesk:TimelineClosureLabel' | abpLocalization)) + ' (' + (cl.startDate | date:'dd/MM/yyyy') + (cl.endDate ? ' → ' + (cl.endDate | date:'dd/MM/yyyy') : '') + ')'">
+                <i class="fa-solid fa-wrench me-1"></i>
+                <span class="bar-label">{{ cl.reason || ('Frontdesk:TimelineClosureLabel' | abpLocalization) }}</span>
+              </div>
+            </ng-container>
+          </ng-container>
+
+          <!-- Booking Assignment Bars (auto-stacked into non-overlapping lanes) -->
+          <ng-container *ngFor="let item of getPositionedBars(row)">
+            <button
+              type="button"
+              class="booking-bar"
+              [ngClass]="getBarStatusClass(item.bar)"
+              [class.clipped-left]="item.layout.clippedLeft"
+              [class.clipped-right]="item.layout.clippedRight"
+              [class.has-closure-conflict]="item.bar.hasClosureConflict"
+              [class.is-selected]="selectedBar()?.bar?.bookingId === item.bar.bookingId && selectedBar()?.row?.roomId === row.roomId"
+              [style.top.px]="9 + item.lane * 44"
+              [style.left.%]="item.layout.leftPercent"
+              [style.width.%]="item.layout.widthPercent"
+              [title]="item.bar.bookingCode + ' • ' + item.bar.guestFullName + ' (' + (item.bar.plannedCheckInDateTime | date:'dd/MM HH:mm') + ' → ' + (item.bar.plannedCheckOutDateTime | date:'dd/MM HH:mm') + ')'"
+              (click)="openBarDrawer(row, item.bar)">
+              <span class="clip-arrow" *ngIf="item.layout.clippedLeft">‹</span>
+              <span
+                class="bar-early-pill"
+                *ngIf="item.bar.isEarlyCheckIn"
+                [title]="'Frontdesk:EarlyCheckInBadge' | abpLocalization">
+                <i class="fa-solid fa-sun"></i>
+              </span>
+              <span class="bar-code">{{ item.bar.bookingCode }}</span>
+              <span class="bar-guest">{{ item.bar.guestFullName }}</span>
+              <span class="bar-multi-pill" *ngIf="item.bar.roomsCount > 1">
+                {{ item.bar.assignedRoomsCount }}/{{ item.bar.roomsCount }}
+              </span>
+              <i
+                *ngIf="item.bar.hasClosureConflict"
+                class="fa-solid fa-triangle-exclamation conflict-icon"
+                [title]="'Frontdesk:TimelineClosureConflictBadge' | abpLocalization">
+              </i>
+              <span class="clip-arrow ms-auto" *ngIf="item.layout.clippedRight">›</span>
+            </button>
+          </ng-container>
+
+          <!-- Turnover Gap Indicators between back-to-back bookings -->
+          <ng-container *ngFor="let gap of row.turnoverGaps">
+            <span
+              *ngIf="isGapVisibleInWindow(gap)"
+              class="turnover-badge"
+              [class.gap-valid]="gap.status === TimelineTurnoverStatus.Valid"
+              [class.gap-warn]="gap.status === TimelineTurnoverStatus.InsufficientBuffer"
+              [class.gap-overlap]="gap.status === TimelineTurnoverStatus.DirectOverlap"
+              [style.left.%]="computeGapLeftPercent(gap)"
+              [title]="getGapTooltip(gap)">
+              <i *ngIf="gap.status !== TimelineTurnoverStatus.Valid" class="fa-solid fa-triangle-exclamation me-1"></i>
+              {{ 'Frontdesk:TimelineGapMinutesShort' | abpLocalization: (gap.gapMinutes + '') }}
+            </span>
+          </ng-container>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Unassigned / Partially Assigned Bookings Panel -->
+  <section class="unassigned-panel" *ngIf="!isLoading() && timeline() as tl">
+    <div class="panel-header">
+      <div>
+        <h2>
+          <i class="fa-solid fa-inbox me-2"></i>
+          {{ 'Frontdesk:TimelineUnassignedPanelTitle' | abpLocalization }}
+          <span class="count-pill">{{ tl.unassignedBookings.length }}</span>
+        </h2>
+      </div>
+      <label class="toggle-check">
+        <input
+          type="checkbox"
+          [ngModel]="includePendingUnassigned()"
+          (ngModelChange)="includePendingUnassigned.set($event); onFilterChanged()" />
+        <span>{{ 'Frontdesk:TimelineIncludePendingQueue' | abpLocalization }}</span>
+      </label>
+    </div>
+
+    <div *ngIf="tl.unassignedBookings.length === 0" class="panel-empty">
+      <i class="fa-solid fa-circle-check text-success me-2"></i>
+      {{ 'Frontdesk:TimelineUnassignedPanelEmpty' | abpLocalization }}
+    </div>
+
+    <div class="unassigned-grid" *ngIf="tl.unassignedBookings.length > 0">
+      <div class="unassigned-card" *ngFor="let u of tl.unassignedBookings">
+        <div class="card-top">
+          <span class="code-tag">{{ u.bookingCode }}</span>
+          <span
+            class="progress-badge"
+            [class.badge-partial]="u.roomAssignmentStatus === RoomAssignmentStatus.PartiallyAssigned">
+            {{ 'Frontdesk:AssignedProgress' | abpLocalization: (u.assignedRoomsCount + ''): (u.roomsCount + '') }}
+          </span>
+        </div>
+        <div class="guest-line">
+          <strong>{{ u.guestFullName }}</strong>
+          <span class="text-muted small ms-1">{{ u.guestPhone }}</span>
+        </div>
+        <div class="meta-line">
+          <span>{{ u.roomTypeName }}</span>
+          <span>• {{ u.checkInDate | date:'dd/MM' }} → {{ u.checkOutDate | date:'dd/MM/yyyy' }}</span>
+        </div>
+        <div class="assigned-chips" *ngIf="u.assignedRoomNumbers.length > 0">
+          <span class="mini-room-chip" *ngFor="let rn of u.assignedRoomNumbers">{{ rn }}</span>
+        </div>
+        <div class="card-footer-row">
+          <span class="status-text">{{ ('Frontdesk:BookingStatus_' + u.bookingStatus) | abpLocalization }}</span>
+          <button type="button" class="btn-assign-sm" (click)="openAssignFromQueue(u)">
+            <i class="fa-solid fa-door-open me-1"></i>
+            {{ 'Frontdesk:ActionManageRooms' | abpLocalization }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide-over Detail Drawer for Clicked Booking Bar -->
+  <div class="drawer-backdrop" *ngIf="selectedBar()" (click)="closeDrawer()"></div>
+  <aside class="detail-drawer" *ngIf="selectedBar() as sel">
+    <div class="drawer-header">
+      <div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="code-tag">{{ sel.bar.bookingCode }}</span>
+          <span *ngIf="sel.bar.isEarlyCheckIn" class="early-drawer-badge">
+            <i class="fa-solid fa-sun me-1"></i>{{ 'Frontdesk:EarlyCheckInBadge' | abpLocalization }}
+          </span>
+        </div>
+        <h3>{{ sel.bar.guestFullName }}</h3>
+      </div>
+      <button type="button" class="drawer-close" (click)="closeDrawer()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="drawer-body">
+      <div class="drawer-info-card">
+        <div class="info-row">
+          <span>{{ 'Frontdesk:ColStatus' | abpLocalization }}</span>
+          <strong>{{ ('Frontdesk:BookingStatus_' + sel.bar.bookingStatus) | abpLocalization }}</strong>
+        </div>
+        <div class="info-row">
+          <span>{{ 'RoomRack:ColRoomType' | abpLocalization }}</span>
+          <strong>{{ sel.bar.roomTypeName }}</strong>
+        </div>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:TimelineDrawerPlannedWindow' | abpLocalization }}</span>
+          <strong>
+            {{ sel.bar.plannedCheckInDateTime | date:'dd/MM/yyyy HH:mm' }} →
+            {{ sel.bar.plannedCheckOutDateTime | date:'dd/MM/yyyy HH:mm' }}
+          </strong>
+        </div>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:TotalAmount' | abpLocalization }}</span>
+          <strong>{{ sel.bar.totalAmount | number }} ₫</strong>
+        </div>
+        <div class="info-row" *ngIf="sel.bar.outstandingAmount > 0">
+          <span>{{ 'Frontdesk:OutstandingAmount' | abpLocalization }}</span>
+          <strong class="text-danger">{{ sel.bar.outstandingAmount | number }} ₫</strong>
+        </div>
+      </div>
+
+      <!-- Assigned Rooms with individual Reassign button -->
+      <div class="drawer-section">
+        <h4>
+          {{ 'Approvals:RoomNumber' | abpLocalization }}
+          ({{ sel.bar.assignedRoomsCount }}/{{ sel.bar.roomsCount }})
+        </h4>
+        <div class="drawer-room-list">
+          <div class="drawer-room-item" *ngFor="let rn of sel.bar.assignedRoomNumbers; let idx = index">
+            <span class="room-chip">{{ rn }}</span>
+            <button
+              *ngIf="!sel.bar.isHistoricalCompleted && sel.bar.assignedRoomIds[idx]"
+              type="button"
+              class="btn-xs-outline"
+              (click)="openReassignFromDrawer(sel.bar.assignedRoomIds[idx], rn)">
+              <i class="fa-solid fa-arrows-rotate me-1"></i>
+              {{ 'Frontdesk:TimelineDrawerReassignThisRoom' | abpLocalization: rn }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Drawer Actions -->
+      <div class="drawer-actions" *ngIf="!sel.bar.isHistoricalCompleted">
+        <button
+          *ngIf="sel.bar.bookingStatus !== BookingStatus.CheckedIn"
+          type="button"
+          class="btn-action-primary"
+          (click)="openManageRoomsFromDrawer()">
+          <i class="fa-solid fa-door-open me-1"></i>
+          {{
+            'Frontdesk:TimelineDrawerManageAllRooms'
+              | abpLocalization: (sel.bar.assignedRoomsCount + ''): (sel.bar.roomsCount + '')
+          }}
+        </button>
+
+        <button
+          *ngIf="sel.bar.bookingStatus === BookingStatus.CheckedIn && portalMode === 'frontdesk'"
+          type="button"
+          class="btn-action-primary"
+          (click)="openAddRoomFromDrawer()">
+          <i class="fa-solid fa-door-open me-1"></i>
+          {{ 'Frontdesk:AddRoomButton' | abpLocalization }}
+        </button>
+
+        <button
+          type="button"
+          class="btn-action-secondary"
+          (click)="openTimeConflictModal()">
+          <i class="fa-solid fa-clock-rotate-left me-1"></i>
+          {{ 'Frontdesk:TimelineDrawerCheckConflictBtn' | abpLocalization }}
+        </button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Turnover Buffer Config Modal (Hotel Manager only) -->
+  <div class="bh-modal-backdrop" *ngIf="bufferModalOpen()" (click)="bufferModalOpen.set(false)">
+    <div class="bh-modal-card buffer-modal" (click)="$event.stopPropagation()">
+      <div class="bh-modal-header">
+        <h3>{{ 'Frontdesk:BufferModalTitle' | abpLocalization }}</h3>
+        <button type="button" class="close-btn" (click)="bufferModalOpen.set(false)">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="bh-modal-body" *ngIf="timeline() as tl">
+        <p class="small text-muted mb-3">{{ 'Frontdesk:BufferModalDesc' | abpLocalization }}</p>
+        <div class="std-gap-box">
+          {{
+            'Frontdesk:BufferStandardGapInfo'
+              | abpLocalization: (tl.standardGapMinutes + ''): formatTimeSpan(tl.standardCheckOutTime): formatTimeSpan(tl.standardCheckInTime)
+          }}
+        </div>
+
+        <div class="form-field mt-3">
+          <label class="form-label">
+            {{ 'Frontdesk:BufferMinutesLabel' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <input
+            type="number"
+            min="0"
+            max="240"
+            step="5"
+            class="form-control"
+            [ngModel]="bufferInputMinutes()"
+            (ngModelChange)="bufferInputMinutes.set(+$event); bufferConfirmExceed.set(false)" />
+        </div>
+
+        <div class="exceed-warning-box mt-3" *ngIf="bufferExceedsStandardGap()">
+          <div class="warn-title">
+            <i class="fa-solid fa-triangle-exclamation me-1"></i>
+            {{ 'Frontdesk:BufferExceedWarningTitle' | abpLocalization }}
+          </div>
+          <p class="small mb-2">
+            {{
+              'Frontdesk:BufferExceedWarningDesc'
+                | abpLocalization: (bufferInputMinutes() + ''): (tl.standardGapMinutes + '')
+            }}
+          </p>
+          <label class="toggle-check">
+            <input
+              type="checkbox"
+              [ngModel]="bufferConfirmExceed()"
+              (ngModelChange)="bufferConfirmExceed.set($event)" />
+            <span>{{ 'Frontdesk:BufferExceedConfirmCheckbox' | abpLocalization }}</span>
+          </label>
+        </div>
+      </div>
+      <div class="bh-modal-footer">
+        <button type="button" class="btn-secondary-outline" (click)="bufferModalOpen.set(false)">
+          {{ 'Common:Cancel' | abpLocalization }}
+        </button>
+        <button
+          type="button"
+          class="btn-primary-save"
+          (click)="saveTurnoverBuffer()"
+          [disabled]="isSavingBuffer() || (bufferExceedsStandardGap() && !bufferConfirmExceed())">
+          <i class="fa-solid fa-spinner fa-spin me-1" *ngIf="isSavingBuffer()"></i>
+          {{ 'Frontdesk:BufferSaveButton' | abpLocalization }}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared Multi-Room Assign / Reassign Modal -->
+  <bh-frontdesk-multi-room-assign-modal
+    [isOpen]="assignModalOpen()"
+    [mode]="assignModalMode()"
+    [hotelId]="currentHotelId() || ''"
+    [bookingId]="assignModalBookingId()"
+    [bookingCode]="assignModalBookingCode()"
+    [guestFullName]="assignModalGuestName()"
+    [roomTypeName]="assignModalRoomTypeName()"
+    [bookingStatus]="assignModalBookingStatus()"
+    [roomsCount]="assignModalRoomsCount()"
+    [currentRoomIds]="assignModalCurrentRoomIds()"
+    [fromRoomId]="assignModalFromRoomId()"
+    [fromRoomNumber]="assignModalFromRoomNumber()"
+    [initialTargetRoomId]="assignModalInitialTargetRoomId()"
+    (closed)="assignModalOpen.set(false)"
+    (saved)="onAssignModalSaved()">
+  </bh-frontdesk-multi-room-assign-modal>
+
+  <!-- Time Slot & Late Check-out Conflict Simulator Modal -->
+  <bh-frontdesk-time-conflict-modal
+    [isOpen]="conflictModalOpen()"
+    [hotelId]="currentHotelId() || ''"
+    [bookingId]="selectedBar()?.bar?.bookingId || ''"
+    [bookingCode]="selectedBar()?.bar?.bookingCode || ''"
+    [guestFullName]="selectedBar()?.bar?.guestFullName || ''"
+    [roomId]="selectedBar()?.row?.roomId || null"
+    [roomNumber]="selectedBar()?.row?.roomNumber || null"
+    [currentCheckInDateTime]="selectedBar()?.bar?.plannedCheckInDateTime || ''"
+    [currentCheckOutDateTime]="selectedBar()?.bar?.plannedCheckOutDateTime || ''"
+    [refreshTrigger]="conflictModalRefreshTick()"
+    (closed)="conflictModalOpen.set(false)"
+    (reassignConflictBooking)="onReassignConflictBooking($event)">
+  </bh-frontdesk-time-conflict-modal>
+
+  <!-- Add Room to In-House Stay Modal (RM-021) -->
+  <bh-frontdesk-add-room-modal
+    [isOpen]="addRoomModalOpen()"
+    [hotelId]="currentHotelId()"
+    [bookingId]="selectedBar()?.bar?.bookingId ?? null"
+    [bookingCode]="selectedBar()?.bar?.bookingCode ?? ''"
+    [guestFullName]="selectedBar()?.bar?.guestFullName ?? ''"
+    [currentCheckOutDate]="selectedBar()?.bar?.plannedCheckOutDateTime ?? ''"
+    (closed)="addRoomModalOpen.set(false)"
+    (added)="onRoomAddedFromTimeline()">
+  </bh-frontdesk-add-room-modal>
+</div>

@@ -1,0 +1,649 @@
+openapi: 3.0.3
+info:
+  title: Booking Hotel — Standard Check-in Time & Early Check-in Policy API (RM-019)
+  version: 1.0.0
+  description: |
+    API contract definitions for RM-019 (Same-Day Early Check-in Policy, Preview, Confirm with Backend-Authoritative Fee & Hybrid Waiver, and 3-Portal Visibility).
+    All endpoints enforce Multi-Tenant isolation, UserHotelAssignment hotel scoping, and ABP RBAC permissions.
+
+paths:
+  /api/app/manager/hotel-profile:
+    get:
+      summary: Get hotel profile including Early Check-in multi-tier policy
+      tags: [ManagerHotelProfile]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: hotelId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Hotel profile with Early Check-in policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerHotelProfileDto'
+        '403':
+          description: Cross-hotel access denied or missing permission
+    put:
+      summary: Update hotel profile and Early Check-in multi-tier policy atomically
+      description: Requires BookingHotel.Hotels.Default (HotelManager / TenantAdmin) + active hotel assignment. Receptionist receives 403 Forbidden.
+      tags: [ManagerHotelProfile]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateManagerHotelProfileDto'
+      responses:
+        '200':
+          description: Updated hotel profile with normalized Early Check-in tiers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerHotelProfileDto'
+        '400':
+          description: Invalid policy configuration (gap/overlap/out-of-range/earliest >= standard)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbpErrorResponse'
+        '403':
+          description: Forbidden (e.g. Receptionist lacks Hotels.Default permission)
+
+  /api/app/frontdesk/reservations/{id}/check-in/preview:
+    post:
+      summary: Read-only preview of Standard vs Early Check-in eligibility, room readiness, server-calculated fee, and waiver ticket status
+      description: Requires BookingHotel.Bookings.CheckIn + active hotel assignment. Does not mutate Booking, Room, or Inventory.
+      tags: [FrontdeskReservations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewFrontdeskCheckInInputDto'
+      responses:
+        '200':
+          description: Authoritative check-in preview evaluated against server hotel clock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreviewFrontdeskCheckInResultDto'
+        '403':
+          description: Forbidden (missing CheckIn permission or cross-hotel access)
+
+  /api/app/frontdesk/reservations/{id}/check-in:
+    post:
+      summary: Execute Standard or Early Check-in atomically
+      description: |
+        Requires BookingHotel.Bookings.CheckIn.
+        - Re-evaluates hotel clock, policy, room readiness, and fee independently on server.
+        - If WaiveEarlyCheckInFee=true without an Approved EarlyCheckIn ticket, requires BookingHotel.Bookings.ApproveException (returns 403 Forbidden otherwise).
+        - Updates Booking.TotalAmount/ExpectedPaymentAmount/PaymentStatus (without creating PaymentTransaction), RoomAssignment.PlannedCheckInDateTime, Room.OccupancyStatus, and StayOperationAuditLog in one transactional UoW under RoomType+Booking lock.
+      tags: [FrontdeskReservations]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FrontdeskCheckInDto'
+      responses:
+        '200':
+          description: Updated reservation detail including Early Check-in metadata and StayAuditLogs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrontdeskReservationDetailDto'
+        '403':
+          description: Forbidden (missing CheckIn permission, or unauthorized direct waiver attempt without ApproveException & without Approved ticket)
+        '400':
+          description: Validation or business rule rejection (policy disabled, before earliest time, room conflict, stale fee mismatch, missing guest consent, invalid waive reason)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AbpErrorResponse'
+
+  /api/app/operational-approvals:
+    post:
+      summary: Submit operational approval ticket (reused for EarlyCheckIn fee waiver request from Frontdesk)
+      description: Requires BookingHotel.Bookings.Default + active hotel assignment. Prevents duplicate Pending/Approved EarlyCheckIn ticket for the same BookingId.
+      tags: [OperationalApprovals]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateApprovalTicketDto'
+      responses:
+        '200':
+          description: Created pending ticket
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationalApprovalTicketDto'
+        '400':
+          description: Invalid reason (< 5 chars) or active EarlyCheckIn ticket already exists for this booking
+        '403':
+          description: Cross-hotel access denied
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    EarlyCheckInFeeType:
+      type: integer
+      enum: [0, 1, 2]
+      description: "0 = Free, 1 = PercentageOfFirstNight, 2 = FixedPerRoom"
+
+    FrontdeskCheckInMode:
+      type: integer
+      enum: [0, 1]
+      description: "0 = Standard, 1 = EarlyCheckIn"
+
+    EarlyCheckInBlockReason:
+      type: integer
+      enum: [0, 1, 2, 3, 4, 5, 6, 7]
+      description: "0 = None, 1 = BeforeArrivalDate, 2 = AfterCheckOutDate, 3 = InvalidBookingStatus, 4 = PolicyDisabled, 5 = BeforeEarliestAllowedTime, 6 = NoMatchingFeeTier, 7 = InsufficientCleanRooms"
+
+    CheckInRoomUnavailabilityReason:
+      type: integer
+      enum: [0, 1, 2, 3, 4, 5, 6]
+      description: "0 = None, 1 = RoomInactiveOrClosed, 2 = RoomOccupied, 3 = RoomNotClean, 4 = RoomClosureOverlap, 5 = SameDayBookingConflict, 6 = RoomTypeMismatch"
+
+    EarlyCheckInFeeTierDto:
+      type: object
+      required: [fromTime, toTime, feeType, feeValue]
+      properties:
+        fromTime:
+          type: string
+          pattern: '^\d{2}:\d{2}$'
+          example: "06:00"
+        toTime:
+          type: string
+          pattern: '^\d{2}:\d{2}$'
+          example: "10:00"
+        feeType:
+          $ref: '#/components/schemas/EarlyCheckInFeeType'
+        feeValue:
+          type: number
+          format: decimal
+          minimum: 0
+          example: 50
+
+    ManagerHotelProfileDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        code:
+          type: string
+        standardCheckInTime:
+          type: string
+          example: "14:00:00"
+        standardCheckOutTime:
+          type: string
+          example: "12:00:00"
+        turnoverBufferMinutes:
+          type: integer
+          example: 60
+        allowEarlyCheckIn:
+          type: boolean
+        earliestAllowedCheckInTime:
+          type: string
+          example: "06:00:00"
+        earlyCheckInTiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/EarlyCheckInFeeTierDto'
+
+    UpdateManagerHotelProfileDto:
+      type: object
+      required: [hotelId, address, city, phone, email, standardCheckInTime, standardCheckOutTime]
+      properties:
+        hotelId:
+          type: string
+          format: uuid
+        address:
+          type: string
+          maxLength: 512
+        city:
+          type: string
+          maxLength: 128
+        phone:
+          type: string
+          maxLength: 32
+        email:
+          type: string
+          format: email
+          maxLength: 256
+        standardCheckInTime:
+          type: string
+          example: "14:00:00"
+        standardCheckOutTime:
+          type: string
+          example: "12:00:00"
+        turnoverBufferMinutes:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 240
+        confirmExceedStandardGap:
+          type: boolean
+        allowEarlyCheckIn:
+          type: boolean
+          nullable: true
+        earliestAllowedCheckInTime:
+          type: string
+          nullable: true
+          example: "06:00:00"
+        earlyCheckInTiers:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/EarlyCheckInFeeTierDto'
+        description:
+          type: string
+          nullable: true
+        amenitiesJson:
+          type: string
+          nullable: true
+        houseRules:
+          type: string
+          nullable: true
+
+    PreviewFrontdeskCheckInInputDto:
+      type: object
+      required: [hotelId]
+      properties:
+        hotelId:
+          type: string
+          format: uuid
+        roomIds:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+          description: Optional candidate RoomIds selected in modal; if omitted, uses currently assigned rooms.
+
+    CheckInRoomCandidateDto:
+      type: object
+      properties:
+        roomId:
+          type: string
+          format: uuid
+        roomNumber:
+          type: string
+        floor:
+          type: integer
+        building:
+          type: string
+          nullable: true
+        roomTypeId:
+          type: string
+          format: uuid
+        roomTypeName:
+          type: string
+        operationalStatus:
+          type: integer
+        occupancyStatus:
+          type: integer
+        housekeepingStatus:
+          type: integer
+        isAssignedToThisBooking:
+          type: boolean
+        isEligibleForCheckIn:
+          type: boolean
+        unavailabilityReason:
+          $ref: '#/components/schemas/CheckInRoomUnavailabilityReason'
+        conflictingBookingCode:
+          type: string
+          nullable: true
+        conflictingGuestName:
+          type: string
+          nullable: true
+        conflictingPlannedCheckOutTime:
+          type: string
+          format: date-time
+          nullable: true
+
+    EarlyCheckInApprovalTicketSummaryDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: integer
+          description: "0=Pending, 1=Approved, 2=Rejected, 3=Cancelled"
+        amount:
+          type: number
+          format: decimal
+          nullable: true
+        reason:
+          type: string
+        requestedByStaffName:
+          type: string
+        reviewedByManagerName:
+          type: string
+          nullable: true
+        reviewedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectionReason:
+          type: string
+          nullable: true
+        creationTime:
+          type: string
+          format: date-time
+
+    PreviewFrontdeskCheckInResultDto:
+      type: object
+      properties:
+        bookingId:
+          type: string
+          format: uuid
+        bookingCode:
+          type: string
+        hotelTimeZoneId:
+          type: string
+          example: "Asia/Ho_Chi_Minh"
+        hotelNow:
+          type: string
+          format: date-time
+        standardCheckInTime:
+          type: string
+          example: "14:00"
+        earliestAllowedCheckInTime:
+          type: string
+          example: "06:00"
+        allowEarlyCheckIn:
+          type: boolean
+        checkInMode:
+          $ref: '#/components/schemas/FrontdeskCheckInMode'
+        isEarlyCheckIn:
+          type: boolean
+        earlyCheckInMinutes:
+          type: integer
+        canProceed:
+          type: boolean
+        blockReason:
+          $ref: '#/components/schemas/EarlyCheckInBlockReason'
+        policyTiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/EarlyCheckInFeeTierDto'
+        matchedTier:
+          $ref: '#/components/schemas/EarlyCheckInFeeTierDto'
+          nullable: true
+        roomsCount:
+          type: integer
+        firstNightUnitPrice:
+          type: number
+          format: decimal
+        feePerRoom:
+          type: number
+          format: decimal
+        calculatedEarlyCheckInFee:
+          type: number
+          format: decimal
+        effectiveEarlyCheckInFee:
+          type: number
+          format: decimal
+        currentTotalAmount:
+          type: number
+          format: decimal
+        projectedTotalAmount:
+          type: number
+          format: decimal
+        totalPaidAmount:
+          type: number
+          format: decimal
+        currentOutstandingAmount:
+          type: number
+          format: decimal
+        projectedOutstandingAmount:
+          type: number
+          format: decimal
+        projectedPaymentStatus:
+          type: integer
+        canWaiveEarlyCheckInFee:
+          type: boolean
+        hasApprovedWaiverTicket:
+          type: boolean
+        approvalTicket:
+          $ref: '#/components/schemas/EarlyCheckInApprovalTicketSummaryDto'
+          nullable: true
+        eligibleRoomCount:
+          type: integer
+        roomCandidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckInRoomCandidateDto'
+
+    FrontdeskCheckInDto:
+      type: object
+      required: [hotelId, guestFullName, guestPhone, identityNumber]
+      properties:
+        hotelId:
+          type: string
+          format: uuid
+        roomId:
+          type: string
+          format: uuid
+          nullable: true
+        roomIds:
+          type: array
+          nullable: true
+          items:
+            type: string
+            format: uuid
+        guestFullName:
+          type: string
+          minLength: 2
+          maxLength: 128
+        guestPhone:
+          type: string
+          minLength: 8
+          maxLength: 20
+        guestEmail:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 128
+        identityNumber:
+          type: string
+          minLength: 6
+          maxLength: 32
+        frontdeskNotes:
+          type: string
+          nullable: true
+          maxLength: 2000
+        expectedEarlyCheckInFee:
+          type: number
+          format: decimal
+          nullable: true
+          description: Used strictly for stale-fee guard (BR-009), never trusted for billing.
+        guestAgreedToEarlyCheckInFee:
+          type: boolean
+          default: false
+        waiveEarlyCheckInFee:
+          type: boolean
+          default: false
+        earlyCheckInWaiveReason:
+          type: string
+          nullable: true
+          maxLength: 1000
+        approvalTicketId:
+          type: string
+          format: uuid
+          nullable: true
+
+    FrontdeskReservationDetailDto:
+      type: object
+      description: Extended fields added for RM-019 (inherits all existing FrontdeskReservationDetailDto fields).
+      properties:
+        isEarlyCheckIn:
+          type: boolean
+        earlyCheckInMinutes:
+          type: integer
+        earlyCheckInFee:
+          type: number
+          format: decimal
+        earlyCheckInOriginalFee:
+          type: number
+          format: decimal
+        earlyCheckInWaived:
+          type: boolean
+        earlyCheckInWaivedReason:
+          type: string
+          nullable: true
+        earlyCheckInWaivedByUserName:
+          type: string
+          nullable: true
+        earlyCheckInApprovalTicketId:
+          type: string
+          format: uuid
+          nullable: true
+        stayAuditLogs:
+          type: array
+          items:
+            type: object
+
+    CustomerBookingDetailDtoExtension:
+      type: object
+      description: Safe customer-facing subset only (internal staff reason/name/ticketId strictly omitted).
+      properties:
+        isEarlyCheckIn:
+          type: boolean
+        actualCheckInTime:
+          type: string
+          format: date-time
+          nullable: true
+        earlyCheckInFee:
+          type: number
+          format: decimal
+        earlyCheckInWaived:
+          type: boolean
+
+    CreateApprovalTicketDto:
+      type: object
+      required: [hotelId, ticketType, reason]
+      properties:
+        hotelId:
+          type: string
+          format: uuid
+        ticketType:
+          type: integer
+          description: "3 = EarlyCheckIn"
+        bookingId:
+          type: string
+          format: uuid
+          nullable: true
+        roomNumber:
+          type: string
+          nullable: true
+        amount:
+          type: number
+          format: decimal
+          nullable: true
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 1000
+
+    OperationalApprovalTicketDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        hotelId:
+          type: string
+          format: uuid
+        bookingId:
+          type: string
+          format: uuid
+          nullable: true
+        ticketType:
+          type: integer
+        status:
+          type: integer
+        amount:
+          type: number
+          format: decimal
+          nullable: true
+        reason:
+          type: string
+        requestedByStaffName:
+          type: string
+        reviewedByManagerName:
+          type: string
+          nullable: true
+        reviewedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectionReason:
+          type: string
+          nullable: true
+
+    AbpErrorResponse:
+      type: object
+      description: |
+        Standard ABP error payload. Key RM-019 BusinessException codes:
+        - BookingHotel:EarlyCheckInPolicyDisabled
+        - BookingHotel:EarlyCheckInBeforeEarliestTime
+        - BookingHotel:EarlyCheckInFeeChanged
+        - BookingHotel:EarlyCheckInGuestAgreementRequired
+        - BookingHotel:EarlyCheckInWaiveReasonRequired
+        - BookingHotel:EarlyCheckInEarliestTimeInvalid
+        - BookingHotel:EarlyCheckInTiersRequired
+        - BookingHotel:EarlyCheckInTiersContiguityInvalid
+        - BookingHotel:EarlyCheckInTierFeeInvalid
+        - BookingHotel:EarlyCheckInApprovalTicketAlreadyExists
+        - BookingHotel:ApprovalTicketReasonRequired
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            data:
+              type: object

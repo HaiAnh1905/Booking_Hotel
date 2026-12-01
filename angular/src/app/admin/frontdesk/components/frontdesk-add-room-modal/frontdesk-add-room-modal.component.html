@@ -1,0 +1,243 @@
+<bh-modal
+  [isOpen]="isOpen"
+  [config]="modalConfig"
+  [busy]="isSubmitting()"
+  [confirmDisabled]="!canSubmit()"
+  (confirm)="onConfirm()"
+  (cancel)="onCancel()">
+  <div class="add-room-modal-body">
+    <div class="parent-summary-strip">
+      <span class="code-pill">{{ bookingCode }}</span>
+      <span class="guest-name">{{ guestFullName }}</span>
+    </div>
+
+    <!-- Step 1: Room Type, Rate Plan, Dates & Rooms Count -->
+    <div class="form-grid">
+      <div class="form-group">
+        <label class="form-label">
+          {{ 'Frontdesk:AddRoomRoomTypeLabel' | abpLocalization }}
+          <span class="text-danger fw-normal">*</span>
+        </label>
+        <bh-searchable-select
+          [options]="roomTypeOptions()"
+          [ngModel]="selectedRoomTypeId()"
+          (ngModelChange)="onRoomTypeChanged($event)">
+        </bh-searchable-select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">
+          {{ 'Frontdesk:AddRoomRatePlanLabel' | abpLocalization }}
+          <span class="text-danger fw-normal">*</span>
+        </label>
+        <bh-searchable-select
+          [options]="ratePlanOptions()"
+          [ngModel]="selectedRatePlanValue()"
+          (ngModelChange)="onRatePlanChanged($event)">
+        </bh-searchable-select>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">
+          {{ 'Frontdesk:AddRoomCheckInDateLabel' | abpLocalization }}
+          <span class="text-danger fw-normal">*</span>
+        </label>
+        <input
+          type="date"
+          class="form-control"
+          [ngModel]="checkInDate()"
+          (ngModelChange)="checkInDate.set($event); onDatesOrCountChanged()" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">
+          {{ 'Frontdesk:AddRoomCheckOutDateLabel' | abpLocalization }}
+          <span class="text-danger fw-normal">*</span>
+        </label>
+        <input
+          type="date"
+          class="form-control"
+          [ngModel]="checkOutDate()"
+          (ngModelChange)="checkOutDate.set($event); onDatesOrCountChanged()" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">
+          {{ 'Frontdesk:AddRoomRoomsCountLabel' | abpLocalization }}
+          <span class="text-danger fw-normal">*</span>
+        </label>
+        <input
+          type="number"
+          min="1"
+          max="10"
+          class="form-control"
+          [ngModel]="roomsCount()"
+          (ngModelChange)="roomsCount.set($event); onDatesOrCountChanged()" />
+      </div>
+    </div>
+
+    <div *ngIf="isLoadingPreview()" class="loading-box">
+      <i class="fa-solid fa-spinner fa-spin me-2"></i>
+      {{ 'Common:Loading' | abpLocalization }}
+    </div>
+
+    <div *ngIf="previewError()" class="alert-error-box">
+      <i class="fa-solid fa-circle-exclamation me-2"></i>
+      {{ previewError() }}
+    </div>
+
+    <ng-container *ngIf="preview() as p">
+      <!-- Mode Banner (Merge vs Linked Booking) -->
+      <div
+        class="mode-banner"
+        [ngClass]="p.mode === BookingRoomAdditionMode.SameBookingMerge ? 'mode-merge' : 'mode-linked'">
+        <div class="mode-title">
+          <i
+            class="fa-solid"
+            [ngClass]="p.mode === BookingRoomAdditionMode.SameBookingMerge ? 'fa-code-merge' : 'fa-link'"></i>
+          {{
+            (p.mode === BookingRoomAdditionMode.SameBookingMerge
+              ? 'Frontdesk:AddRoomModeMergeBadge'
+              : 'Frontdesk:AddRoomModeLinkedBadge') | abpLocalization
+          }}
+        </div>
+        <div class="mode-hint">
+          {{
+            (p.mode === BookingRoomAdditionMode.SameBookingMerge
+              ? 'Frontdesk:AddRoomModeMergeHint'
+              : 'Frontdesk:AddRoomModeLinkedHint') | abpLocalization
+          }}
+        </div>
+      </div>
+
+      <div *ngIf="!p.canAddRoom && p.blockReasonKey" class="alert-error-box">
+        <i class="fa-solid fa-triangle-exclamation me-2"></i>
+        {{ p.blockReasonKey | abpLocalization: '' + p.roomsCount }}
+      </div>
+
+      <!-- Physical Room Picker -->
+      <div class="section-card">
+        <div class="section-header">
+          <h4>
+            {{ 'Frontdesk:AddRoomPhysicalRoomsLabel' | abpLocalization }}
+            <span *ngIf="p.requiresPhysicalRoomSelection" class="text-danger fw-normal">*</span>
+          </h4>
+          <span class="selected-counter">{{ selectedRoomIds().length }} / {{ p.roomsCount }}</span>
+        </div>
+        <p class="section-hint">
+          {{
+            (p.requiresPhysicalRoomSelection
+              ? 'Frontdesk:AddRoomPhysicalRoomsImmediateHint'
+              : 'Frontdesk:AddRoomPhysicalRoomsFutureHint') | abpLocalization: '' + p.roomsCount
+          }}
+        </p>
+
+        <div class="rooms-chip-grid" *ngIf="p.physicalRoomOptions.length > 0; else noRoomsTpl">
+          <button
+            *ngFor="let r of p.physicalRoomOptions"
+            type="button"
+            class="room-pick-chip"
+            [class.selected]="isRoomSelected(r.roomId)"
+            [class.unavailable]="!r.isSelectable"
+            [disabled]="!r.isSelectable"
+            (click)="togglePhysicalRoom(r.roomId, r.isSelectable)">
+            <span class="room-num">{{ r.roomNumber }}</span>
+            <span class="room-sub" *ngIf="!r.isSelectable && r.unavailableReasonKey">
+              {{ r.unavailableReasonKey | abpLocalization }}
+            </span>
+          </button>
+        </div>
+        <ng-template #noRoomsTpl>
+          <div class="empty-hint">{{ 'Frontdesk:AddRoomNoSelectableRooms' | abpLocalization }}</div>
+        </ng-template>
+      </div>
+
+      <!-- Guest Info per Added Room -->
+      <div class="section-card">
+        <div class="section-header">
+          <h4>{{ 'Frontdesk:AddRoomGuestsSection' | abpLocalization }}</h4>
+        </div>
+        <div class="guest-row" *ngFor="let g of roomGuests(); let i = index">
+          <div class="guest-row-head">
+            <strong>{{ 'Frontdesk:AddRoomGuestRoomTitle' | abpLocalization: '' + (i + 1) }}</strong>
+            <label class="same-booker-toggle">
+              <input
+                type="checkbox"
+                [ngModel]="g.isSameAsBooker"
+                (ngModelChange)="updateGuestSameAsBooker(i, $event)" />
+              <span>{{ 'Frontdesk:AddRoomGuestSameAsBooker' | abpLocalization }}</span>
+            </label>
+          </div>
+          <div class="guest-inputs" *ngIf="!g.isSameAsBooker">
+            <input
+              type="text"
+              class="form-control form-control-sm"
+              [placeholder]="'Frontdesk:AddRoomGuestFullNameLabel' | abpLocalization"
+              [ngModel]="g.guestFullName"
+              (ngModelChange)="updateGuestField(i, 'guestFullName', $event)" />
+            <input
+              type="text"
+              class="form-control form-control-sm"
+              [placeholder]="'Frontdesk:AddRoomGuestContactLabel' | abpLocalization"
+              [ngModel]="g.guestContactInfo"
+              (ngModelChange)="updateGuestField(i, 'guestContactInfo', $event)" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Server-Authoritative Pricing Breakdown -->
+      <div class="section-card pricing-card">
+        <div class="section-header">
+          <h4>{{ 'Frontdesk:AddRoomPricingSection' | abpLocalization }}</h4>
+        </div>
+        <div class="no-early-note">
+          <i class="fa-solid fa-circle-info me-1"></i>
+          {{ 'Frontdesk:AddRoomNoEarlyCheckInFeeNote' | abpLocalization }}
+        </div>
+        <div class="daily-list" *ngIf="p.dailyPrices.length > 0">
+          <div class="daily-item" *ngFor="let d of p.dailyPrices">
+            <span>{{ d.date | date: 'dd/MM/yyyy' }} ({{ d.roomsCount }} × {{ d.unitPrice | number: '1.0-0' }} ₫)</span>
+            <strong>{{ d.lineTotal | number: '1.0-0' }} ₫</strong>
+          </div>
+        </div>
+        <div class="totals-block">
+          <div class="total-row">
+            <span>{{ 'Frontdesk:AddRoomAdditionalAmountLabel' | abpLocalization }}</span>
+            <strong class="text-primary">{{ p.additionalAmount | number: '1.0-0' }} ₫</strong>
+          </div>
+          <div class="total-row">
+            <span>{{ 'Frontdesk:AddRoomProjectedTotalLabel' | abpLocalization }}</span>
+            <strong>{{ p.projectedTargetTotalAmount | number: '1.0-0' }} ₫</strong>
+          </div>
+          <div class="total-row">
+            <span>{{ 'Frontdesk:AddRoomProjectedOutstandingLabel' | abpLocalization }}</span>
+            <strong class="text-danger">{{ p.projectedTargetOutstandingAmount | number: '1.0-0' }} ₫</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Notes & Guest Agreement -->
+      <div class="form-group">
+        <label class="form-label">{{ 'Frontdesk:AddRoomNotesLabel' | abpLocalization }}</label>
+        <textarea
+          rows="2"
+          class="form-control"
+          [placeholder]="'Frontdesk:AddRoomNotesPlaceholder' | abpLocalization"
+          [ngModel]="notes()"
+          (ngModelChange)="notes.set($event)">
+        </textarea>
+      </div>
+
+      <label class="agreement-checkbox">
+        <input
+          type="checkbox"
+          [ngModel]="guestAgreedToNewCharges()"
+          (ngModelChange)="guestAgreedToNewCharges.set($event)" />
+        <span>
+          {{ 'Frontdesk:AddRoomGuestAgreementLabel' | abpLocalization }}
+          <span class="text-danger fw-normal">*</span>
+        </span>
+      </label>
+    </ng-container>
+  </div>
+</bh-modal>

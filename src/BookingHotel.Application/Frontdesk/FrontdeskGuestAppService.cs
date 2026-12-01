@@ -187,9 +187,17 @@ public class FrontdeskGuestAppService : FrontdeskAppServiceBase, IFrontdeskGuest
         var history = matched.Select(b =>
         {
             assignsByBooking.TryGetValue(b.Id, out var bAssigns);
-            var activeAssign = bAssigns?.FirstOrDefault(a => a.IsActive);
-            var latestAssign = activeAssign ?? bAssigns?.OrderByDescending(a => a.CreationTime).FirstOrDefault();
-            Room? room = latestAssign != null && roomDict.TryGetValue(latestAssign.RoomId, out var r) ? r : null;
+            var displayAssigns = _stayDomainService.ResolveDisplayAssignments(b, bAssigns);
+            var primaryDisplayAssign = displayAssigns.FirstOrDefault();
+            var latestAssign = primaryDisplayAssign ?? bAssigns?.OrderByDescending(a => a.LastModificationTime ?? a.CreationTime).FirstOrDefault();
+            var roomNumbers = displayAssigns
+                .Select(a => roomDict.TryGetValue(a.RoomId, out var rm) ? rm.RoomNumber : null)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            Room? room = primaryDisplayAssign != null && roomDict.TryGetValue(primaryDisplayAssign.RoomId, out var r) ? r : null;
             var rtId = b.RoomTypeId ?? latestAssign?.RoomTypeId ?? room?.RoomTypeId;
             var rtName = rtId.HasValue && roomTypeDict.TryGetValue(rtId.Value, out var rt) ? rt.Name : string.Empty;
 
@@ -198,7 +206,7 @@ public class FrontdeskGuestAppService : FrontdeskAppServiceBase, IFrontdeskGuest
                 BookingId = b.Id,
                 BookingCode = b.BookingCode,
                 RoomTypeName = rtName,
-                AssignedRoomNumber = room?.RoomNumber,
+                AssignedRoomNumber = roomNumbers.Count > 0 ? string.Join(", ", roomNumbers) : null,
                 CheckInDate = b.CheckInDate,
                 CheckOutDate = b.CheckOutDate,
                 ActualCheckInTime = b.ActualCheckInTime,

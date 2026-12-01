@@ -16,16 +16,24 @@ export const guestGuard: CanActivateFn = (): boolean | UrlTree => {
   const configState = inject(ConfigStateService);
   const router = inject(Router);
 
-  const storageToken = oAuthStorage.getItem('access_token');
-  const localToken = typeof localStorage !== 'undefined' ? localStorage.getItem('access_token') : null;
-  const token = storageToken || localToken;
-  const hasAccessToken = !!token && token !== 'undefined' && token !== 'null';
-  const isAuthenticated = authService.isAuthenticated || hasAccessToken;
-
-  if (isAuthenticated) {
+  // Chỉ chặn khi phiên đăng nhập thực sự còn hiệu lực (không chặn nếu token trong localStorage đã hết hạn)
+  if (authService.isAuthenticated) {
     const roles = getUserRoles(oAuthStorage, configState);
     const targetUrl = getDefaultUrlForRoles(roles);
     return router.parseUrl(targetUrl);
+  }
+
+  // Dọn dẹp token hết hạn còn sót để tránh làm nhiễu các guard/interceptor khác
+  const staleToken =
+    oAuthStorage.getItem('access_token') ||
+    (typeof localStorage !== 'undefined' ? localStorage.getItem('access_token') : null);
+  if (staleToken) {
+    oAuthStorage.removeItem('access_token');
+    oAuthStorage.removeItem('expires_at');
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('expires_at');
+    }
   }
 
   return true;

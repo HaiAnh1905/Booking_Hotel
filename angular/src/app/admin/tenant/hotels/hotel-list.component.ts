@@ -269,24 +269,25 @@ export class HotelListComponent implements OnInit {
     this.isCreateEditModalOpen = true;
   }
 
-  onSaveHotel(dto: CreateUpdateHotelDto): void {
+  onSaveHotel(payload: CreateUpdateHotelDto & { pendingImages?: { file: File; caption: string; isPrimary: boolean }[] }): void {
     this.isHotelSaving = true;
     this.hotelModalErrorMessage = null;
     this.cdr.markForCheck();
+
+    const { pendingImages, ...dto } = payload;
 
     const request$ = this.selectedHotelForEdit
       ? this.hotelService.update(this.selectedHotelForEdit.id, dto)
       : this.hotelService.create(dto);
 
     request$.subscribe({
-      next: () => {
-        this.isHotelSaving = false;
-        this.isCreateEditModalOpen = false;
-        this.selectedHotelForEdit = null;
-        this.hotelModalErrorMessage = null;
-        this.toastr.success(this.localization.instant('TenantHotels:SaveSuccess'));
-        this.loadHotels();
-        this.cdr.markForCheck();
+      next: (savedHotel) => {
+        if (!this.selectedHotelForEdit && pendingImages && pendingImages.length > 0 && savedHotel?.id) {
+          this.uploadPendingImagesForNewHotel(savedHotel.id, pendingImages, 0);
+          return;
+        }
+
+        this.finishSaveHotel();
       },
       error: (err) => {
         this.isHotelSaving = false;
@@ -296,6 +297,33 @@ export class HotelListComponent implements OnInit {
         this.cdr.markForCheck();
       }
     });
+  }
+
+  private uploadPendingImagesForNewHotel(
+    hotelId: string,
+    images: { file: File; caption: string; isPrimary: boolean }[],
+    index: number
+  ): void {
+    if (index >= images.length) {
+      this.finishSaveHotel();
+      return;
+    }
+
+    const item = images[index];
+    this.hotelService.uploadImage(hotelId, item.file, item.caption, item.isPrimary).subscribe({
+      next: () => this.uploadPendingImagesForNewHotel(hotelId, images, index + 1),
+      error: () => this.uploadPendingImagesForNewHotel(hotelId, images, index + 1),
+    });
+  }
+
+  private finishSaveHotel(): void {
+    this.isHotelSaving = false;
+    this.isCreateEditModalOpen = false;
+    this.selectedHotelForEdit = null;
+    this.hotelModalErrorMessage = null;
+    this.toastr.success(this.localization.instant('TenantHotels:SaveSuccess'));
+    this.loadHotels();
+    this.cdr.markForCheck();
   }
 
   openSuspendModal(hotel: HotelDto): void {

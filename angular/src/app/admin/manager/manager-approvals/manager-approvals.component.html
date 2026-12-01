@@ -58,6 +58,7 @@
       <div class="ticket-header">
         <div class="ticket-type-box">
           <span class="type-pill">{{ getTypeLabel(t.ticketType) }}</span>
+          <span *ngIf="t.bookingCode" class="room-pill">{{ 'Approvals:BookingCode' | abpLocalization }}: {{ t.bookingCode }}</span>
           <span *ngIf="t.roomNumber" class="room-pill">{{ 'Approvals:RoomPrefix' | abpLocalization: t.roomNumber }}</span>
         </div>
         <div class="ticket-status-box">

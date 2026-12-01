@@ -243,8 +243,12 @@ export class BhSearchableSelectComponent implements ControlValueAccessor, OnChan
   }
 
   get selectedOption(): SelectOption | undefined {
-    if (this.value === null || this.value === undefined) {
+    if (this.value === undefined) {
       return undefined;
+    }
+
+    if (this.value === null) {
+      return this.options.find(o => o.value === null);
     }
 
     if (this.value === '') {
@@ -284,9 +288,12 @@ export class BhSearchableSelectComponent implements ControlValueAccessor, OnChan
     if (this.selectedOption) {
       return this.selectedOption.label;
     }
-    // Nếu có giá trị nhưng chưa khớp danh mục (ví dụ dữ liệu cũ hoặc đang tải API), vẫn hiển thị giá trị thật
+    // Nếu có giá trị nhưng chưa khớp danh mục (ví dụ dữ liệu cũ hoặc đang tải API),
+    // chỉ hiển thị giá trị thật nếu không phải raw GUID/UUID
     if (this.hasValue) {
-      return String(this.value);
+      const str = String(this.value).trim();
+      const isGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
+      return isGuid ? '' : str;
     }
     return '';
   }

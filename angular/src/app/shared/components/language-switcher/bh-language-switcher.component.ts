@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, Input, OnInit, signal, HostListener } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, EventEmitter, HostListener, Input, OnInit, Output, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SessionStateService } from '@abp/ng.core';
 import { LanguageOption } from '../../models/ui-models';
@@ -12,7 +12,7 @@ import { LanguageOption } from '../../models/ui-models';
       <button
         type="button"
         class="btn bh-lang-btn dropdown-toggle"
-        (click)="toggleDropdown()"
+        (click)="toggleDropdown($event)"
         [attr.aria-expanded]="isOpen()"
       >
         <span class="flag-icon me-1">{{ currentLanguage()?.flagIcon }}</span>
@@ -44,8 +44,10 @@ import { LanguageOption } from '../../models/ui-models';
 })
 export class BhLanguageSwitcherComponent implements OnInit {
   private sessionState = inject(SessionStateService);
+  private elementRef = inject(ElementRef<HTMLElement>);
 
   @Input() mode: 'compact' | 'full' = 'full';
+  @Output() openChange = new EventEmitter<boolean>();
 
   readonly languages: LanguageOption[] = [
     {
@@ -85,26 +87,44 @@ export class BhLanguageSwitcherComponent implements OnInit {
     });
   }
 
-  toggleDropdown() {
-    this.isOpen.update(v => !v);
+  private setOpen(open: boolean): void {
+    if (this.isOpen() !== open) {
+      this.isOpen.set(open);
+      this.openChange.emit(open);
+    }
   }
 
+  toggleDropdown(event?: MouseEvent) {
+    event?.stopPropagation();
+    this.setOpen(!this.isOpen());
+  }
+
+  @HostListener('document:pointerdown', ['$event'])
   @HostListener('document:click', ['$event'])
-  onDocumentClick(event: MouseEvent): void {
-    const target = event.target as Element | null;
-    if (!target || !target.closest) return;
-    if (!target.closest('.bh-lang-dropdown')) {
-      this.isOpen.set(false);
+  onDocumentOutsideInteraction(event: Event): void {
+    if (!this.isOpen()) return;
+    const target = event.target as Node | null;
+    if (!target || !this.elementRef.nativeElement.contains(target)) {
+      this.setOpen(false);
+    }
+  }
+
+  @HostListener('document:focusin', ['$event'])
+  onDocumentFocusIn(event: FocusEvent): void {
+    if (!this.isOpen()) return;
+    const target = event.target as Node | null;
+    if (target && !this.elementRef.nativeElement.contains(target)) {
+      this.setOpen(false);
     }
   }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
-    this.isOpen.set(false);
+    this.setOpen(false);
   }
 
   selectLanguage(cultureName: string) {
-    this.isOpen.set(false);
+    this.setOpen(false);
     localStorage.setItem('bh_selected_language', cultureName);
     this.sessionState.setLanguage(cultureName);
     const selected = this.languages.find(l => l.cultureName === cultureName);
@@ -113,4 +133,3 @@ export class BhLanguageSwitcherComponent implements OnInit {
     }
   }
 }
-

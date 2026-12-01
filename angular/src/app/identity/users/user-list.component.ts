@@ -5,6 +5,10 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { OAuthStorage } from 'angular-oauth2-oidc';
 import { BhDataTableComponent } from '../../shared/components/data-table/bh-data-table.component';
 import { BhModalComponent } from '../../shared/components/modal/bh-modal.component';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../shared/components/searchable-select/bh-searchable-select.component';
 import { BhStatusBadgeComponent } from '../../shared/components/status-badge/bh-status-badge.component';
 import { BhToastrService } from '../../shared/components/toastr/bh-toastr.service';
 import { BhDataTableColumn, BhModalConfig, BhPageChangeEvent, BhPaginationState } from '../../shared/models/ui-models';
@@ -42,6 +46,7 @@ function parseJwt(token: string): any {
     LocalizationPipe,
     BhDataTableComponent,
     BhModalComponent,
+    BhSearchableSelectComponent,
     UserModalComponent
   ],
   templateUrl: './user-list.component.html',
@@ -70,6 +75,8 @@ export class UserListComponent implements OnInit {
 
   availableRoles: string[] = [];
   availableHotels: HotelOption[] = [];
+  roleFilterOptions: SelectOption[] = [];
+  statusFilterOptions: SelectOption[] = [];
 
   // Phân trang
   pagination: BhPaginationState = {
@@ -124,6 +131,13 @@ export class UserListComponent implements OnInit {
   };
 
   ngOnInit(): void {
+    this.roleFilterOptions = [{ value: '', label: this.localization.instant('Identity:AllRoles') }];
+    this.statusFilterOptions = [
+      { value: '', label: this.localization.instant('Identity:AllStatuses') },
+      { value: 'active', label: this.localization.instant('Identity:StatusActive') },
+      { value: 'locked', label: this.localization.instant('Identity:StatusLocked') },
+      { value: 'inactive', label: this.localization.instant('Identity:StatusInactive') },
+    ];
     this.inspectCurrentUserRoles();
     this.loadAssignableRoles();
     this.loadAvailableHotels();
@@ -172,6 +186,10 @@ export class UserListComponent implements OnInit {
     this.identityService.getAssignableRoles().subscribe({
       next: (roles) => {
         this.availableRoles = roles;
+        this.roleFilterOptions = [
+          { value: '', label: this.localization.instant('Identity:AllRoles') },
+          ...roles.map(r => ({ value: r, label: this.localization.instant(`Role:${r}`) })),
+        ];
         this.cdr.markForCheck();
       },
       error: () => {}

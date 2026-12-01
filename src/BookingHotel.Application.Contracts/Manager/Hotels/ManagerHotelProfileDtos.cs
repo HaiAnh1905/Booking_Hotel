@@ -1,7 +1,39 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using BookingHotel.Frontdesk;
 
 namespace BookingHotel.Manager.Hotels;
+
+public class HotelImageDto
+{
+    public Guid Id { get; set; }
+    public Guid HotelId { get; set; }
+    public string Url { get; set; } = string.Empty;
+    public string PublicId { get; set; } = string.Empty;
+    public string? Caption { get; set; }
+    public bool IsPrimary { get; set; }
+    public int SortOrder { get; set; }
+}
+
+public class UpdateHotelImageDto
+{
+    [StringLength(500)]
+    public string? Caption { get; set; }
+
+    public bool IsPrimary { get; set; }
+
+    public int SortOrder { get; set; }
+}
+
+public class ReorderHotelImagesDto
+{
+    [Required]
+    public Guid HotelId { get; set; }
+
+    [Required]
+    public List<Guid> ImageIds { get; set; } = new();
+}
 
 public class ManagerHotelProfileDto
 {
@@ -17,9 +49,14 @@ public class ManagerHotelProfileDto
     public string ManagerName { get; set; } = string.Empty;
     public TimeSpan StandardCheckInTime { get; set; }
     public TimeSpan StandardCheckOutTime { get; set; }
+    public int TurnoverBufferMinutes { get; set; } = 60;
+    public bool AllowEarlyCheckIn { get; set; } = true;
+    public TimeSpan EarliestAllowedCheckInTime { get; set; } = new(6, 0, 0);
+    public List<EarlyCheckInFeeTierDto> EarlyCheckInTiers { get; set; } = new();
     public string? Description { get; set; }
     public string? AmenitiesJson { get; set; }
     public string? HouseRules { get; set; }
+    public List<HotelImageDto> Images { get; set; } = new();
 }
 
 public class UpdateManagerHotelProfileDto
@@ -46,6 +83,17 @@ public class UpdateManagerHotelProfileDto
     public TimeSpan StandardCheckInTime { get; set; }
 
     public TimeSpan StandardCheckOutTime { get; set; }
+
+    [Range(0, 240)]
+    public int? TurnoverBufferMinutes { get; set; }
+
+    public bool ConfirmExceedStandardGap { get; set; }
+
+    public bool? AllowEarlyCheckIn { get; set; }
+
+    public TimeSpan? EarliestAllowedCheckInTime { get; set; }
+
+    public List<EarlyCheckInFeeTierDto>? EarlyCheckInTiers { get; set; }
 
     [StringLength(4000)]
     public string? Description { get; set; }

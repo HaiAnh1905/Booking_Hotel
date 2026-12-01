@@ -66,6 +66,11 @@ export class HotelManagerLayoutComponent implements OnInit {
       icon: 'fa-solid fa-bed',
     },
     {
+      route: '/manager/room-timeline',
+      labelKey: 'Menu:ManagerRoomTimeline',
+      icon: 'fa-solid fa-timeline',
+    },
+    {
       route: '/manager/rates',
       labelKey: 'Menu:ManagerRates',
       icon: 'fa-solid fa-tags',

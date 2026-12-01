@@ -41,19 +41,19 @@ export class CustomAuthService extends AbpOAuthService {
 
       if (token && token !== 'undefined' && token !== 'null') {
         const payload = parseJwt(token);
-        // Tự động dọn dẹp các token cũ bị lỗi định dạng array (sub hoặc tenantid là mảng)
-        if (payload && (Array.isArray(payload.sub) || Array.isArray(payload.tenantid))) {
+        const isExpiredByStorage = !!expiresAt && parseInt(expiresAt, 10) <= Date.now();
+        const isExpiredByJwt = typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now();
+        const hasInvalidClaims = !!payload && (Array.isArray(payload.sub) || Array.isArray(payload.tenantid));
+
+        // Tự động dọn dẹp token hết hạn hoặc bị lỗi định dạng claims
+        if (hasInvalidClaims || isExpiredByStorage || isExpiredByJwt) {
           localStorage.removeItem('access_token');
           localStorage.removeItem('expires_at');
           if (storage) {
             storage.removeItem('access_token');
             storage.removeItem('expires_at');
           }
-          this.navigateToLogin();
-          return;
-        }
-
-        if (storage) {
+        } else if (storage) {
           if (storage.getItem('access_token') !== token) {
             storage.setItem('access_token', token);
           }
@@ -72,17 +72,21 @@ export class CustomAuthService extends AbpOAuthService {
   }
 
   override get isAuthenticated(): boolean {
-    const oAuthValid = super.isAuthenticated;
-    if (oAuthValid) return true;
     if (typeof localStorage !== 'undefined') {
       const token = localStorage.getItem('access_token');
       const expiresAt = localStorage.getItem('expires_at');
       if (token && token !== 'undefined' && token !== 'null') {
-        if (!expiresAt) return true;
-        return parseInt(expiresAt, 10) > Date.now();
+        if (expiresAt && parseInt(expiresAt, 10) <= Date.now()) {
+          return false;
+        }
+        const payload = parseJwt(token);
+        if (typeof payload?.exp === 'number' && payload.exp * 1000 <= Date.now()) {
+          return false;
+        }
+        return true;
       }
     }
-    return false;
+    return super.isAuthenticated;
   }
 
   override getAccessToken(): string {

@@ -22,12 +22,14 @@
       <input type="date" class="form-control form-control-sm" [(ngModel)]="endDate" (change)="loadReport()" />
     </div>
 
-    <div class="hotel-group">
+    <div class="hotel-group" style="min-width: 240px;">
       <label class="small text-muted">{{ 'TenantReports:SelectHotel' | abpLocalization }}:</label>
-      <select class="form-select form-select-sm" [(ngModel)]="selectedHotelId" (change)="loadReport()">
-        <option value="">{{ 'TenantReports:AllHotels' | abpLocalization }}</option>
-        <option *ngFor="let h of hotels" [value]="h.id">{{ h.code }} - {{ h.name }}</option>
-      </select>
+      <bh-searchable-select
+        [options]="hotelOptions"
+        [clearable]="false"
+        [(ngModel)]="selectedHotelId"
+        (ngModelChange)="loadReport()">
+      </bh-searchable-select>
     </div>
   </div>
 

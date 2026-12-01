@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using BookingHotel.Frontdesk;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
 
@@ -13,4 +14,5 @@ public interface IManagerBookingAppService : IApplicationService
     Task<ManagerBookingDto> ConfirmAsync(Guid id, Guid hotelId);
     Task<ManagerBookingDto> RejectAsync(Guid id, RejectBookingDto input);
     Task<NoShowResultDto> MarkNoShowAsync(Guid id, MarkNoShowDto input);
+    Task<PagedResultDto<StayOperationAuditLogDto>> GetStayAuditLogsAsync(GetStayOperationAuditLogsInputDto input);
 }

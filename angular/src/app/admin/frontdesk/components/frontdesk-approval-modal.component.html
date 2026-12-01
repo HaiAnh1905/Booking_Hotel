@@ -18,15 +18,16 @@
 
     <form class="ticket-form" (ngSubmit)="onSubmit()">
       <div class="form-group">
-        <label for="ticketType" class="form-label">{{ 'RoomRack:TicketTypeLabel' | abpLocalization }} <span class="text-danger">*</span></label>
-        <select 
-          id="ticketType" 
-          class="form-select" 
-          [ngModel]="ticketType()" 
-          (ngModelChange)="ticketType.set($event)" 
+        <label class="form-label">{{ 'RoomRack:TicketTypeLabel' | abpLocalization }} <span class="text-danger">*</span></label>
+        <bh-searchable-select
+          [options]="ticketTypeOptions()"
+          [clearable]="false"
+          [searchable]="false"
+          [disabled]="lockTicketType"
+          [ngModel]="ticketType()"
+          (ngModelChange)="ticketType.set($event)"
           name="ticketType">
-          <option *ngFor="let t of ticketTypes" [value]="t.value">{{ t.labelKey | abpLocalization }}</option>
-        </select>
+        </bh-searchable-select>
       </div>
 
       <div class="form-row">
@@ -44,12 +45,13 @@
             placeholder="15" />
         </div>
 
-        <div class="form-group" *ngIf="ticketType() === 2 || ticketType() === 1">
+        <div class="form-group" *ngIf="ticketType() === 2 || ticketType() === 1 || ticketType() === 3">
           <label for="amount" class="form-label">{{ 'RoomRack:AmountLabel' | abpLocalization }}</label>
           <input 
             type="number" 
             id="amount" 
             class="form-control" 
+            [readonly]="lockTicketType && ticketType() === 3"
             [ngModel]="amount()" 
             (ngModelChange)="amount.set($event)" 
             name="amount"

@@ -35,6 +35,10 @@ import {
   BhSearchableSelectComponent,
   SelectOption,
 } from '../../../../shared/components/searchable-select/bh-searchable-select.component';
+import {
+  BhDateRangePickerComponent,
+  DateRangeChangeEvent,
+} from '../../../../shared/components/date-range-picker/bh-date-range-picker.component';
 import { BhConfirmService } from '../../../../shared/components/confirm-modal/bh-confirm.service';
 
 export interface FloorGroup {
@@ -52,6 +56,7 @@ export interface FloorGroup {
     RoomStatusModalComponent,
     RoomTypeModalComponent,
     BhSearchableSelectComponent,
+    BhDateRangePickerComponent,
   ],
   templateUrl: './room-list.component.html',
   styleUrls: ['./room-list.component.scss'],
@@ -219,6 +224,76 @@ export class RoomListComponent implements OnInit {
       icon: 'fa-solid fa-door-open',
     }));
   });
+
+  readonly plannedReasonPresets = computed<string[]>(() => [
+    this.localizationService.instant('Manager:Room:ReasonPreset:PeriodicMaintenance'),
+    this.localizationService.instant('Manager:Room:ReasonPreset:RoomUpgrade'),
+    this.localizationService.instant('Manager:Room:ReasonPreset:AirConditionerRepair'),
+    this.localizationService.instant('Manager:Room:ReasonPreset:FurniturePainting'),
+    this.localizationService.instant('Manager:Room:ReasonPreset:DeepCleaning'),
+  ]);
+
+  readonly emergencyReasonPresets = computed<string[]>(() => [
+    this.localizationService.instant('Manager:Room:EmergencyPreset:WaterLeak'),
+    this.localizationService.instant('Manager:Room:EmergencyPreset:PowerIssue'),
+    this.localizationService.instant('Manager:Room:EmergencyPreset:LockSafety'),
+    this.localizationService.instant('Manager:Room:EmergencyPreset:CeilingWallDamage'),
+    this.localizationService.instant('Manager:Room:EmergencyPreset:SevereAcFailure'),
+  ]);
+
+  isTextPresetSelected(currentText: string, preset: string): boolean {
+    if (!currentText?.trim()) return false;
+    return currentText
+      .split(',')
+      .map(s => s.trim().toLowerCase())
+      .includes(preset.trim().toLowerCase());
+  }
+
+  togglePlannedReasonPreset(preset: string): void {
+    this.plannedReason = this.toggleCommaPreset(this.plannedReason, preset);
+  }
+
+  toggleEmergencyReasonPreset(preset: string): void {
+    this.emergencyReason = this.toggleCommaPreset(this.emergencyReason, preset);
+  }
+
+  private toggleCommaPreset(current: string, preset: string): string {
+    const parts = (current || '')
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    const idx = parts.findIndex(p => p.toLowerCase() === preset.trim().toLowerCase());
+    if (idx >= 0) {
+      parts.splice(idx, 1);
+    } else {
+      parts.push(preset);
+    }
+    return parts.join(', ');
+  }
+
+  onPlannedRangeChange(range: DateRangeChangeEvent): void {
+    this.plannedStartDate = range.startDate;
+    this.plannedEndDate = range.endDate;
+    this.onPlannedDatesOrRoomsChange();
+  }
+
+  onEmergencyRangeChange(range: DateRangeChangeEvent): void {
+    this.emergencyStartDate = range.startDate;
+    this.emergencyEstimatedRecovery = range.endDate;
+  }
+
+  readonly alternativeRoomOptions = computed<SelectOption[]>(() => [
+    {
+      value: null,
+      label: this.localizationService.instant('RoomManagement:SelectAlternativeRoom'),
+    },
+    ...this.alternativeRooms().map(alt => ({
+      value: alt.roomId,
+      label: `${alt.roomNumber} (${alt.roomTypeName})${alt.isUpgrade ? ' ⭐' : ''}`,
+      sublabel: `${this.localizationService.instant('RoomRack:FloorX', String(alt.floor))} · ${Number(alt.basePrice).toLocaleString()} VNĐ`,
+      icon: 'fa-solid fa-door-open',
+    })),
+  ]);
 
   readonly floorGroups = computed<FloorGroup[]>(() => {
     const filtered = this.filteredRooms;

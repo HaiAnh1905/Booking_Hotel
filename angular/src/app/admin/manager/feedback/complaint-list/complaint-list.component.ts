@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal, effect } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, Router } from '@angular/router';
-import { LocalizationPipe } from '@abp/ng.core';
+import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { PropertyContextService } from '../../../services/property-context.service';
 import {
   ManagerFeedbackService,
@@ -11,11 +11,15 @@ import {
   CreateComplaintDto,
   UpdateComplaintStatusDto
 } from '../../../services/manager/manager-feedback.service';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../../shared/components/searchable-select/bh-searchable-select.component';
 
 @Component({
   selector: 'bh-complaint-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, LocalizationPipe],
+  imports: [CommonModule, FormsModule, RouterModule, LocalizationPipe, BhSearchableSelectComponent],
   templateUrl: './complaint-list.component.html',
   styleUrls: ['./complaint-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -23,9 +27,22 @@ import {
 export class ComplaintListComponent implements OnInit {
   private feedbackService = inject(ManagerFeedbackService);
   readonly propertyService = inject(PropertyContextService);
+  private localization = inject(LocalizationService);
   private router = inject(Router);
 
   ComplaintStatus = ComplaintStatus;
+
+  readonly targetStatusOptions = computed<SelectOption[]>(() => [
+    { value: ComplaintStatus.InInvestigation, label: this.localization.instant('Manager:Complaint:StatusInInvestigation') },
+    { value: ComplaintStatus.Resolved, label: this.localization.instant('Manager:Complaint:StatusResolved') },
+  ]);
+
+  readonly priorityOptions = computed<SelectOption[]>(() => [
+    { value: 'Low', label: this.localization.instant('Manager:Complaint:PriorityLow') },
+    { value: 'Medium', label: this.localization.instant('Manager:Complaint:PriorityMedium') },
+    { value: 'High', label: this.localization.instant('Manager:Complaint:PriorityHigh') },
+    { value: 'Urgent', label: this.localization.instant('Manager:Complaint:PriorityUrgent') },
+  ]);
 
   complaints = signal<ComplaintDto[]>([]);
   isLoading = signal<boolean>(false);

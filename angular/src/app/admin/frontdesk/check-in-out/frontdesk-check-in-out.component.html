@@ -60,8 +60,23 @@
       <div *ngFor="let item of checkInList()" class="stay-card">
         <div class="card-top">
           <span class="booking-code">{{ item.bookingCode }}</span>
-          <span *ngIf="item.assignedRoomNumber" class="room-pill">{{ item.assignedRoomNumber }}</span>
-          <span *ngIf="!item.assignedRoomNumber" class="unassigned-pill">{{ 'Frontdesk:Unassigned' | abpLocalization }}</span>
+          <div style="display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end;">
+            <span *ngIf="item.assignedRoomNumbers && item.assignedRoomNumbers.length > 0" class="room-pill">
+              {{ item.assignedRoomNumbers.join(', ') }}
+            </span>
+            <span *ngIf="(!item.assignedRoomNumbers || item.assignedRoomNumbers.length === 0) && item.assignedRoomNumber" class="room-pill">
+              {{ item.assignedRoomNumber }}
+            </span>
+            <span
+              *ngIf="item.roomAssignmentStatus === RoomAssignmentStatus.PartiallyAssigned"
+              class="unassigned-pill"
+              style="background: #fef3c7; color: #92400e;">
+              {{ 'Frontdesk:AssignedProgress' | abpLocalization: ((item.assignedRoomNumbers?.length ?? (item.assignedRoomNumber ? 1 : 0)) + ''): ((item.roomsCount ?? 1) + '') }}
+            </span>
+            <span *ngIf="(!item.assignedRoomNumbers || item.assignedRoomNumbers.length === 0) && !item.assignedRoomNumber" class="unassigned-pill">
+              {{ 'Frontdesk:Unassigned' | abpLocalization }}
+            </span>
+          </div>
         </div>
 
         <div class="guest-name">{{ item.guestFullName }}</div>
@@ -73,8 +88,22 @@
         </div>
 
         <div class="card-footer-actions">
-          <button type="button" class="btn-frontdesk-primary w-100" (click)="openCheckInModal(item)">
-            <i class="fa-solid fa-user-check"></i> {{ 'Frontdesk:CheckInButton' | abpLocalization }}
+          <button
+            type="button"
+            class="btn-frontdesk-primary w-100"
+            [disabled]="!canCheckInNow(item)"
+            [title]="isBeforeCheckInDate(item.checkInDate) ? ('Frontdesk:CheckInNotYetAvailable' | abpLocalization: formatDateShort(item.checkInDate)) : (isPastCheckOutDate(item.checkOutDate) ? ('Frontdesk:CheckInExpired' | abpLocalization: formatDateShort(item.checkOutDate)) : '')"
+            (click)="openCheckInModal(item)">
+            <i class="fa-solid" [ngClass]="canCheckInNow(item) ? 'fa-user-check' : 'fa-clock'"></i>
+            <ng-container *ngIf="canCheckInNow(item)">
+              {{ 'Frontdesk:CheckInButton' | abpLocalization }}
+            </ng-container>
+            <ng-container *ngIf="isBeforeCheckInDate(item.checkInDate)">
+              {{ 'Frontdesk:CheckInNotYetAvailable' | abpLocalization: formatDateShort(item.checkInDate) }}
+            </ng-container>
+            <ng-container *ngIf="!isBeforeCheckInDate(item.checkInDate) && isPastCheckOutDate(item.checkOutDate)">
+              {{ 'Frontdesk:CheckInExpired' | abpLocalization: formatDateShort(item.checkOutDate) }}
+            </ng-container>
           </button>
         </div>
       </div>
@@ -95,7 +124,12 @@
       <div *ngFor="let item of checkOutList()" class="stay-card inhouse-card">
         <div class="card-top">
           <span class="booking-code">{{ item.bookingCode }}</span>
-          <span *ngIf="item.assignedRoomNumber" class="room-pill occupied">{{ item.assignedRoomNumber }}</span>
+          <span *ngIf="item.assignedRoomNumbers && item.assignedRoomNumbers.length > 0" class="room-pill occupied">
+            {{ item.assignedRoomNumbers.join(', ') }}
+          </span>
+          <span *ngIf="(!item.assignedRoomNumbers || item.assignedRoomNumbers.length === 0) && item.assignedRoomNumber" class="room-pill occupied">
+            {{ item.assignedRoomNumber }}
+          </span>
         </div>
 
         <div class="guest-name">{{ item.guestFullName }}</div>
@@ -108,6 +142,10 @@
         <div class="meta-line" *ngIf="item.actualCheckInTime">
           <i class="fa-regular fa-clock"></i>
           {{ 'Frontdesk:ActualCheckIn' | abpLocalization }}: {{ item.actualCheckInTime | date:'dd/MM HH:mm' }}
+        </div>
+        <div class="meta-line text-danger fw-semibold" *ngIf="item.outstandingAmount > 0">
+          <i class="fa-solid fa-circle-exclamation"></i>
+          {{ 'Frontdesk:OutstandingAmount' | abpLocalization }}: {{ item.outstandingAmount | number }} ₫
         </div>
 
         <div class="card-footer-actions">
@@ -124,20 +162,197 @@
     [isOpen]="isCheckInModalOpen()"
     [config]="checkInModalConfig"
     [busy]="isBusy()"
+    [confirmDisabled]="isCheckInConfirmDisabled()"
     (confirm)="submitCheckIn()"
     (cancel)="isCheckInModalOpen.set(false)">
     <div class="modal-form" *ngIf="activeBooking() as b">
+      <!-- RM-019: PREVIEW EARLY CHECK-IN / STANDARD CHECK-IN -->
+      <div *ngIf="isPreviewLoading()" class="early-preview-loading">
+        <i class="fa-solid fa-spinner fa-spin"></i>
+        <span>{{ 'Frontdesk:CheckInPreviewLoading' | abpLocalization }}</span>
+      </div>
+
+      <ng-container *ngIf="!isPreviewLoading() && checkInPreview() as p">
+        <div class="early-preview-banner" [class.is-early]="p.isEarlyCheckIn" [class.is-blocked]="!p.canProceed">
+          <div class="early-banner-top">
+            <div class="early-badge-group">
+              <span class="mode-pill" [class.mode-early]="p.isEarlyCheckIn" [class.mode-standard]="!p.isEarlyCheckIn">
+                <i class="fa-solid" [ngClass]="p.isEarlyCheckIn ? 'fa-clock' : 'fa-circle-check'"></i>
+                {{ (p.isEarlyCheckIn ? 'Frontdesk:EarlyCheckInBadge' : 'Frontdesk:StandardCheckInBadge') | abpLocalization }}
+              </span>
+              <span class="clock-text">
+                {{ 'Frontdesk:CheckInHotelClockInfo' | abpLocalization: formatHotelClock(p.hotelNow): p.standardCheckInTime }}
+              </span>
+            </div>
+            <button type="button" class="btn-refresh-preview" (click)="loadCheckInPreview()">
+              <i class="fa-solid fa-arrows-rotate"></i>
+              {{ 'Frontdesk:EarlyCheckInRefreshPreviewButton' | abpLocalization }}
+            </button>
+          </div>
+
+          <div *ngIf="!p.isEarlyCheckIn && p.canProceed" class="early-sub-note">
+            {{ 'Frontdesk:EarlyCheckInStandardModeNote' | abpLocalization }}
+          </div>
+
+          <div *ngIf="!p.canProceed" class="early-block-box">
+            <div class="block-title">
+              <i class="fa-solid fa-ban"></i>
+              {{ 'Frontdesk:EarlyCheckInBlockedTitle' | abpLocalization }}
+            </div>
+            <div class="block-desc">{{ getBlockReasonText(p) }}</div>
+          </div>
+
+          <ng-container *ngIf="p.isEarlyCheckIn && p.canProceed">
+            <div class="early-meta-pills">
+              <span class="meta-chip">
+                <i class="fa-regular fa-hourglass-half"></i>
+                {{ 'Frontdesk:EarlyCheckInMinutesInfo' | abpLocalization: (p.earlyCheckInMinutes + '') }}
+              </span>
+              <span *ngIf="p.matchedTier" class="meta-chip">
+                <i class="fa-solid fa-tags"></i>
+                {{ 'Frontdesk:EarlyCheckInMatchedTier' | abpLocalization: p.matchedTier.fromTime: p.matchedTier.toTime }}
+              </span>
+            </div>
+
+            <div class="summary-box early-fee-box">
+              <div class="sum-row">
+                <span>{{ 'Frontdesk:EarlyCheckInFirstNightPrice' | abpLocalization }}</span>
+                <strong>{{ p.firstNightUnitPrice | number }} ₫</strong>
+              </div>
+              <div class="sum-row">
+                <span>{{ 'Frontdesk:EarlyCheckInFeePerRoom' | abpLocalization }}</span>
+                <strong>{{ p.feePerRoom | number }} ₫</strong>
+              </div>
+              <div class="sum-row sum-highlight">
+                <span>{{ 'Frontdesk:EarlyCheckInTotalFee' | abpLocalization: (p.roomsCount + '') }}</span>
+                <strong>
+                  <span *ngIf="effectiveFeeForSubmission() === 0 && p.calculatedEarlyCheckInFee > 0" class="fee-strikethrough">
+                    {{ p.calculatedEarlyCheckInFee | number }} ₫
+                  </span>
+                  {{ effectiveFeeForSubmission() | number }} ₫
+                </strong>
+              </div>
+              <div class="sum-row">
+                <span>{{ 'Frontdesk:EarlyCheckInCurrentTotal' | abpLocalization }}</span>
+                <strong>{{ p.currentTotalAmount | number }} ₫</strong>
+              </div>
+              <div class="sum-row">
+                <span>{{ 'Frontdesk:EarlyCheckInProjectedTotal' | abpLocalization }}</span>
+                <strong>{{ projectedTotalForDisplay() | number }} ₫</strong>
+              </div>
+              <div class="sum-row">
+                <span>{{ 'Frontdesk:EarlyCheckInProjectedOutstanding' | abpLocalization }}</span>
+                <strong [class.text-danger]="projectedOutstandingForDisplay() > 0">
+                  {{ projectedOutstandingForDisplay() | number }} ₫
+                </strong>
+              </div>
+              <div *ngIf="effectiveFeeForSubmission() > 0" class="early-no-tx-note">
+                <i class="fa-solid fa-circle-info"></i>
+                {{ 'Frontdesk:EarlyCheckInNoAutoPaymentNote' | abpLocalization }}
+              </div>
+            </div>
+
+            <!-- HYBRID WAIVER SECTION (US4) -->
+            <ng-container *ngIf="p.calculatedEarlyCheckInFee > 0">
+              <!-- Case 1: Already Approved OperationalApprovalTicket -->
+              <div *ngIf="p.hasApprovedWaiverTicket && p.approvalTicket as tk" class="alert-info-box">
+                <i class="fa-solid fa-circle-check"></i>
+                <div>
+                  <div>
+                    {{ 'Frontdesk:EarlyCheckInTicketApprovedBanner' | abpLocalization: (tk.reviewedByManagerName || 'Manager') }}
+                  </div>
+                  <small class="d-block opacity-75">{{ tk.reason }}</small>
+                </div>
+              </div>
+
+              <!-- Case 2: Manager Direct Waiver (ApproveException) -->
+              <div *ngIf="!p.hasApprovedWaiverTicket && p.canWaiveEarlyCheckInFee" class="early-waiver-box">
+                <label class="early-check-row">
+                  <input
+                    type="checkbox"
+                    [ngModel]="waiveEarlyFee()"
+                    (ngModelChange)="waiveEarlyFee.set($event)" />
+                  <span>{{ 'Frontdesk:EarlyCheckInWaiveToggle' | abpLocalization }}</span>
+                </label>
+
+                <div *ngIf="waiveEarlyFee()" class="mt-2">
+                  <label class="form-label">
+                    {{ 'Frontdesk:EarlyCheckInWaiveReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+                  </label>
+                  <textarea
+                    rows="2"
+                    class="form-control"
+                    [placeholder]="'Frontdesk:EarlyCheckInWaiveReasonPlaceholder' | abpLocalization"
+                    [ngModel]="waiveEarlyFeeReason()"
+                    (ngModelChange)="waiveEarlyFeeReason.set($event)"></textarea>
+                </div>
+              </div>
+
+              <!-- Case 3: Receptionist Request Waiver Ticket Flow -->
+              <div *ngIf="!p.hasApprovedWaiverTicket && !p.canWaiveEarlyCheckInFee" class="early-ticket-box">
+                <div *ngIf="p.approvalTicket?.status === 0" class="alert-warning-box mb-2">
+                  <i class="fa-solid fa-hourglass-half"></i>
+                  <span>{{ 'Frontdesk:EarlyCheckInTicketPendingBanner' | abpLocalization }}</span>
+                </div>
+                <div *ngIf="p.approvalTicket?.status === 2" class="alert-danger-box mb-2">
+                  <i class="fa-solid fa-circle-xmark"></i>
+                  <span>
+                    {{
+                      'Frontdesk:EarlyCheckInTicketRejectedBanner'
+                        | abpLocalization: (p.approvalTicket?.reviewedByManagerName || 'Manager'): (p.approvalTicket?.rejectionReason || '')
+                    }}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="btn-request-waiver"
+                  [disabled]="p.approvalTicket?.status === 0"
+                  (click)="openEarlyCheckInApprovalModal()">
+                  <i class="fa-solid fa-file-signature"></i>
+                  {{ 'Frontdesk:EarlyCheckInRequestWaiverButton' | abpLocalization }}
+                </button>
+              </div>
+
+              <!-- Mandatory Guest Agreement Checkbox when EffectiveFee > 0 -->
+              <div *ngIf="effectiveFeeForSubmission() > 0" class="early-consent-box">
+                <label class="early-check-row">
+                  <input
+                    type="checkbox"
+                    [ngModel]="guestAgreedToEarlyFee()"
+                    (ngModelChange)="guestAgreedToEarlyFee.set($event)" />
+                  <span>
+                    {{
+                      'Frontdesk:EarlyCheckInGuestAgreementLabel'
+                        | abpLocalization: ((effectiveFeeForSubmission() | number) || '0')
+                    }}
+                    <span class="text-danger required-marker">*</span>
+                  </span>
+                </label>
+              </div>
+            </ng-container>
+          </ng-container>
+        </div>
+
+        <!-- Pre-assigned Rooms Not Ready Diagnostic List -->
+        <div *ngIf="assignedUnavailableRooms().length > 0" class="alert-warning-box flex-col-alert">
+          <div class="d-flex align-items-center gap-2 fw-semibold">
+            <i class="fa-solid fa-circle-exclamation"></i>
+            <span>{{ 'Frontdesk:EarlyCheckInAssignedUnavailableAlert' | abpLocalization }}</span>
+          </div>
+          <ul class="unavailable-room-list">
+            <li *ngFor="let ur of assignedUnavailableRooms()">
+              <strong>{{ ur.roomNumber }}</strong>: {{ getRoomUnavailabilityText(ur) }}
+            </li>
+          </ul>
+        </div>
+      </ng-container>
+
       <div *ngIf="isDateDifferentFromToday(b.checkInDate)" class="alert-warning-box">
         <i class="fa-solid fa-triangle-exclamation"></i>
         {{ 'Frontdesk:EarlyCheckInWarning' | abpLocalization: ((b.checkInDate | date:'dd/MM/yyyy') || '') }}
       </div>
 
-      <div *ngIf="b.assignedRoomId && !b.assignedRoomIsReady" class="alert-warning-box">
-        <i class="fa-solid fa-circle-exclamation"></i>
-        {{ 'Frontdesk:AssignedRoomNotReadyWarning' | abpLocalization }}
-      </div>
-
-      <div class="form-group">
+      <div class="form-group" *ngIf="!isMultiRoomCheckIn()">
         <label class="form-label">{{ 'Frontdesk:SelectAvailableRoom' | abpLocalization }} <span class="text-danger">*</span></label>
         <div *ngIf="availableRooms().length === 0" class="alert-muted">
           {{ 'Frontdesk:NoAvailableRooms' | abpLocalization }}
@@ -148,6 +363,48 @@
           [ngModel]="checkInRoomId()"
           (ngModelChange)="checkInRoomId.set($event)">
         </bh-searchable-select>
+      </div>
+
+      <div class="form-group" *ngIf="isMultiRoomCheckIn()">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <label class="form-label mb-0">
+            {{ 'Frontdesk:CheckInRoomsLabel' | abpLocalization: (requiredRoomsCount() + '') }} <span class="text-danger">*</span>
+          </label>
+          <span
+            style="font-size: 0.78rem; font-weight: 700; padding: 2px 8px; border-radius: 999px;"
+            [style.background]="checkInRoomIds().length === requiredRoomsCount() ? '#dcfce7' : '#fef3c7'"
+            [style.color]="checkInRoomIds().length === requiredRoomsCount() ? '#166534' : '#92400e'">
+            {{ 'Frontdesk:CheckInRoomsProgress' | abpLocalization: (checkInRoomIds().length + ''): (requiredRoomsCount() + '') }}
+          </span>
+        </div>
+
+        <div *ngIf="checkInRoomIds().length < requiredRoomsCount()" class="alert-warning-box" style="margin-bottom: 8px;">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          {{ 'Frontdesk:CheckInIncompleteRoomsWarning' | abpLocalization: (requiredRoomsCount() + '') }}
+        </div>
+
+        <div *ngIf="availableRooms().length === 0" class="alert-muted">
+          {{ 'Frontdesk:NoAvailableRooms' | abpLocalization }}
+        </div>
+
+        <div
+          *ngIf="availableRooms().length > 0"
+          style="display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; max-height: 180px; overflow-y: auto; padding: 4px;">
+          <label
+            *ngFor="let r of availableRooms()"
+            style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1.5px solid #cbd5e1; cursor: pointer; background: #fff;"
+            [style.border-color]="isCheckInRoomSelected(r.roomId) ? '#15803d' : '#cbd5e1'"
+            [style.background]="isCheckInRoomSelected(r.roomId) ? '#f0fdf4' : '#fff'">
+            <input
+              type="checkbox"
+              [checked]="isCheckInRoomSelected(r.roomId)"
+              (change)="toggleCheckInRoom(r.roomId)" />
+            <div style="display: flex; flex-direction: column; min-width: 0;">
+              <strong style="font-size: 0.85rem;">{{ r.roomNumber }}</strong>
+              <span style="font-size: 0.72rem; color: #64748b;">{{ 'RoomRack:FloorX' | abpLocalization: (r.floor + '') }}</span>
+            </div>
+          </label>
+        </div>
       </div>
 
       <div class="form-group">
@@ -184,36 +441,26 @@
     </div>
   </bh-modal>
 
-  <!-- CHECK-OUT MODAL -->
-  <bh-modal
+  <!-- CHECK-OUT MODAL WITH OUTSTANDING BALANCE GUARD (RM-017) -->
+  <bh-frontdesk-checkout-modal
     [isOpen]="isCheckOutModalOpen()"
-    [config]="checkOutModalConfig"
-    [busy]="isBusy()"
-    (confirm)="submitCheckOut()"
-    (cancel)="isCheckOutModalOpen.set(false)">
-    <div class="modal-form" *ngIf="activeBooking() as b">
-      <div *ngIf="isDateDifferentFromToday(b.checkOutDate)" class="alert-warning-box">
-        <i class="fa-solid fa-triangle-exclamation"></i>
-        {{ 'Frontdesk:EarlyLateCheckOutWarning' | abpLocalization: ((b.checkOutDate | date:'dd/MM/yyyy') || '') }}
-      </div>
+    [hotelId]="propertyService.currentHotelId()"
+    [target]="checkOutTarget()"
+    (closed)="isCheckOutModalOpen.set(false)"
+    (checkedOut)="onCheckedOut()"
+    (collectPaymentRequested)="onCollectPaymentFromCheckout($event)">
+  </bh-frontdesk-checkout-modal>
 
-      <div class="summary-box">
-        <div class="sum-row"><span>{{ 'Frontdesk:ColBookingCode' | abpLocalization }}</span><strong>{{ b.bookingCode }}</strong></div>
-        <div class="sum-row"><span>{{ 'Frontdesk:ColGuest' | abpLocalization }}</span><strong>{{ b.guestFullName }}</strong></div>
-        <div class="sum-row"><span>{{ 'Approvals:RoomNumber' | abpLocalization }}</span><strong>{{ b.assignedRoomNumber || '—' }}</strong></div>
-        <div class="sum-row"><span>{{ 'Frontdesk:TotalAmount' | abpLocalization }}</span><strong>{{ b.totalAmount | number }} ₫</strong></div>
-        <div class="sum-row"><span>{{ 'Frontdesk:PaymentStatusLabel' | abpLocalization }}</span><strong>{{ ('Frontdesk:PaymentStatus_' + b.paymentStatus) | abpLocalization }}</strong></div>
-      </div>
-
-      <div class="alert-info-box">
-        <i class="fa-solid fa-circle-info"></i>
-        {{ 'Frontdesk:CheckOutRoomReadyNote' | abpLocalization }}
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">{{ 'Frontdesk:FrontdeskNotes' | abpLocalization }}</label>
-        <textarea rows="2" class="form-control" [ngModel]="checkOutNotes()" (ngModelChange)="checkOutNotes.set($event)"></textarea>
-      </div>
-    </div>
-  </bh-modal>
+  <!-- EARLY CHECK-IN FEE WAIVER APPROVAL TICKET MODAL (RM-019) -->
+  <bh-frontdesk-approval-modal
+    [isOpen]="isApprovalModalOpen()"
+    [hotelId]="propertyService.currentHotelId() || ''"
+    [bookingId]="activeBooking()?.id || null"
+    [roomNumber]="activeBooking()?.assignedRoomNumber || activeBooking()?.bookingCode || ''"
+    [presetTicketType]="ApprovalTicketType.EarlyCheckIn"
+    [presetAmount]="checkInPreview()?.calculatedEarlyCheckInFee ?? null"
+    [lockTicketType]="true"
+    (close)="isApprovalModalOpen.set(false)"
+    (submitted)="onApprovalTicketSubmitted()">
+  </bh-frontdesk-approval-modal>
 </div>

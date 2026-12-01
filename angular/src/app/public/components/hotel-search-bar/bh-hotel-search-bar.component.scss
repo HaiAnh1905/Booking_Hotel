@@ -1,0 +1,417 @@
+.bh-unified-search {
+  position: relative;
+  z-index: 30;
+
+  .form-label {
+    color: #1e293b;
+    font-weight: 500;
+    font-size: 0.9rem;
+    margin-bottom: 0.45rem;
+  }
+
+  /* HERO VARIANT (Home Page — unified 3-segment bar like Reference Screenshot 2) */
+  &.variant-hero {
+    .bh-search-labels-row {
+      display: grid;
+      grid-template-columns: 1.15fr 1.25fr 1.15fr 68px;
+      gap: 0;
+      padding: 0 0.25rem;
+    }
+
+    .bh-search-bar-shell {
+      display: grid;
+      grid-template-columns: 1.15fr 1.25fr 1.15fr 68px;
+      background-color: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+      overflow: visible;
+    }
+
+    .bh-segment {
+      border-right: 1px solid #e2e8f0;
+      min-width: 0;
+
+      &:nth-child(3) {
+        border-right: none;
+      }
+
+      &.is-active {
+        background-color: #fff8f8;
+      }
+
+      &.is-invalid-segment {
+        box-shadow: inset 0 0 0 2px #dc2626;
+        border-radius: 14px 0 0 14px;
+      }
+    }
+
+    .bh-segment-control {
+      height: 58px;
+      padding: 0 1rem;
+    }
+
+    .bh-search-submit-btn {
+      height: 58px;
+      border: none;
+      background-color: var(--bh-brand-red, #990000);
+      color: #ffffff;
+      border-radius: 0 14px 14px 0;
+      font-size: 1.2rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+
+      &:hover {
+        background-color: #7a0000;
+      }
+    }
+  }
+
+  /* COMPACT VARIANT (Hotel Listing Page — 3 pill boxes + pill button like Reference Screenshot 3) */
+  &.variant-compact {
+    .bh-search-bar-shell {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr 1.15fr auto;
+      gap: 0.75rem;
+      align-items: center;
+    }
+
+    .bh-segment {
+      background-color: #ffffff;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 12px;
+      min-width: 0;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+
+      &.is-active {
+        border-color: var(--bh-brand-red, #990000);
+        box-shadow: 0 0 0 3px rgba(153, 0, 0, 0.12);
+      }
+
+      &.is-invalid-segment {
+        border-color: #dc2626;
+        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15);
+      }
+    }
+
+    .bh-segment-control {
+      height: 48px;
+      padding: 0 0.9rem;
+    }
+
+    .bh-search-submit-btn {
+      height: 48px;
+      padding: 0 1.4rem;
+      border: none;
+      border-radius: 999px;
+      background-color: var(--bh-brand-red, #990000);
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.2s ease;
+
+      &:hover {
+        background-color: #7a0000;
+      }
+    }
+  }
+
+  /* Shared Segment Controls */
+  .bh-segment-control {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    width: 100%;
+    background: transparent;
+    border: none;
+    color: #111111;
+    text-align: left;
+  }
+
+  .bh-trigger-btn {
+    cursor: pointer;
+  }
+
+  .bh-seg-icon {
+    font-size: 1.2rem;
+    color: var(--bh-brand-red, #990000);
+    flex-shrink: 0;
+    line-height: 1;
+  }
+
+  .bh-chevron-icon {
+    font-size: 0.85rem;
+    color: #475569;
+    flex-shrink: 0;
+  }
+
+  .bh-dest-input {
+    border: none;
+    outline: none;
+    background: transparent;
+    width: 100%;
+    font-size: 0.96rem;
+    font-weight: 500;
+    color: #111111;
+
+    &::placeholder {
+      color: #94a3b8;
+      font-weight: 400;
+    }
+  }
+
+  .bh-segment-value {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: #111111;
+    min-width: 0;
+  }
+
+  .bh-clear-btn {
+    border: none;
+    background: transparent;
+    color: #64748b;
+    padding: 0.15rem 0.25rem;
+    line-height: 1;
+    cursor: pointer;
+
+    &:hover {
+      color: #111111;
+    }
+  }
+
+  /* Shared Popover Container */
+  .bh-popover {
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 0;
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    z-index: 1050;
+    color: #111111;
+  }
+
+  /* Destination Popover */
+  .bh-destination-popover {
+    width: 100%;
+    min-width: 260px;
+    max-height: 280px;
+    overflow-y: auto;
+  }
+
+  .bh-city-option {
+    border: none;
+    background: transparent;
+    padding: 0.65rem 1rem;
+    font-size: 0.92rem;
+    color: #1e293b;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+
+    &:hover {
+      background-color: #fff1f2;
+      color: var(--bh-brand-red, #990000);
+    }
+  }
+
+  /* Calendar Popover */
+  .bh-calendar-popover {
+    width: 620px;
+    max-width: calc(100vw - 2rem);
+    padding: 1rem 1.25rem;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .bh-cal-nav-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .bh-calendar-months {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem;
+  }
+
+  .bh-cal-weekdays,
+  .bh-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+  }
+
+  .bh-cal-wd {
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #64748b;
+    padding: 0.25rem 0;
+  }
+
+  .bh-cal-day {
+    height: 36px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #1e293b;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+
+    &:hover:not(:disabled):not(.is-start):not(.is-end) {
+      background-color: rgba(153, 0, 0, 0.12);
+      color: var(--bh-brand-red, #990000);
+    }
+
+    &.is-other-month {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    &.is-disabled {
+      color: #cbd5e1;
+      cursor: not-allowed;
+    }
+
+    &.is-today:not(.is-start):not(.is-end) {
+      border: 1.5px solid var(--bh-brand-red, #990000);
+      color: var(--bh-brand-red, #990000);
+      font-weight: 700;
+    }
+
+    &.is-in-range {
+      background-color: rgba(153, 0, 0, 0.12);
+      color: #7a0000;
+      border-radius: 0;
+    }
+
+    &.is-start,
+    &.is-end {
+      background-color: var(--bh-brand-red, #990000);
+      color: #ffffff;
+      font-weight: 700;
+    }
+  }
+
+  /* Guests & Rooms Popover */
+  .bh-guests-popover {
+    width: 320px;
+    max-width: calc(100vw - 2rem);
+    left: auto;
+    right: 0;
+  }
+
+  .bh-stepper-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.65rem 0;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  .bh-stepper-sub {
+    font-size: 0.76rem;
+  }
+
+  .bh-step-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1.5px solid #cbd5e1;
+    background-color: #ffffff;
+    color: #111111;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover:not(:disabled) {
+      border-color: var(--bh-brand-red, #990000);
+      color: var(--bh-brand-red, #990000);
+      background-color: #fff1f2;
+    }
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+  }
+
+  .bh-step-count {
+    min-width: 24px;
+    text-align: center;
+    font-weight: 600;
+    font-size: 0.95rem;
+    color: #111111;
+  }
+}
+
+/* Responsive Stacking */
+@media (max-width: 991.98px) {
+  .bh-unified-search {
+    &.variant-hero .bh-search-bar-shell,
+    &.variant-compact .bh-search-bar-shell {
+      grid-template-columns: 1fr;
+      gap: 0.75rem;
+      padding: 1rem;
+      border-radius: 16px;
+      background-color: #ffffff;
+    }
+
+    &.variant-hero {
+      .bh-segment {
+        border-right: none;
+        border: 1px solid #cbd5e1;
+        border-radius: 10px;
+        padding: 0.5rem 0.75rem;
+
+        &.is-invalid-segment {
+          border-radius: 10px;
+        }
+      }
+
+      .bh-segment-control {
+        height: 44px;
+        padding: 0;
+      }
+
+      .bh-search-submit-btn {
+        height: 48px;
+        border-radius: 10px;
+        font-size: 1rem;
+      }
+    }
+
+    .bh-calendar-popover {
+      width: 320px;
+      left: 0;
+      transform: none;
+    }
+
+    .bh-calendar-months {
+      grid-template-columns: 1fr;
+    }
+
+    .bh-guests-popover {
+      left: 0;
+      right: auto;
+      width: 100%;
+    }
+  }
+}

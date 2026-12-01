@@ -1,0 +1,540 @@
+.bh-hotel-detail-page {
+  background-color: #fafbfc;
+
+  .bh-detail-search-strip {
+    background-color: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    position: sticky;
+    top: 0;
+    z-index: 1030;
+    overflow: visible;
+  }
+
+  .bh-compact-search-wrapper {
+    max-width: 1180px;
+    position: relative;
+    z-index: 30;
+  }
+
+  .bh-detail-header-card {
+    background-color: #ffffff;
+  }
+
+  .bh-detail-breadcrumb {
+    background-color: transparent !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    --bs-breadcrumb-divider-color: #94a3b8;
+
+    .breadcrumb-item + .breadcrumb-item::before {
+      color: #94a3b8;
+    }
+
+    a {
+      color: #64748b !important;
+
+      &:hover {
+        color: var(--bh-brand-red, #990000) !important;
+        text-decoration: underline !important;
+      }
+    }
+
+    .breadcrumb-item.active {
+      color: #111111 !important;
+      font-weight: 500;
+    }
+  }
+
+  .bh-star-pill {
+    display: inline-flex;
+    align-items: center;
+    background-color: #fef9c3;
+    color: #854d0e;
+    border: 1px solid #fde68a;
+  }
+
+  .bh-header-price-box {
+    background-color: #fafbfc;
+    border: 1px solid #e2e8f0;
+    min-width: 240px;
+  }
+
+  .form-label {
+    color: #1e293b;
+    font-weight: 500;
+    font-size: 0.875rem;
+  }
+
+  .pre-line-text {
+    white-space: pre-line;
+  }
+
+  .bh-stay-bar {
+    border-left: 4px solid var(--bh-brand-red, #990000) !important;
+  }
+
+  .bh-summary-pill {
+    display: inline-flex;
+    align-items: center;
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #1e293b;
+    font-weight: 500;
+    padding: 0.28rem 0.7rem;
+    border-radius: 999px;
+  }
+
+  .bh-room-type-card {
+    border: 1px solid #e2e8f0 !important;
+  }
+
+  /* Architectural Room Type Preview Frame */
+  .bh-room-preview-frame {
+    width: 156px;
+    min-height: 118px;
+    border-radius: 12px;
+    background: linear-gradient(145deg, #f8fafc 0%, #eef2f6 100%);
+    border: 1px solid #e2e8f0;
+    padding: 0.6rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    color: #475569;
+
+    .bh-room-preview-label {
+      font-size: 0.65rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #64748b;
+    }
+
+    .bh-room-preview-center {
+      text-align: center;
+      font-size: 2rem;
+      color: #990000;
+      opacity: 0.78;
+      line-height: 1;
+    }
+
+    .bh-room-preview-bottom {
+      text-align: right;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #334155;
+    }
+  }
+
+  /* Room Availability & Spec Badges */
+  .bh-avail-pill {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.22rem 0.7rem;
+    border-radius: 999px;
+
+    &.bh-avail-ok {
+      background-color: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+    }
+
+    &.bh-avail-warn {
+      background-color: #fffbeb;
+      color: #b45309;
+      border: 1px solid #fde68a;
+    }
+
+    &.bh-avail-none {
+      background-color: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    }
+  }
+
+  .bh-spec-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.82rem;
+    color: #334155;
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.22rem 0.6rem;
+
+    &.bh-spec-max {
+      font-weight: 500;
+    }
+  }
+
+  .bh-amenity-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: #334155;
+    background-color: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    padding: 0.22rem 0.7rem;
+  }
+
+  .bh-code-chip {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #475569;
+    background-color: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 0.12rem 0.48rem;
+  }
+
+  /* Uniform Rate Plan Policy Pills (Calm, Consistent Heights) */
+  .bh-policy-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    line-height: 1.2;
+    padding: 0.3rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid transparent;
+
+    &.bh-policy-positive {
+      background-color: #ecfdf5;
+      color: #047857;
+      border-color: #a7f3d0;
+    }
+
+    &.bh-policy-danger {
+      background-color: #fef2f2;
+      color: #b91c1c;
+      border-color: #fecaca;
+    }
+
+    &.bh-policy-neutral {
+      background-color: #f8fafc;
+      color: #334155;
+      border-color: #e2e8f0;
+    }
+  }
+
+  .bh-policy-footnote {
+    font-size: 0.74rem;
+  }
+
+  .bh-tax-micro {
+    font-size: 0.73rem;
+  }
+
+  .bh-varying-note {
+    font-size: 0.74rem;
+    color: #b45309;
+    font-weight: 500;
+  }
+
+  .bh-breakdown-toggle {
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .bh-daily-breakdown-box {
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 0.5rem 0.65rem;
+    min-width: 170px;
+  }
+
+  .bh-row-unavailable {
+    background-color: #f8fafc;
+    opacity: 0.85;
+  }
+
+  .bh-select-rate-btn {
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  .bh-verified-banner {
+    background-color: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    border-radius: 10px;
+    padding: 0.6rem 0.85rem;
+    font-weight: 500;
+  }
+
+  .bh-rate-table {
+    th {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #475569;
+      font-weight: 600;
+    }
+  }
+}
+
+@media (max-width: 575.98px) {
+  .bh-hotel-detail-page .bh-room-preview-frame {
+    width: 100%;
+    min-height: 88px;
+  }
+}
+
+/* ==================== HOTEL PHOTO GALLERY ==================== */
+.bh-hotel-detail-page {
+  .bh-detail-hero-card {
+    background-color: #ffffff;
+  }
+
+  .bh-detail-gallery-section {
+    .bh-bento-gallery {
+      display: grid;
+      gap: 6px;
+      height: 320px;
+      width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+
+      @media (max-width: 992px) {
+        height: 260px;
+      }
+
+      @media (max-width: 768px) {
+        height: auto;
+        grid-template-columns: repeat(3, 1fr) !important;
+        grid-template-rows: 200px 76px !important;
+      }
+    }
+
+    .bh-bento-item {
+      position: relative;
+      overflow: hidden;
+      background: #0f172a;
+      cursor: pointer;
+      border-radius: 6px;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        transition: transform 0.28s ease;
+      }
+
+      &:hover img {
+        transform: scale(1.04);
+      }
+    }
+
+    .bh-gallery-caption-bar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 10px 14px;
+      background: linear-gradient(transparent, rgba(0, 0, 0, 0.72));
+      color: #ffffff;
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+
+    .bh-bento-view-all-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.56);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      transition: background-color 0.2s ease;
+
+      &:hover {
+        background: rgba(15, 23, 42, 0.68);
+      }
+    }
+
+    /* 1 ảnh: toàn khung */
+    .bh-bento-1 {
+      grid-template-columns: 1fr;
+      grid-template-rows: 1fr;
+    }
+
+    /* 2 ảnh: 2 cột cân đối */
+    .bh-bento-2 {
+      grid-template-columns: 1.3fr 1fr;
+      grid-template-rows: 1fr;
+    }
+
+    /* 3 ảnh: 1 ảnh chính lớn bên trái + 2 ảnh phụ xếp dọc bên phải */
+    .bh-bento-3 {
+      grid-template-columns: 1.55fr 1fr;
+      grid-template-rows: 1fr 1fr;
+
+      .bh-bento-main {
+        grid-column: 1;
+        grid-row: 1 / 3;
+      }
+    }
+
+    /* 4 ảnh: 1 ảnh chính trái + 1 ảnh rộng trên phải + 2 ảnh dưới phải */
+    .bh-bento-4 {
+      grid-template-columns: 1.45fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+
+      .bh-bento-main {
+        grid-column: 1;
+        grid-row: 1 / 3;
+      }
+
+      .bh-sub-1 {
+        grid-column: 2 / 4;
+        grid-row: 1;
+      }
+    }
+
+    /* 5 ảnh: 1 ảnh chính trái + lưới 2x2 bên phải */
+    .bh-bento-5 {
+      grid-template-columns: 1.4fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+
+      .bh-bento-main {
+        grid-column: 1;
+        grid-row: 1 / 3;
+      }
+    }
+
+    /* 6 ảnh: 1 ảnh chính trái + 3 ảnh hàng trên + 2 ảnh hàng dưới (ô cuối mở rộng 2 cột) */
+    .bh-bento-6 {
+      grid-template-columns: 1.6fr 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+
+      .bh-bento-main {
+        grid-column: 1;
+        grid-row: 1 / 3;
+      }
+
+      .bh-sub-5 {
+        grid-column: 3 / 5;
+        grid-row: 2;
+      }
+    }
+
+    /* 7+ ảnh: 1 ảnh chính trái + lưới 3x2 (6 ảnh phụ) bên phải, giống chuẩn Agoda/Traveloka */
+    .bh-bento-7 {
+      grid-template-columns: 1.65fr 1fr 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+
+      .bh-bento-main {
+        grid-column: 1;
+        grid-row: 1 / 3;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .bh-bento-gallery .bh-bento-main {
+        grid-column: 1 / 4 !important;
+        grid-row: 1 !important;
+      }
+
+      .bh-bento-gallery .bh-bento-sub {
+        grid-column: auto !important;
+        grid-row: 2 !important;
+      }
+
+      .bh-bento-gallery .bh-sub-4,
+      .bh-bento-gallery .bh-sub-5,
+      .bh-bento-gallery .bh-sub-6 {
+        display: none;
+      }
+    }
+  }
+
+  .bh-gallery-lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.88);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1080;
+    padding: 24px;
+
+    .bh-lb-close {
+      position: absolute;
+      top: 20px;
+      right: 24px;
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-size: 1.2rem;
+      cursor: pointer;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.28);
+      }
+    }
+
+    .bh-lb-nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.16);
+      color: #ffffff;
+      font-size: 1.4rem;
+      cursor: pointer;
+
+      &:hover {
+        background: rgba(255, 255, 255, 0.28);
+      }
+
+      &.bh-lb-prev {
+        left: 20px;
+      }
+
+      &.bh-lb-next {
+        right: 20px;
+      }
+    }
+
+    .bh-lb-body {
+      max-width: 88vw;
+      max-height: 88vh;
+      text-align: center;
+
+      img {
+        max-width: 100%;
+        max-height: 80vh;
+        object-fit: contain;
+        border-radius: 8px;
+      }
+
+      .bh-lb-caption {
+        margin-top: 12px;
+        color: #f8fafc;
+        font-size: 0.95rem;
+      }
+    }
+  }
+}

@@ -1,8 +1,8 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
-import { ManagerBookingService, ManagerBookingDto, BookingStatus, PaymentStatus } from '../../../services/manager/manager-booking.service';
+import { ManagerBookingService, ManagerBookingDto, BookingStatus, PaymentStatus, RoomAssignmentStatus } from '../../../services/manager/manager-booking.service';
 
 @Component({
   selector: 'bh-booking-detail-modal',
@@ -16,6 +16,11 @@ import { ManagerBookingService, ManagerBookingDto, BookingStatus, PaymentStatus 
             <div class="header-left">
               <span class="badge bg-primary me-2 font-monospace">{{ booking.bookingCode }}</span>
               <h5 class="modal-title d-inline">{{ 'Manager:Booking:DetailTitle' | abpLocalization }}</h5>
+              <span
+                *ngIf="activeDetail()?.isEarlyCheckIn ?? booking.isEarlyCheckIn"
+                class="badge bg-info-subtle text-dark border border-info ms-2">
+                <i class="fa-solid fa-sun me-1"></i>{{ 'Frontdesk:EarlyCheckInBadge' | abpLocalization }}
+              </span>
             </div>
             <button type="button" class="btn-close" (click)="close()"></button>
           </div>
@@ -38,9 +43,27 @@ import { ManagerBookingService, ManagerBookingDto, BookingStatus, PaymentStatus 
                 </div>
                 <div class="col-4">
                   <span class="d-block small text-muted mb-1">{{ 'Manager:Booking:RoomAssignment' | abpLocalization }}</span>
-                  <span class="badge bg-secondary">
-                    {{ (booking.assignedRoomNumber ? ('Phòng ' + booking.assignedRoomNumber) : ('Manager:Booking:RoomAssignment_Unassigned' | abpLocalization)) }}
-                  </span>
+                  <ng-container *ngIf="(activeDetail()?.roomAssignmentStatus ?? booking.roomAssignmentStatus) === RoomAssignmentStatus.PartiallyAssigned; else normalAssignBadge">
+                    <span class="badge bg-warning text-dark d-block mb-1">
+                      {{
+                        'Manager:Booking:RoomAssignment_PartiallyAssigned'
+                          | abpLocalization: (getAssignedRoomCount(activeDetail() || booking) + ''): (((activeDetail()?.roomsCount ?? booking.roomsCount) || 1) + '')
+                      }}
+                    </span>
+                    <span class="small text-dark fw-semibold" *ngIf="activeDetail()?.assignedRoomNumber ?? booking.assignedRoomNumber">
+                      {{ activeDetail()?.assignedRoomNumber ?? booking.assignedRoomNumber }}
+                    </span>
+                  </ng-container>
+                  <ng-template #normalAssignBadge>
+                    <span class="badge bg-secondary">
+                      {{
+                        (activeDetail()?.assignedRoomNumber ?? booking.assignedRoomNumber)
+                          || ((booking.bookingStatus === BookingStatus.Cancelled || booking.bookingStatus === BookingStatus.NoShow)
+                              ? '—'
+                              : ('Manager:Booking:RoomAssignment_Unassigned' | abpLocalization))
+                      }}
+                    </span>
+                  </ng-template>
                 </div>
               </div>
             </div>
@@ -91,6 +114,14 @@ import { ManagerBookingService, ManagerBookingDto, BookingStatus, PaymentStatus 
                   <span class="lbl">{{ 'Manager:Booking:CheckOutDate' | abpLocalization }}:</span>
                   <span class="val">{{ booking.checkOutDate | date:'dd/MM/yyyy' }}</span>
                 </div>
+                <div class="col-6" *ngIf="activeDetail()?.actualCheckInTime || booking.actualCheckInTime">
+                  <span class="lbl">{{ 'Manager:Booking:ActualCheckInTime' | abpLocalization }}:</span>
+                  <span class="val fw-semibold text-success">{{ (activeDetail()?.actualCheckInTime || booking.actualCheckInTime) | date:'dd/MM/yyyy HH:mm' }}</span>
+                </div>
+                <div class="col-6" *ngIf="activeDetail()?.actualCheckOutTime || booking.actualCheckOutTime">
+                  <span class="lbl">{{ 'Frontdesk:ActualCheckOut' | abpLocalization }}:</span>
+                  <span class="val">{{ (activeDetail()?.actualCheckOutTime || booking.actualCheckOutTime) | date:'dd/MM/yyyy HH:mm' }}</span>
+                </div>
               </div>
             </div>
 
@@ -98,21 +129,199 @@ import { ManagerBookingService, ManagerBookingDto, BookingStatus, PaymentStatus 
             <div class="detail-section mb-3">
               <h6 class="section-title"><i class="fa-solid fa-receipt me-2 text-primary"></i> {{ 'Manager:Booking:Financials' | abpLocalization }}</h6>
               <div class="row g-2">
-                <div class="col-6">
+                <div class="col-4">
                   <span class="lbl">{{ 'Manager:Booking:TotalAmount' | abpLocalization }}:</span>
-                  <span class="val fw-bold text-primary">{{ booking.totalAmount | number:'1.0-0' }} VNĐ</span>
+                  <span class="val fw-bold text-primary">{{ (activeDetail()?.totalAmount ?? booking.totalAmount) | number:'1.0-0' }} ₫</span>
                 </div>
-                <div class="col-6">
-                  <span class="lbl">{{ 'Manager:Booking:DepositAmount' | abpLocalization }}:</span>
-                  <span class="val fw-bold text-success">{{ booking.depositAmount | number:'1.0-0' }} VNĐ</span>
+                <div class="col-4">
+                  <span class="lbl">{{ 'Manager:Booking:TotalPaidAmount' | abpLocalization }}:</span>
+                  <span class="val fw-bold text-success">{{ (activeDetail()?.totalPaidAmount ?? booking.totalPaidAmount ?? 0) | number:'1.0-0' }} ₫</span>
                 </div>
-                <div class="col-12" *ngIf="booking.penaltyAmount > 0">
+                <div class="col-4">
+                  <span class="lbl">{{ 'Manager:Booking:OutstandingAmount' | abpLocalization }}:</span>
+                  <span class="val fw-bold" [class.text-danger]="(activeDetail()?.outstandingAmount ?? booking.outstandingAmount ?? 0) > 0">
+                    {{ (activeDetail()?.outstandingAmount ?? booking.outstandingAmount ?? 0) | number:'1.0-0' }} ₫
+                  </span>
+                </div>
+                <div class="col-12" *ngIf="(activeDetail()?.penaltyAmount ?? booking.penaltyAmount) > 0">
                   <span class="lbl text-danger">{{ 'Manager:Booking:PenaltyAmount' | abpLocalization }}:</span>
-                  <span class="val text-danger fw-bold">{{ booking.penaltyAmount | number:'1.0-0' }} VNĐ</span>
+                  <span class="val text-danger fw-bold">{{ (activeDetail()?.penaltyAmount ?? booking.penaltyAmount) | number:'1.0-0' }} ₫</span>
                 </div>
-                <div class="col-12" *ngIf="booking.waivePenaltyReason">
+                <div class="col-12" *ngIf="activeDetail()?.waivePenaltyReason || booking.waivePenaltyReason">
                   <span class="lbl text-muted">{{ 'Manager:Booking:WaivePenaltyReason' | abpLocalization }}:</span>
-                  <span class="val fst-italic">{{ booking.waivePenaltyReason }}</span>
+                  <span class="val fst-italic">{{ activeDetail()?.waivePenaltyReason || booking.waivePenaltyReason }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Thông tin Nhận phòng sớm (RM-019) -->
+            <div class="detail-section mb-3" *ngIf="activeDetail()?.isEarlyCheckIn ?? booking.isEarlyCheckIn">
+              <h6 class="section-title text-dark">
+                <i class="fa-solid fa-sun me-2 text-info"></i>
+                {{ 'Manager:Booking:EarlyCheckInSectionTitle' | abpLocalization }}
+              </h6>
+              <div class="p-2 px-3 rounded-3 bg-light border border-info-subtle small">
+                <div class="d-flex justify-content-between mb-1" *ngIf="(activeDetail()?.earlyCheckInMinutes ?? booking.earlyCheckInMinutes ?? 0) > 0">
+                  <span class="text-muted">{{ 'Frontdesk:EarlyCheckInBadge' | abpLocalization }}:</span>
+                  <strong>{{ 'Frontdesk:EarlyCheckInMinutesInfo' | abpLocalization: ((activeDetail()?.earlyCheckInMinutes ?? booking.earlyCheckInMinutes ?? 0) + '') }}</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="text-muted">{{ 'Frontdesk:EarlyCheckInFeeLabel' | abpLocalization }}:</span>
+                  <strong>
+                    <ng-container *ngIf="activeDetail()?.earlyCheckInWaived ?? booking.earlyCheckInWaived; else mgrEarlyFee">
+                      <span class="badge bg-success-subtle text-success border border-success-subtle">
+                        {{ 'Frontdesk:EarlyCheckInWaivedBadge' | abpLocalization }} (0 ₫)
+                      </span>
+                    </ng-container>
+                    <ng-template #mgrEarlyFee>
+                      <span class="text-primary">+{{ (activeDetail()?.earlyCheckInFee ?? booking.earlyCheckInFee ?? 0) | number:'1.0-0' }} ₫</span>
+                    </ng-template>
+                  </strong>
+                </div>
+                <ng-container *ngIf="activeDetail()?.earlyCheckInWaived ?? booking.earlyCheckInWaived">
+                  <div class="d-flex justify-content-between mb-1" *ngIf="(activeDetail()?.earlyCheckInOriginalFee ?? booking.earlyCheckInOriginalFee ?? 0) > 0">
+                    <span class="text-muted">{{ 'Frontdesk:EarlyCheckInOriginalFeeLabel' | abpLocalization }}:</span>
+                    <span class="text-decoration-line-through text-muted">{{ (activeDetail()?.earlyCheckInOriginalFee ?? booking.earlyCheckInOriginalFee ?? 0) | number:'1.0-0' }} ₫</span>
+                  </div>
+                  <div class="d-flex justify-content-between mb-1" *ngIf="activeDetail()?.earlyCheckInWaivedByUserName || booking.earlyCheckInWaivedByUserName">
+                    <span class="text-muted">{{ 'Frontdesk:EarlyCheckInWaivedByLabel' | abpLocalization }}:</span>
+                    <strong>{{ activeDetail()?.earlyCheckInWaivedByUserName || booking.earlyCheckInWaivedByUserName }}</strong>
+                  </div>
+                  <div *ngIf="activeDetail()?.earlyCheckInWaivedReason || booking.earlyCheckInWaivedReason">
+                    <span class="text-muted">{{ 'Frontdesk:EarlyCheckInWaivedReasonLabel' | abpLocalization }}: </span>
+                    <strong>{{ activeDetail()?.earlyCheckInWaivedReason || booking.earlyCheckInWaivedReason }}</strong>
+                  </div>
+                </ng-container>
+              </div>
+            </div>
+
+            <!-- Ngoại lệ Check-out còn công nợ (RM-017 US5) -->
+            <div class="detail-section mb-3" *ngIf="activeDetail()?.outstandingCheckoutReason || booking.outstandingCheckoutReason">
+              <h6 class="section-title text-danger">
+                <i class="fa-solid fa-shield-exclamation me-2"></i>
+                {{ 'Frontdesk:CheckoutOutstandingInfoSection' | abpLocalization }}
+              </h6>
+              <div class="p-2 px-3 rounded-3 bg-danger-subtle border border-danger-subtle small">
+                <div class="d-flex justify-content-between mb-1">
+                  <span>{{ 'Frontdesk:CheckoutOutstandingAmountRecorded' | abpLocalization }}:</span>
+                  <strong class="text-danger">{{ (activeDetail()?.outstandingAmountAtCheckout ?? booking.outstandingAmountAtCheckout ?? 0) | number:'1.0-0' }} ₫</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1" *ngIf="activeDetail()?.outstandingCheckoutApprovedByUserName || booking.outstandingCheckoutApprovedByUserName">
+                  <span>{{ 'Frontdesk:CheckoutOutstandingApprovedBy' | abpLocalization }}:</span>
+                  <strong>{{ activeDetail()?.outstandingCheckoutApprovedByUserName || booking.outstandingCheckoutApprovedByUserName }}</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1" *ngIf="activeDetail()?.outstandingCheckoutTime || booking.outstandingCheckoutTime">
+                  <span>{{ 'Frontdesk:CheckoutOutstandingApprovedAt' | abpLocalization }}:</span>
+                  <strong>{{ (activeDetail()?.outstandingCheckoutTime || booking.outstandingCheckoutTime) | date:'dd/MM/yyyy HH:mm' }}</strong>
+                </div>
+                <div>
+                  <span class="text-muted">{{ 'Approvals:Reason' | abpLocalization }}: </span>
+                  <strong>{{ activeDetail()?.outstandingCheckoutReason || booking.outstandingCheckoutReason }}</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Đơn liên kết cùng nhóm lưu trú (RM-021) -->
+            <div class="detail-section mb-3" *ngIf="(activeDetail()?.linkedBookings?.length ?? 0) > 0">
+              <h6 class="section-title">
+                <i class="fa-solid fa-link me-2 text-info"></i>
+                {{ 'Frontdesk:LinkedBookingsSection' | abpLocalization }}
+              </h6>
+              <div class="d-flex flex-column gap-2">
+                <div *ngFor="let lb of activeDetail()?.linkedBookings" class="p-2 rounded-3 bg-light border small d-flex justify-content-between align-items-center">
+                  <div>
+                    <strong class="font-monospace">{{ lb.bookingCode }}</strong>
+                    <span class="badge bg-info-subtle text-dark ms-1">
+                      {{ (lb.isParent ? 'Frontdesk:LinkedBookingParentTag' : 'Frontdesk:LinkedBookingChildTag') | abpLocalization }}
+                    </span>
+                    <div class="text-muted" style="font-size: 0.78rem;">
+                      {{ lb.roomTypeName }} ({{ lb.roomsCount }}) · {{ lb.checkInDate | date:'dd/MM/yyyy' }} → {{ lb.checkOutDate | date:'dd/MM/yyyy' }}
+                      <span *ngIf="lb.assignedRoomNumbers"> · {{ lb.assignedRoomNumbers }}</span>
+                    </div>
+                  </div>
+                  <div class="text-end">
+                    <strong>{{ lb.totalAmount | number:'1.0-0' }} ₫</strong>
+                    <div *ngIf="lb.outstandingAmount > 0" class="text-danger" style="font-size: 0.76rem;">
+                      -{{ lb.outstandingAmount | number:'1.0-0' }} ₫
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Lịch sử đặt thêm phòng (RM-021) -->
+            <div class="detail-section mb-3" *ngIf="(activeDetail()?.roomAdditions?.length ?? 0) > 0">
+              <h6 class="section-title">
+                <i class="fa-solid fa-door-open me-2 text-success"></i>
+                {{ 'Frontdesk:RoomAdditionsSection' | abpLocalization }}
+              </h6>
+              <div class="d-flex flex-column gap-2">
+                <div *ngFor="let add of activeDetail()?.roomAdditions" class="p-2 rounded-3 bg-light border small">
+                  <div class="d-flex justify-content-between align-items-center">
+                    <strong>
+                      {{ add.roomTypeNameSnapshot }} × {{ add.addedRoomsCount }}
+                      <span *ngIf="add.linkedBookingCode" class="badge bg-info-subtle text-dark ms-1">{{ add.linkedBookingCode }}</span>
+                    </strong>
+                    <strong class="text-success">+{{ add.additionalAmount | number:'1.0-0' }} ₫</strong>
+                  </div>
+                  <div class="d-flex justify-content-between text-muted mt-1" style="font-size: 0.78rem;">
+                    <span>
+                      {{ add.checkInDate | date:'dd/MM/yyyy' }} → {{ add.checkOutDate | date:'dd/MM/yyyy' }}
+                      <span *ngIf="add.assignedRoomNumbersSnapshot"> · {{ add.assignedRoomNumbersSnapshot }}</span>
+                    </span>
+                    <span>{{ add.creationTime | date:'dd/MM/yyyy HH:mm' }} · {{ add.processedByUserName || '—' }}</span>
+                  </div>
+                  <div *ngIf="add.notes" class="text-secondary fst-italic mt-1" style="font-size: 0.78rem;">{{ add.notes }}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Lịch sử gia hạn lưu trú (RM-017 FR-015) -->
+            <div class="detail-section mb-3" *ngIf="(activeDetail()?.stayExtensions?.length ?? 0) > 0">
+              <h6 class="section-title">
+                <i class="fa-solid fa-calendar-plus me-2 text-success"></i>
+                {{ 'Manager:Booking:StayExtensionsTitle' | abpLocalization }}
+              </h6>
+              <div class="d-flex flex-column gap-2">
+                <div *ngFor="let ext of activeDetail()?.stayExtensions" class="p-2 rounded-3 bg-light border small">
+                  <div class="d-flex justify-content-between align-items-center">
+                    <strong>
+                      {{ ext.previousCheckOutDate | date:'dd/MM/yyyy' }} → {{ ext.newCheckOutDate | date:'dd/MM/yyyy' }}
+                      <span class="badge bg-success-subtle text-success ms-1">{{ 'Frontdesk:ExtendStayHistoryNights' | abpLocalization: (ext.addedNights + '') }}</span>
+                    </strong>
+                    <strong class="text-success">+{{ ext.additionalAmount | number:'1.0-0' }} ₫</strong>
+                  </div>
+                  <div class="d-flex justify-content-between text-muted mt-1" style="font-size: 0.78rem;">
+                    <span>
+                      {{ ext.ratePlanNameSnapshot || ext.ratePlanCodeSnapshot }}
+                      <span *ngIf="ext.isAlternativeRatePlan" class="badge bg-warning-subtle text-dark ms-1">
+                        {{ 'Frontdesk:ExtendStayAlternativeRatePlanBadge' | abpLocalization }}
+                      </span>
+                    </span>
+                    <span>{{ ext.creationTime | date:'dd/MM/yyyy HH:mm' }} · {{ ext.processedByUserName || '—' }}</span>
+                  </div>
+                  <div *ngIf="ext.notes" class="text-secondary fst-italic mt-1" style="font-size: 0.78rem;">{{ ext.notes }}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Nhật ký kiểm toán lưu trú (RM-017 FR-020 / Q5) -->
+            <div class="detail-section mb-3" *ngIf="(activeDetail()?.stayAuditLogs?.length ?? 0) > 0">
+              <h6 class="section-title">
+                <i class="fa-solid fa-clock-rotate-left me-2 text-primary"></i>
+                {{ 'Manager:Booking:StayAuditLogsTitle' | abpLocalization }}
+              </h6>
+              <div class="d-flex flex-column gap-2" style="max-height: 200px; overflow-y: auto;">
+                <div *ngFor="let log of activeDetail()?.stayAuditLogs" class="p-2 rounded-3 bg-light border small">
+                  <div class="d-flex justify-content-between align-items-center">
+                    <span class="badge bg-secondary-subtle text-dark">
+                      {{ ('Manager:Booking:AuditAction_' + log.actionType) | abpLocalization }}
+                    </span>
+                    <span class="text-muted" style="font-size: 0.75rem;">
+                      {{ log.actionTime | date:'dd/MM/yyyy HH:mm:ss' }} · {{ log.actorUserName }}
+                    </span>
+                  </div>
+                  <div *ngIf="log.reason" class="text-secondary mt-1" style="font-size: 0.78rem;">{{ log.reason }}</div>
                 </div>
               </div>
             </div>
@@ -228,11 +437,12 @@ import { ManagerBookingService, ManagerBookingDto, BookingStatus, PaymentStatus 
   `],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BookingDetailModalComponent {
+export class BookingDetailModalComponent implements OnChanges {
   private bookingService = inject(ManagerBookingService);
 
   readonly BookingStatus = BookingStatus;
   readonly PaymentStatus = PaymentStatus;
+  readonly RoomAssignmentStatus = RoomAssignmentStatus;
 
   @Input() isOpen = false;
   @Input() booking: ManagerBookingDto | null = null;
@@ -242,8 +452,23 @@ export class BookingDetailModalComponent {
   @Output() statusUpdated = new EventEmitter<ManagerBookingDto>();
   @Output() noShowTriggered = new EventEmitter<ManagerBookingDto>();
 
+  readonly activeDetail = signal<ManagerBookingDto | null>(null);
   isRejecting = signal<boolean>(false);
   rejectReason = '';
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if ((changes['isOpen'] || changes['booking']) && this.isOpen && this.booking && this.hotelId) {
+      this.activeDetail.set(this.booking);
+      this.bookingService.get(this.booking.id, this.hotelId).subscribe({
+        next: fullDetail => this.activeDetail.set(fullDetail),
+        error: () => {
+          // Keep existing summary fallback
+        },
+      });
+    } else if (!this.isOpen) {
+      this.activeDetail.set(null);
+    }
+  }
 
   confirmBooking(): void {
     if (!this.booking || !this.hotelId) return;
@@ -290,6 +515,7 @@ export class BookingDetailModalComponent {
       case BookingStatus.Confirmed: return 'bg-primary';
       case BookingStatus.CheckedIn: return 'bg-success';
       case BookingStatus.Completed: return 'bg-info text-dark';
+      case BookingStatus.PendingPayment:
       case BookingStatus.PendingConfirmation: return 'bg-warning text-dark';
       case BookingStatus.Rejected:
       case BookingStatus.Cancelled:
@@ -303,6 +529,7 @@ export class BookingDetailModalComponent {
       case BookingStatus.Confirmed: return 'Manager:Booking:Status_Confirmed';
       case BookingStatus.CheckedIn: return 'Manager:Booking:Status_CheckedIn';
       case BookingStatus.Completed: return 'Manager:Booking:Status_Completed';
+      case BookingStatus.PendingPayment: return 'Manager:Booking:Status_PendingPayment';
       case BookingStatus.PendingConfirmation: return 'Manager:Booking:Status_Pending';
       case BookingStatus.Rejected: return 'Manager:Booking:Status_Rejected';
       case BookingStatus.Cancelled: return 'Manager:Booking:Status_Cancelled';
@@ -318,6 +545,11 @@ export class BookingDetailModalComponent {
       case PaymentStatus.Refunded: return 'bg-info text-dark';
       default: return 'bg-danger';
     }
+  }
+
+  getAssignedRoomCount(b: ManagerBookingDto): number {
+    if (!b.assignedRoomNumber) return 0;
+    return b.assignedRoomNumber.split(',').filter(s => s.trim().length > 0).length;
   }
 
   getPaymentStatusKey(status: PaymentStatus): string {

@@ -499,8 +499,12 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                     .WithData("RoomNumber", room.RoomNumber);
             }
 
-            var start = input.StartDate ?? Clock.Now;
-            var end = input.ExpectedEndDate ?? start.AddDays(1);
+            var start = (input.StartDate ?? Clock.Now).Date;
+            var end = (input.ExpectedEndDate ?? start.AddDays(1)).Date;
+            if (end <= start)
+            {
+                end = start.AddDays(1);
+            }
 
             var hasConflict = await _roomAssignmentRepository.AnyAsync(a =>
                 a.RoomId == id &&
@@ -517,17 +521,45 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
             if (input.TargetStatus == RoomOperationalStatus.UnderMaintenance)
             {
                 room.MaintenanceReason = input.Reason;
-                room.MaintenanceEndDate = input.ExpectedEndDate;
+                room.MaintenanceEndDate = end;
                 room.OutOfServiceReason = null;
                 room.OutOfServiceEndDate = null;
             }
             else
             {
                 room.OutOfServiceReason = input.Reason;
-                room.OutOfServiceEndDate = input.ExpectedEndDate;
+                room.OutOfServiceEndDate = end;
                 room.MaintenanceReason = null;
                 room.MaintenanceEndDate = null;
             }
+
+            // Đồng bộ lịch đóng phòng (RoomClosure) để Timeline & Availability phản ánh tức thời (RM-018)
+            var existingClosures = await _closureRepository.GetListAsync(c =>
+                c.RoomId == id &&
+                (c.Status == RoomClosureStatus.Pending || c.Status == RoomClosureStatus.Active));
+            foreach (var oldClosure in existingClosures)
+            {
+                oldClosure.Status = RoomClosureStatus.Cancelled;
+                await _closureRepository.UpdateAsync(oldClosure);
+            }
+
+            var newClosure = new RoomClosure(
+                GuidGenerator.Create(),
+                input.HotelId,
+                room.Id,
+                input.TargetStatus == RoomOperationalStatus.UnderMaintenance
+                    ? RoomClosureType.Planned
+                    : RoomClosureType.Emergency,
+                input.Reason,
+                start,
+                end,
+                null,
+                end,
+                CurrentTenant.Id)
+            {
+                Status = start <= Clock.Now.Date ? RoomClosureStatus.Active : RoomClosureStatus.Pending
+            };
+            await _closureRepository.InsertAsync(newClosure);
         }
         else if (input.TargetStatus == RoomOperationalStatus.Active)
         {
@@ -535,6 +567,18 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
             room.MaintenanceEndDate = null;
             room.OutOfServiceReason = null;
             room.OutOfServiceEndDate = null;
+
+            // Tự động hoàn tất các lịch đóng phòng đang hiệu lực khi khôi phục phòng sang Sẵn sàng
+            var activeClosures = await _closureRepository.GetListAsync(c =>
+                c.RoomId == id &&
+                (c.Status == RoomClosureStatus.Pending || c.Status == RoomClosureStatus.Active));
+            foreach (var c in activeClosures)
+            {
+                c.Status = RoomClosureStatus.Resolved;
+                c.RecoveryConfirmedBy = CurrentUser.Id;
+                c.RecoveryConfirmedTime = Clock.Now;
+                await _closureRepository.UpdateAsync(c);
+            }
         }
 
         room.OperationalStatus = input.TargetStatus;
