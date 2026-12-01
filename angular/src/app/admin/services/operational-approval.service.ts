@@ -9,6 +9,7 @@ export enum ApprovalTicketType {
   EarlyCheckIn = 3,
   LateCheckOut = 4,
   RoomUpgrade = 5,
+  EarlyCheckOut = 6,
 }
 
 export enum ApprovalTicketStatus {
@@ -30,6 +31,7 @@ export interface OperationalApprovalTicketDto {
   requestedByStaffId: string;
   requestedByStaffName: string;
   bookingId?: string | null;
+  bookingCode?: string | null;
   folioId?: string | null;
   roomNumber?: string | null;
   amount?: number | null;

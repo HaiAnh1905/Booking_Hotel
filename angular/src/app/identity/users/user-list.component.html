@@ -31,21 +31,23 @@
       </div>
 
       <div class="col-md-3">
-        <select class="form-select" [(ngModel)]="selectedRole" (change)="onSearch()">
-          <option value="">{{ 'Identity:AllRoles' | abpLocalization }}</option>
-          <option *ngFor="let r of availableRoles" [value]="r">
-            {{ ('Role:' + r) | abpLocalization }}
-          </option>
-        </select>
+        <bh-searchable-select
+          [options]="roleFilterOptions"
+          [clearable]="false"
+          [searchable]="false"
+          [(ngModel)]="selectedRole"
+          (ngModelChange)="onSearch()">
+        </bh-searchable-select>
       </div>
 
       <div class="col-md-3">
-        <select class="form-select" [(ngModel)]="selectedStatus" (change)="onSearch()">
-          <option value="">{{ 'Identity:AllStatuses' | abpLocalization }}</option>
-          <option value="active">{{ 'Identity:StatusActive' | abpLocalization }}</option>
-          <option value="locked">{{ 'Identity:StatusLocked' | abpLocalization }}</option>
-          <option value="inactive">{{ 'Identity:StatusInactive' | abpLocalization }}</option>
-        </select>
+        <bh-searchable-select
+          [options]="statusFilterOptions"
+          [clearable]="false"
+          [searchable]="false"
+          [(ngModel)]="selectedStatus"
+          (ngModelChange)="onSearch()">
+        </bh-searchable-select>
       </div>
 
       <div class="col-md-1 text-end">

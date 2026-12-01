@@ -16,6 +16,11 @@
     z-index: 1020;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 
+    &.has-open-menu,
+    &:has(.bh-lang-dropdown.show) {
+      z-index: 9990;
+    }
+
     .bh-nav-links {
       .bh-nav-link {
         color: #333333;
@@ -58,6 +63,7 @@
       min-width: 200px;
       border-radius: var(--bh-radius-md);
       border: 1px solid rgba(0, 0, 0, 0.08);
+      z-index: 1070;
     }
   }
 

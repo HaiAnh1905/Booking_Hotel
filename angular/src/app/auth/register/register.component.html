@@ -171,18 +171,17 @@
         <!-- Tên đăng nhập (Tự động tạo từ Họ và tên) -->
         <div class="form-group mt-3">
           <label for="reg-username">{{ 'Auth:SystemUserNameLabel' | abpLocalization }} <span class="text-danger">*</span></label>
-          <div class="input-group">
-            <span class="input-group-text bg-light text-muted fw-bold">@</span>
-            <input
-              id="reg-username"
-              type="text"
-              formControlName="userName"
-              class="form-control"
-              (input)="isUserNameManuallyEdited = true"
-              [class.is-invalid]="step2Form.get('userName')?.touched && step2Form.get('userName')?.invalid"
-              placeholder="nguyenvana"
-            />
-          </div>
+          <input
+            id="reg-username"
+            type="text"
+            formControlName="userName"
+            class="form-control"
+            spellcheck="false"
+            autocomplete="username"
+            (input)="isUserNameManuallyEdited = true"
+            [class.is-invalid]="step2Form.get('userName')?.touched && step2Form.get('userName')?.invalid"
+            placeholder="nguyenvana"
+          />
           <div *ngIf="step2Form.get('userName')?.touched && step2Form.get('userName')?.invalid" class="invalid-feedback d-block">
             {{ 'Auth:SystemUserNameError' | abpLocalization }}
           </div>
@@ -201,7 +200,7 @@
     <!-- BƯỚC 3: SỐ ĐIỆN THOẠI -->
     <div *ngIf="currentStep === 3">
       <div class="user-badge">
-        {{ 'Auth:CustomerBadge' | abpLocalization }} <strong>{{ step2Form.get('fullName')?.value }}</strong> (@{{ step2Form.get('userName')?.value }})
+        {{ 'Auth:CustomerBadge' | abpLocalization }} <strong>{{ step2Form.get('fullName')?.value }}</strong> ({{ step2Form.get('userName')?.value }})
       </div>
       <form [formGroup]="step3Form" (ngSubmit)="onStep3Submit()" class="auth-form">
         <div class="form-group">

@@ -1,0 +1,410 @@
+openapi: 3.0.3
+info:
+  title: Booking Hotel — RM-021 Add Room to In-House Stay API
+  version: 1.0.0
+  description: >
+    Contract-First API specification for Frontdesk Add Room to In-House Stay (RM-021),
+    including Preview, Atomic Confirm, Addition History, Linked Group Bookings, and Check-out Reminder extensions.
+
+paths:
+  /api/app/frontdesk/reservations/{id}/add-room/preview:
+    post:
+      summary: Preview availability, physical rooms, mode (Merge vs Linked), and dynamic nightly pricing for adding rooms to a CheckedIn booking
+      tags: [FrontdeskReservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewAddRoomInputDto'
+      responses:
+        '200':
+          description: Read-only preview result computed 100% server-side
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreviewAddRoomResultDto'
+        '403':
+          description: Unauthorized or hotel access denied
+
+  /api/app/frontdesk/reservations/{id}/add-room:
+    post:
+      summary: Atomically confirm adding 1..10 rooms to an in-house CheckedIn booking (SameBookingMerge or LinkedBooking)
+      tags: [FrontdeskReservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConfirmAddRoomInputDto'
+      responses:
+        '200':
+          description: Confirmation result with updated parent booking detail and optional linked booking detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConfirmAddRoomResultDto'
+        '403':
+          description: Business validation failure (price changed, room unavailable, not CheckedIn, etc.)
+
+  /api/app/frontdesk/reservations/{id}/room-additions:
+    get:
+      summary: Get room addition history records for a booking
+      tags: [FrontdeskReservations]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: hotelId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ordered list of BookingRoomAdditionDto (newest first)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookingRoomAdditionDto'
+
+components:
+  schemas:
+    BookingRoomAdditionMode:
+      type: integer
+      enum: [1, 2]
+      description: "1 = SameBookingMerge, 2 = LinkedBooking"
+
+    PreviewAddRoomInputDto:
+      type: object
+      required: [hotelId, checkInDate, checkOutDate, roomsCount]
+      properties:
+        hotelId:
+          type: string
+          format: uuid
+        roomTypeId:
+          type: string
+          format: uuid
+          nullable: true
+          description: "Defaults to parent booking's RoomTypeId when omitted"
+        selectedRatePlanId:
+          type: string
+          format: uuid
+          nullable: true
+        useStandardBaseRate:
+          type: boolean
+          default: false
+        checkInDate:
+          type: string
+          format: date
+        checkOutDate:
+          type: string
+          format: date
+        roomsCount:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 1
+
+    AddRoomRoomTypeOptionDto:
+      type: object
+      properties:
+        roomTypeId:
+          type: string
+          format: uuid
+        roomTypeName:
+          type: string
+        maxOccupancy:
+          type: integer
+        isParentRoomType:
+          type: boolean
+        availableRoomCount:
+          type: integer
+
+    AddRoomPhysicalRoomOptionDto:
+      type: object
+      properties:
+        roomId:
+          type: string
+          format: uuid
+        roomNumber:
+          type: string
+        floor:
+          type: integer
+        housekeepingStatus:
+          type: integer
+        occupancyStatus:
+          type: integer
+        isSelectable:
+          type: boolean
+        unavailableReasonKey:
+          type: string
+          nullable: true
+
+    PreviewAddRoomResultDto:
+      type: object
+      properties:
+        parentBookingId:
+          type: string
+          format: uuid
+        parentBookingCode:
+          type: string
+        hotelTimeZoneId:
+          type: string
+        hotelToday:
+          type: string
+          format: date
+        canAddRoom:
+          type: boolean
+        blockReasonKey:
+          type: string
+          nullable: true
+        blockReasonMessage:
+          type: string
+          nullable: true
+        mode:
+          $ref: '#/components/schemas/BookingRoomAdditionMode'
+        isImmediateCheckIn:
+          type: boolean
+        requiresPhysicalRoomSelection:
+          type: boolean
+        selectedRoomTypeId:
+          type: string
+          format: uuid
+        selectedRoomTypeName:
+          type: string
+        checkInDate:
+          type: string
+          format: date
+        checkOutDate:
+          type: string
+          format: date
+        nights:
+          type: integer
+        roomsCount:
+          type: integer
+        availableInventoryCount:
+          type: integer
+        selectedRatePlanId:
+          type: string
+          format: uuid
+          nullable: true
+        selectedRatePlanCode:
+          type: string
+        selectedRatePlanName:
+          type: string
+        useStandardBaseRate:
+          type: boolean
+        roomTypeOptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AddRoomRoomTypeOptionDto'
+        ratePlanOptions:
+          type: array
+          description: "Reuses ExtendStayRatePlanOptionDto structure"
+          items:
+            type: object
+        physicalRoomOptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/AddRoomPhysicalRoomOptionDto'
+        dailyPrices:
+          type: array
+          description: "Reuses ExtendStayDailyPriceDto structure"
+          items:
+            type: object
+        additionalAmount:
+          type: number
+          format: decimal
+        currentParentTotalAmount:
+          type: number
+          format: decimal
+        projectedTargetTotalAmount:
+          type: number
+          format: decimal
+        projectedTargetOutstandingAmount:
+          type: number
+          format: decimal
+
+    AddRoomGuestInputDto:
+      type: object
+      properties:
+        roomIndex:
+          type: integer
+        guestFullName:
+          type: string
+          maxLength: 200
+        guestContactInfo:
+          type: string
+          maxLength: 200
+          nullable: true
+        guestNationality:
+          type: string
+          maxLength: 100
+          nullable: true
+        isSameAsBooker:
+          type: boolean
+
+    ConfirmAddRoomInputDto:
+      type: object
+      required: [hotelId, roomTypeId, checkInDate, checkOutDate, roomsCount, expectedAdditionalAmount, guestAgreedToNewCharges]
+      properties:
+        hotelId:
+          type: string
+          format: uuid
+        roomTypeId:
+          type: string
+          format: uuid
+        selectedRatePlanId:
+          type: string
+          format: uuid
+          nullable: true
+        useStandardBaseRate:
+          type: boolean
+        checkInDate:
+          type: string
+          format: date
+        checkOutDate:
+          type: string
+          format: date
+        roomsCount:
+          type: integer
+          minimum: 1
+          maximum: 10
+        selectedRoomIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        roomGuests:
+          type: array
+          items:
+            $ref: '#/components/schemas/AddRoomGuestInputDto'
+        expectedAdditionalAmount:
+          type: number
+          format: decimal
+        guestAgreedToNewCharges:
+          type: boolean
+        notes:
+          type: string
+          maxLength: 1000
+          nullable: true
+
+    ConfirmAddRoomResultDto:
+      type: object
+      properties:
+        mode:
+          $ref: '#/components/schemas/BookingRoomAdditionMode'
+        additionRecord:
+          $ref: '#/components/schemas/BookingRoomAdditionDto'
+        parentBooking:
+          type: object
+          description: "FrontdeskReservationDetailDto"
+        linkedBooking:
+          type: object
+          nullable: true
+          description: "FrontdeskReservationDetailDto when Mode == LinkedBooking"
+
+    BookingRoomAdditionDto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        parentBookingId:
+          type: string
+          format: uuid
+        linkedBookingId:
+          type: string
+          format: uuid
+          nullable: true
+        linkedBookingCode:
+          type: string
+          nullable: true
+        mode:
+          $ref: '#/components/schemas/BookingRoomAdditionMode'
+        roomTypeNameSnapshot:
+          type: string
+        ratePlanCodeSnapshot:
+          type: string
+        ratePlanNameSnapshot:
+          type: string
+        checkInDate:
+          type: string
+          format: date
+        checkOutDate:
+          type: string
+          format: date
+        nights:
+          type: integer
+        addedRoomsCount:
+          type: integer
+        assignedRoomNumbersSnapshot:
+          type: string
+          nullable: true
+        additionalAmount:
+          type: number
+          format: decimal
+        notes:
+          type: string
+          nullable: true
+        processedByUserName:
+          type: string
+          nullable: true
+        creationTime:
+          type: string
+          format: date-time
+
+    LinkedStayBookingSummaryDto:
+      type: object
+      properties:
+        bookingId:
+          type: string
+          format: uuid
+        bookingCode:
+          type: string
+        isParent:
+          type: boolean
+        roomTypeName:
+          type: string
+        roomsCount:
+          type: integer
+        assignedRoomNumbers:
+          type: string
+          nullable: true
+        checkInDate:
+          type: string
+          format: date
+        checkOutDate:
+          type: string
+          format: date
+        bookingStatus:
+          type: integer
+        paymentStatus:
+          type: integer
+        totalAmount:
+          type: number
+          format: decimal
+        outstandingAmount:
+          type: number
+          format: decimal

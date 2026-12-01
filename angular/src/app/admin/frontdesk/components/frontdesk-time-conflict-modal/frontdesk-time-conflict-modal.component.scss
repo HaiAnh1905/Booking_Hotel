@@ -1,0 +1,339 @@
+.bh-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  z-index: 1075;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.bh-modal-card {
+  width: 100%;
+  max-width: 720px;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 24px 50px rgba(15, 23, 42, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.bh-modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 1.15rem 1.4rem;
+  border-bottom: 1px solid #e2e8f0;
+
+  .modal-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #0f172a;
+  }
+
+  .modal-subtitle {
+    margin-top: 0.25rem;
+    font-size: 0.82rem;
+    color: #475569;
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .close-btn {
+    border: none;
+    background: transparent;
+    color: #64748b;
+    font-size: 1.15rem;
+    cursor: pointer;
+    padding: 0.2rem 0.4rem;
+    border-radius: 6px;
+
+    &:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+  }
+}
+
+.booking-code-tag {
+  font-family: monospace;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #0f172a;
+  padding: 0.1rem 0.45rem;
+  border-radius: 5px;
+}
+
+.room-chip {
+  display: inline-block;
+  background: #0f172a;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 0.78rem;
+  padding: 0.12rem 0.45rem;
+  border-radius: 5px;
+}
+
+.bh-modal-body {
+  padding: 1.25rem 1.4rem;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.info-note {
+  display: flex;
+  gap: 0.55rem;
+  align-items: flex-start;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.83rem;
+  color: #475569;
+  margin-bottom: 0.9rem;
+
+  i {
+    color: #0f172a;
+    margin-top: 2px;
+  }
+}
+
+.current-window-box {
+  background: #f1f5f9;
+  border-radius: 8px;
+  padding: 0.6rem 0.85rem;
+  font-size: 0.84rem;
+  color: #334155;
+  margin-bottom: 0.95rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.time-inputs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 0.85rem;
+
+  @media (max-width: 600px) {
+    grid-template-columns: 1fr;
+  }
+
+  .form-label {
+    display: block;
+    font-size: 0.83rem;
+    font-weight: 500;
+    color: #1e293b;
+    margin-bottom: 0.3rem;
+  }
+}
+
+.quick-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+  margin-bottom: 1rem;
+
+  .quick-chip {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    padding: 0.35rem 0.7rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: #f1f5f9;
+      border-color: #64748b;
+    }
+  }
+
+  .btn-run-check {
+    background: #99ff99;
+    border: 1px solid #4ade80;
+    color: #000000;
+    padding: 0.45rem 1rem;
+    border-radius: 8px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: #7cf77c;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+    }
+  }
+}
+
+.result-banner {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.8rem 1rem;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  margin-bottom: 1rem;
+
+  &.banner-ok {
+    background: #dcfce7;
+    border: 1px solid #86efac;
+    color: #166534;
+  }
+
+  &.banner-blocked {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+  }
+}
+
+.conflicts-section {
+  margin-top: 0.9rem;
+
+  h4 {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 0.55rem;
+  }
+}
+
+.conflict-card {
+  border: 1px solid #fecaca;
+  background: #fff7f7;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 0.7rem;
+
+  &.closure-card {
+    border-color: #fde68a;
+    background: #fffbeb;
+  }
+
+  .conflict-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .conflict-pill {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #92400e;
+
+    &.pill-overlap {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+  }
+
+  .conflict-window {
+    font-size: 0.82rem;
+    color: #475569;
+    margin-bottom: 0.6rem;
+  }
+}
+
+.suggestions-box {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.65rem 0.8rem;
+
+  .suggestions-title {
+    font-size: 0.79rem;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 0.45rem;
+  }
+
+  .no-alt-text {
+    font-size: 0.8rem;
+    color: #b91c1c;
+    font-weight: 500;
+  }
+
+  .suggested-rooms-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    align-items: center;
+  }
+
+  .alt-room-btn {
+    background: #f0fdf4;
+    border: 1px solid #86efac;
+    color: #166534;
+    padding: 0.3rem 0.65rem;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    .alt-floor {
+      font-weight: 400;
+      opacity: 0.8;
+    }
+
+    &:hover {
+      background: #dcfce7;
+    }
+  }
+
+  .btn-reassign-next {
+    background: #0f172a;
+    border: 1px solid #0f172a;
+    color: #ffffff;
+    padding: 0.35rem 0.75rem;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: #1e293b;
+    }
+  }
+}
+
+.bh-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0.9rem 1.4rem;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+
+  .btn-secondary-outline {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}

@@ -71,7 +71,7 @@ import { BhModalConfig } from '../../models/ui-models';
                 type="button"
                 class="btn"
                 [ngClass]="getConfirmButtonClass()"
-                [disabled]="busy"
+                [disabled]="busy || confirmDisabled"
                 (click)="onConfirm()"
               >
                 @if (busy) {
@@ -95,6 +95,7 @@ export class BhModalComponent implements OnChanges, OnDestroy {
   @Input() isOpen: boolean = false;
   @Input() config: BhModalConfig = { titleKey: 'Common:Confirm' };
   @Input() busy: boolean = false;
+  @Input() confirmDisabled: boolean = false;
 
   @Output() confirm = new EventEmitter<void>();
   @Output() cancel = new EventEmitter<void>();

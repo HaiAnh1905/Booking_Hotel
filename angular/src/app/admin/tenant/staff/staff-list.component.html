@@ -24,18 +24,20 @@
     </div>
 
     <div class="role-filter">
-      <select class="form-select" [(ngModel)]="selectedRoleFilter">
-        <option value="">{{ 'TenantStaff:SelectRole' | abpLocalization }}</option>
-        <option value="HotelManager">{{ 'TenantStaff:RoleHotelManager' | abpLocalization }}</option>
-        <option value="Receptionist">{{ 'TenantStaff:RoleReceptionist' | abpLocalization }}</option>
-      </select>
+      <bh-searchable-select
+        [options]="roleFilterOptions"
+        [clearable]="false"
+        [searchable]="false"
+        [(ngModel)]="selectedRoleFilter">
+      </bh-searchable-select>
     </div>
 
     <div class="hotel-filter">
-      <select class="form-select" [(ngModel)]="selectedHotelFilter">
-        <option value="">{{ 'TenantStaff:SelectHotel' | abpLocalization }}</option>
-        <option *ngFor="let h of hotels" [value]="h.id">{{ h.code }} - {{ h.name }}</option>
-      </select>
+      <bh-searchable-select
+        [options]="hotelFilterOptions"
+        [clearable]="false"
+        [(ngModel)]="selectedHotelFilter">
+      </bh-searchable-select>
     </div>
   </div>
 

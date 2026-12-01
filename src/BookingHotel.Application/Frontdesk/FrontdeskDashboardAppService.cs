@@ -19,6 +19,7 @@ public class FrontdeskDashboardAppService : FrontdeskAppServiceBase, IFrontdeskD
 {
     private readonly IRepository<Hotel, Guid> _hotelRepository;
     private readonly IRepository<Booking, Guid> _bookingRepository;
+    private readonly IRepository<BookingRoomGuest, Guid> _bookingRoomGuestRepository;
     private readonly IRepository<RoomAssignment, Guid> _roomAssignmentRepository;
     private readonly IRepository<Room, Guid> _roomRepository;
     private readonly IRepository<RoomType, Guid> _roomTypeRepository;
@@ -27,6 +28,7 @@ public class FrontdeskDashboardAppService : FrontdeskAppServiceBase, IFrontdeskD
         IRepository<UserHotelAssignment, Guid> userHotelAssignmentRepository,
         IRepository<Hotel, Guid> hotelRepository,
         IRepository<Booking, Guid> bookingRepository,
+        IRepository<BookingRoomGuest, Guid> bookingRoomGuestRepository,
         IRepository<RoomAssignment, Guid> roomAssignmentRepository,
         IRepository<Room, Guid> roomRepository,
         IRepository<RoomType, Guid> roomTypeRepository)
@@ -34,6 +36,7 @@ public class FrontdeskDashboardAppService : FrontdeskAppServiceBase, IFrontdeskD
     {
         _hotelRepository = hotelRepository;
         _bookingRepository = bookingRepository;
+        _bookingRoomGuestRepository = bookingRoomGuestRepository;
         _roomAssignmentRepository = roomAssignmentRepository;
         _roomRepository = roomRepository;
         _roomTypeRepository = roomTypeRepository;
@@ -85,6 +88,15 @@ public class FrontdeskDashboardAppService : FrontdeskAppServiceBase, IFrontdeskD
             ? await _roomAssignmentRepository.GetListAsync(a => targetIds.Contains(a.BookingId) && a.IsActive)
             : new List<RoomAssignment>();
 
+        var roomGuests = targetIds.Count > 0
+            ? await _bookingRoomGuestRepository.GetListAsync(g => targetIds.Contains(g.BookingId))
+            : new List<BookingRoomGuest>();
+        var primaryGuestDict = roomGuests
+            .GroupBy(g => g.BookingId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(x => x.RoomIndex).FirstOrDefault(x => x.RoomIndex == 1) ?? g.OrderBy(x => x.RoomIndex).First());
+
         var roomIds = assignments.Select(a => a.RoomId).Distinct().ToList();
         var rooms = roomIds.Count > 0
             ? await _roomRepository.GetListAsync(r => roomIds.Contains(r.Id))
@@ -100,6 +112,15 @@ public class FrontdeskDashboardAppService : FrontdeskAppServiceBase, IFrontdeskD
         FrontdeskQuickBookingItemDto MapQuick(Booking b)
         {
             assignmentDict.TryGetValue(b.Id, out var assign);
+            primaryGuestDict.TryGetValue(b.Id, out var primaryGuest);
+            var isForSomeoneElse = b.IsBookingForSomeoneElse || (primaryGuest != null && !primaryGuest.IsSameAsBooker);
+            var stayingName = primaryGuest != null && !string.IsNullOrWhiteSpace(primaryGuest.GuestFullName)
+                ? primaryGuest.GuestFullName.Trim()
+                : b.GuestFullName;
+            var stayingContact = isForSomeoneElse
+                ? (primaryGuest?.GuestContactInfo?.Trim() ?? string.Empty)
+                : b.GuestPhone;
+
             Room? room = assign != null && roomDict.TryGetValue(assign.RoomId, out var foundRoom) ? foundRoom : null;
             var resolvedRoomTypeId = b.RoomTypeId ?? assign?.RoomTypeId ?? room?.RoomTypeId;
             var roomTypeName = resolvedRoomTypeId.HasValue && roomTypeDict.TryGetValue(resolvedRoomTypeId.Value, out var rt)
@@ -110,8 +131,8 @@ public class FrontdeskDashboardAppService : FrontdeskAppServiceBase, IFrontdeskD
             {
                 BookingId = b.Id,
                 BookingCode = b.BookingCode,
-                GuestFullName = b.GuestFullName,
-                GuestPhone = b.GuestPhone,
+                GuestFullName = stayingName,
+                GuestPhone = stayingContact,
                 RoomTypeName = roomTypeName,
                 AssignedRoomId = room?.Id,
                 AssignedRoomNumber = room?.RoomNumber,

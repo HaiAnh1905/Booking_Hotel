@@ -1,6 +1,13 @@
 import { Injectable, inject } from '@angular/core';
 import { RestService, PagedResultDto } from '@abp/ng.core';
 import { Observable } from 'rxjs';
+import {
+  BookingRoomAdditionDto,
+  BookingStayExtensionDto,
+  LinkedStayBookingSummaryDto,
+  StayOperationAuditActionType,
+  StayOperationAuditLogDto,
+} from '../frontdesk/frontdesk.service';
 
 export enum BookingStatus {
   PendingConfirmation = 1,
@@ -9,7 +16,8 @@ export enum BookingStatus {
   Completed = 4,
   Rejected = 5,
   Cancelled = 6,
-  NoShow = 7
+  NoShow = 7,
+  PendingPayment = 8
 }
 
 export enum PaymentStatus {
@@ -21,7 +29,8 @@ export enum PaymentStatus {
 
 export enum RoomAssignmentStatus {
   Unassigned = 1,
-  Assigned = 2
+  Assigned = 2,
+  PartiallyAssigned = 3
 }
 
 export interface ManagerBookingDto {
@@ -34,10 +43,15 @@ export interface ManagerBookingDto {
   guestIdentityNumberMasked: string;
   roomTypeName: string;
   assignedRoomNumber?: string;
+  roomsCount?: number;
   checkInDate: string;
   checkOutDate: string;
+  actualCheckInTime?: string | null;
+  actualCheckOutTime?: string | null;
   totalAmount: number;
   depositAmount: number;
+  totalPaidAmount?: number;
+  outstandingAmount?: number;
   bookingStatus: BookingStatus;
   paymentStatus: PaymentStatus;
   roomAssignmentStatus: RoomAssignmentStatus;
@@ -47,7 +61,36 @@ export interface ManagerBookingDto {
   rejectionReason?: string;
   waivePenaltyReason?: string;
   penaltyAmount: number;
+  outstandingCheckoutReason?: string | null;
+  outstandingCheckoutApprovedByUserName?: string | null;
+  outstandingCheckoutTime?: string | null;
+  outstandingAmountAtCheckout?: number | null;
+  isEarlyCheckIn?: boolean;
+  earlyCheckInMinutes?: number;
+  earlyCheckInFee?: number;
+  earlyCheckInOriginalFee?: number;
+  earlyCheckInWaived?: boolean;
+  earlyCheckInWaivedReason?: string | null;
+  earlyCheckInWaivedByUserName?: string | null;
+  earlyCheckInApprovalTicketId?: string | null;
   creationTime: string;
+  parentBookingId?: string | null;
+  parentBookingCode?: string | null;
+  linkedBookings?: LinkedStayBookingSummaryDto[];
+  roomAdditions?: BookingRoomAdditionDto[];
+  stayExtensions?: BookingStayExtensionDto[];
+  stayAuditLogs?: StayOperationAuditLogDto[];
+}
+
+export interface GetStayOperationAuditLogsInputDto {
+  hotelId: string;
+  bookingId?: string;
+  actionType?: StayOperationAuditActionType;
+  fromDate?: string;
+  toDate?: string;
+  keyword?: string;
+  skipCount?: number;
+  maxResultCount?: number;
 }
 
 export interface GetManagerBookingsInputDto {
@@ -151,6 +194,14 @@ export class ManagerBookingService {
       method: 'POST',
       url: `/api/app/manager/bookings/${id}/mark-no-show`,
       body: input
+    });
+  }
+
+  getStayAuditLogs(input: GetStayOperationAuditLogsInputDto): Observable<PagedResultDto<StayOperationAuditLogDto>> {
+    return this.rest.request<GetStayOperationAuditLogsInputDto, PagedResultDto<StayOperationAuditLogDto>>({
+      method: 'GET',
+      url: `/api/app/manager/bookings/stay-audit-logs`,
+      params: input
     });
   }
 }

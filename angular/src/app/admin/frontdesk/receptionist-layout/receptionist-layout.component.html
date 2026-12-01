@@ -81,6 +81,11 @@
       </div>
 
       <div class="topbar-right">
+        <!-- Chuông thông báo chủ động Quầy Lễ Tân (RM-020) -->
+        <bh-frontdesk-stay-alerts-bell
+          [hotelId]="propertyService.currentHotel()?.id || null">
+        </bh-frontdesk-stay-alerts-bell>
+
         <!-- Nút chuyển đổi nhanh về Bàn Quản Lý (Nếu người dùng kiêm nhiệm HotelManager) -->
         <bh-portal-switcher currentPortal="frontdesk"></bh-portal-switcher>
 

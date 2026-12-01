@@ -675,19 +675,35 @@
           <button type="button" class="btn-close" (click)="closePlannedClosureModal()"></button>
         </div>
         <div class="modal-body">
-          <div class="row">
-            <div class="col-md-6 mb-3">
-              <label class="form-label">{{ 'Common:FromDate' | abpLocalization }} <span class="text-danger">*</span></label>
-              <input type="date" class="form-control" [(ngModel)]="plannedStartDate" (ngModelChange)="onPlannedDatesOrRoomsChange()" />
-            </div>
-            <div class="col-md-6 mb-3">
-              <label class="form-label">{{ 'Common:ToDate' | abpLocalization }} <span class="text-danger">*</span></label>
-              <input type="date" class="form-control" [(ngModel)]="plannedEndDate" (ngModelChange)="onPlannedDatesOrRoomsChange()" />
-            </div>
+          <div class="mb-3">
+            <bh-date-range-picker
+              [startDate]="plannedStartDate"
+              [endDate]="plannedEndDate"
+              startLabelKey="Common:FromDate"
+              endLabelKey="Common:ToDate"
+              [startRequired]="true"
+              [endRequired]="true"
+              [allowSameDay]="false"
+              [disablePast]="true"
+              [showQuickPresets]="true"
+              (rangeChange)="onPlannedRangeChange($event)">
+            </bh-date-range-picker>
           </div>
 
           <div class="mb-3">
             <label class="form-label">{{ 'RoomManagement:Reason' | abpLocalization }} <span class="text-danger">*</span></label>
+            <div class="reason-presets-wrap mb-2">
+              <span class="presets-hint">{{ 'Manager:Room:QuickReasonHint' | abpLocalization }}</span>
+              <button
+                *ngFor="let preset of plannedReasonPresets()"
+                type="button"
+                class="reason-preset-chip"
+                [class.active]="isTextPresetSelected(plannedReason, preset)"
+                (click)="togglePlannedReasonPreset(preset)">
+                <i class="fa-solid" [ngClass]="isTextPresetSelected(plannedReason, preset) ? 'fa-check' : 'fa-plus'"></i>
+                {{ preset }}
+              </button>
+            </div>
             <input type="text" class="form-control" [(ngModel)]="plannedReason" placeholder="Ví dụ: Sơn sửa phòng, bảo dưỡng điều hòa định kỳ..." />
           </div>
 
@@ -757,6 +773,18 @@
 
           <div class="mb-3">
             <label class="form-label">{{ 'RoomManagement:Reason' | abpLocalization }} <span class="text-danger">*</span></label>
+            <div class="reason-presets-wrap mb-2">
+              <span class="presets-hint">{{ 'Manager:Room:QuickReasonHint' | abpLocalization }}</span>
+              <button
+                *ngFor="let preset of emergencyReasonPresets()"
+                type="button"
+                class="reason-preset-chip emergency"
+                [class.active]="isTextPresetSelected(emergencyReason, preset)"
+                (click)="toggleEmergencyReasonPreset(preset)">
+                <i class="fa-solid" [ngClass]="isTextPresetSelected(emergencyReason, preset) ? 'fa-check' : 'fa-plus'"></i>
+                {{ preset }}
+              </button>
+            </div>
             <input type="text" class="form-control" [(ngModel)]="emergencyReason" placeholder="Ví dụ: Vỡ đường ống nước, chập cháy điện, nứt trần..." />
           </div>
 
@@ -765,15 +793,19 @@
             <textarea class="form-control" rows="3" [(ngModel)]="emergencyDescription" placeholder="Mô tả chi tiết nguyên nhân, vị trí hư hại và phương án khắc phục sơ bộ..."></textarea>
           </div>
 
-          <div class="row">
-            <div class="col-md-6 mb-3">
-              <label class="form-label">Thời điểm bắt đầu sự cố <span class="text-danger">*</span></label>
-              <input type="date" class="form-control" [(ngModel)]="emergencyStartDate" />
-            </div>
-            <div class="col-md-6 mb-3">
-              <label class="form-label">{{ 'RoomManagement:EstimatedRecoveryTime' | abpLocalization }}</label>
-              <input type="date" class="form-control" [(ngModel)]="emergencyEstimatedRecovery" />
-            </div>
+          <div class="mb-3">
+            <bh-date-range-picker
+              [startDate]="emergencyStartDate"
+              [endDate]="emergencyEstimatedRecovery"
+              startLabelKey="RoomManagement:EmergencyStartDate"
+              endLabelKey="RoomManagement:EstimatedRecoveryTime"
+              [startRequired]="true"
+              [endRequired]="false"
+              [allowSameDay]="true"
+              [disablePast]="false"
+              [showQuickPresets]="true"
+              (rangeChange)="onEmergencyRangeChange($event)">
+            </bh-date-range-picker>
           </div>
 
           <div class="mb-3">
@@ -864,12 +896,12 @@
               <!-- Gợi ý 1-click phòng thay thế -->
               <div class="mb-3" *ngIf="resolutionType() === AffectedBookingResolutionType.RoomChange || resolutionType() === AffectedBookingResolutionType.RoomUpgrade">
                 <label class="form-label">{{ 'RoomManagement:SuggestAlternativeRoom' | abpLocalization }} <span class="text-danger">*</span></label>
-                <select class="form-select" [ngModel]="selectedAlternativeRoomId()" (ngModelChange)="selectedAlternativeRoomId.set($event)">
-                  <option [ngValue]="null">{{ 'RoomManagement:SelectAlternativeRoom' | abpLocalization }}</option>
-                  <option *ngFor="let alt of alternativeRooms()" [ngValue]="alt.roomId">
-                    Phòng {{ alt.roomNumber }} (Tầng {{ alt.floor }}) - {{ alt.roomTypeName }} ({{ alt.basePrice | number:'1.0-0' }} VNĐ) {{ alt.isUpgrade ? '⭐ NÂNG HẠNG' : '' }}
-                  </option>
-                </select>
+                <bh-searchable-select
+                  [options]="alternativeRoomOptions()"
+                  [clearable]="false"
+                  [ngModel]="selectedAlternativeRoomId()"
+                  (ngModelChange)="selectedAlternativeRoomId.set($event)">
+                </bh-searchable-select>
                 <div class="form-text text-muted" *ngIf="alternativeRooms().length === 0">
                   <i class="fa-solid fa-circle-info me-1"></i> Hiện không có phòng trống khả dụng thỏa mãn tiêu chí này.
                 </div>

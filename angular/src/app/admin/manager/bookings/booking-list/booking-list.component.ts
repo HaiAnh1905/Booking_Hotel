@@ -1,7 +1,7 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal, effect } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { LocalizationPipe } from '@abp/ng.core';
+import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { PropertyContextService } from '../../../services/property-context.service';
 import {
   ManagerBookingService,
@@ -15,6 +15,10 @@ import { ManagerRoomService, RoomTypeDto } from '../../../services/manager/manag
 import { BookingDetailModalComponent } from '../booking-detail-modal/booking-detail-modal.component';
 import { DirectBookingModalComponent } from '../direct-booking-modal/direct-booking-modal.component';
 import { NoShowModalComponent } from '../no-show-modal/no-show-modal.component';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../../shared/components/searchable-select/bh-searchable-select.component';
 
 @Component({
   selector: 'bh-booking-list',
@@ -26,6 +30,7 @@ import { NoShowModalComponent } from '../no-show-modal/no-show-modal.component';
     BookingDetailModalComponent,
     DirectBookingModalComponent,
     NoShowModalComponent,
+    BhSearchableSelectComponent,
   ],
   templateUrl: './booking-list.component.html',
   styleUrls: ['./booking-list.component.scss'],
@@ -35,10 +40,30 @@ export class BookingListComponent implements OnInit {
   readonly propertyService = inject(PropertyContextService);
   private bookingService = inject(ManagerBookingService);
   private roomService = inject(ManagerRoomService);
+  private localization = inject(LocalizationService);
 
   readonly BookingStatus = BookingStatus;
   readonly PaymentStatus = PaymentStatus;
   readonly RoomAssignmentStatus = RoomAssignmentStatus;
+
+  readonly bookingStatusOptions = computed<SelectOption[]>(() => [
+    { value: null, label: this.localization.instant('Manager:Booking:AllBookingStatuses') },
+    { value: BookingStatus.PendingConfirmation, label: this.localization.instant('Manager:Booking:Status_Pending') },
+    { value: BookingStatus.Confirmed, label: this.localization.instant('Manager:Booking:Status_Confirmed') },
+    { value: BookingStatus.CheckedIn, label: this.localization.instant('Manager:Booking:Status_CheckedIn') },
+    { value: BookingStatus.Completed, label: this.localization.instant('Manager:Booking:Status_Completed') },
+    { value: BookingStatus.NoShow, label: this.localization.instant('Manager:Booking:Status_NoShow') },
+    { value: BookingStatus.Cancelled, label: this.localization.instant('Manager:Booking:Status_Cancelled') },
+    { value: BookingStatus.Rejected, label: this.localization.instant('Manager:Booking:Status_Rejected') },
+  ]);
+
+  readonly paymentStatusOptions = computed<SelectOption[]>(() => [
+    { value: null, label: this.localization.instant('Manager:Booking:AllPaymentStatuses') },
+    { value: PaymentStatus.Paid, label: this.localization.instant('Manager:Booking:PaymentStatus_Paid') },
+    { value: PaymentStatus.PartiallyPaid, label: this.localization.instant('Manager:Booking:PaymentStatus_PartiallyPaid') },
+    { value: PaymentStatus.Unpaid, label: this.localization.instant('Manager:Booking:PaymentStatus_Unpaid') },
+    { value: PaymentStatus.Refunded, label: this.localization.instant('Manager:Booking:PaymentStatus_Refunded') },
+  ]);
 
   readonly bookings = signal<ManagerBookingDto[]>([]);
   readonly roomTypes = signal<RoomTypeDto[]>([]);
@@ -162,6 +187,7 @@ export class BookingListComponent implements OnInit {
       case BookingStatus.Confirmed: return 'badge-bk-confirmed';
       case BookingStatus.CheckedIn: return 'badge-bk-checkedin';
       case BookingStatus.Completed: return 'badge-bk-completed';
+      case BookingStatus.PendingPayment:
       case BookingStatus.PendingConfirmation: return 'badge-bk-pending';
       case BookingStatus.Rejected:
       case BookingStatus.Cancelled:
@@ -175,6 +201,7 @@ export class BookingListComponent implements OnInit {
       case BookingStatus.Confirmed: return 'Manager:Booking:Status_Confirmed';
       case BookingStatus.CheckedIn: return 'Manager:Booking:Status_CheckedIn';
       case BookingStatus.Completed: return 'Manager:Booking:Status_Completed';
+      case BookingStatus.PendingPayment: return 'Manager:Booking:Status_PendingPayment';
       case BookingStatus.PendingConfirmation: return 'Manager:Booking:Status_Pending';
       case BookingStatus.Rejected: return 'Manager:Booking:Status_Rejected';
       case BookingStatus.Cancelled: return 'Manager:Booking:Status_Cancelled';
@@ -190,6 +217,11 @@ export class BookingListComponent implements OnInit {
       case PaymentStatus.Refunded: return 'badge-pay-refunded';
       default: return 'badge-pay-unpaid';
     }
+  }
+
+  getAssignedRoomCount(b: ManagerBookingDto): number {
+    if (!b.assignedRoomNumber) return 0;
+    return b.assignedRoomNumber.split(',').filter(s => s.trim().length > 0).length;
   }
 
   getPaymentStatusKey(status: PaymentStatus): string {

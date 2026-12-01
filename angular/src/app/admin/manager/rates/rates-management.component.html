@@ -362,7 +362,9 @@
   [roomTypeId]="selectedRoomTypeId()"
   [ratePlanId]="selectedRatePlanId()"
   [ratePlanName]="selectedRatePlan()?.name || ''"
+  [ratePlans]="ratePlans()"
   [dayCell]="selectedDayCell()"
+  (ratePlanChange)="onSelectRatePlan($event)"
   (closed)="dayDetailModalOpen.set(false)"
   (saved)="onDayQuickEditSaved()"
 ></bh-day-pricing-detail-modal>

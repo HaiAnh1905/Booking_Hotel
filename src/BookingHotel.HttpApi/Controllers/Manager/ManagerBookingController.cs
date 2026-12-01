@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using BookingHotel.Controllers;
+using BookingHotel.Frontdesk;
 using BookingHotel.Manager.Bookings;
 using Microsoft.AspNetCore.Mvc;
 using Volo.Abp;
@@ -53,5 +54,11 @@ public class ManagerBookingController : BookingHotelController, IManagerBookingA
     public Task<NoShowResultDto> MarkNoShowAsync(Guid id, [FromBody] MarkNoShowDto input)
     {
         return _bookingAppService.MarkNoShowAsync(id, input);
+    }
+
+    [HttpGet("stay-audit-logs")]
+    public Task<PagedResultDto<StayOperationAuditLogDto>> GetStayAuditLogsAsync([FromQuery] GetStayOperationAuditLogsInputDto input)
+    {
+        return _bookingAppService.GetStayAuditLogsAsync(input);
     }
 }

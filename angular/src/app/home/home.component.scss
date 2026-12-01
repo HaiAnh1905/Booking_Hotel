@@ -1,22 +1,21 @@
 .bh-landing-page {
   .bh-hero-section {
-    background: linear-gradient(135deg, #0d0d0d 0%, #1a0505 50%, #400000 100%);
-    padding: 4rem 1rem 5rem;
-    overflow: hidden;
+    background: linear-gradient(135deg, #0d0d0d 0%, #1a0505 50%, #4d0000 100%);
+    padding: 4rem 1rem 5.5rem;
+    overflow: visible;
+    position: relative;
+    z-index: 20;
 
     &::before {
       content: '';
       position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      background: radial-gradient(circle at 80% 20%, rgba(153, 0, 0, 0.25) 0%, transparent 60%);
+      inset: 0;
+      background: radial-gradient(circle at 80% 20%, rgba(153, 0, 0, 0.3) 0%, transparent 60%);
       pointer-events: none;
     }
 
     .hero-content-wrapper {
-      max-width: 1200px;
+      max-width: 1240px;
     }
 
     .hero-title {
@@ -26,13 +25,26 @@
 
     .hero-subtitle {
       max-width: 720px;
-      font-size: 1.15rem;
+      font-size: 1.12rem;
+    }
+
+    .hero-stat-pill {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 0.35rem 0.9rem;
+      border-radius: 999px;
+      font-size: 0.875rem;
+      color: #f8f9fa;
     }
 
     .bh-search-card {
-      max-width: 1000px;
+      max-width: 1120px;
       transform: translateY(2rem);
       border: 1px solid rgba(255, 255, 255, 0.2);
+      position: relative;
+      z-index: 30;
     }
   }
 
@@ -44,63 +56,102 @@
   .title-divider {
     width: 60px;
     height: 3px;
-    background-color: var(--bh-brand-red);
-    border-radius: var(--bh-radius-full);
+    background-color: var(--bh-brand-red, #990000);
+    border-radius: 999px;
     margin-top: 0.75rem;
+  }
+
+  .bh-featured-hotels-section {
+    padding-top: 4.5rem !important;
+    position: relative;
+    z-index: 1;
+  }
+
+  .bh-hotel-card {
+    cursor: pointer;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+
+    &:hover {
+      transform: translateY(-6px);
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.12) !important;
+    }
+
+    .bh-hotel-visual {
+      height: 185px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 85% 20%, rgba(153, 0, 0, 0.45) 0%, transparent 55%),
+        linear-gradient(135deg, #111111 0%, #2b0707 60%, #5c0000 100%);
+      color: #ffffff;
+    }
+
+    .bh-visual-top-row {
+      min-width: 0;
+    }
+
+    .bh-city-badge {
+      display: inline-flex;
+      align-items: center;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+    }
+
+    .bh-star-badge {
+      background: rgba(0, 0, 0, 0.65);
+      font-size: 0.75rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      white-space: nowrap;
+    }
+
+    .hotel-code-chip {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.78);
+      background: rgba(255, 255, 255, 0.1);
+      padding: 0.2rem 0.6rem;
+      border-radius: 6px;
+    }
+
+    .hotel-desc-clamp {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
   }
 
   /* Amenities Cards */
   .amenity-card {
     background-color: #ffffff;
-    transition: all var(--bh-transition-speed);
+    transition: all 0.25s ease;
 
     &:hover {
       transform: translateY(-5px);
       box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
-      border-color: var(--bh-brand-red-border) !important;
+      border-color: rgba(153, 0, 0, 0.35) !important;
     }
 
     .amenity-icon-circle {
       width: 64px;
       height: 64px;
       border-radius: 50%;
-      background-color: var(--bh-brand-red-subtle);
-      color: var(--bh-brand-red);
+      background-color: rgba(153, 0, 0, 0.08);
+      color: var(--bh-brand-red, #990000);
       display: flex;
       align-items: center;
       justify-content: center;
       font-size: 1.5rem;
-      transition: all var(--bh-transition-speed);
+      transition: all 0.25s ease;
     }
 
     &:hover .amenity-icon-circle {
-      background-color: var(--bh-brand-red);
+      background-color: var(--bh-brand-red, #990000);
       color: #ffffff;
-    }
-  }
-
-  /* Room Cards */
-  .room-card {
-    transition: all var(--bh-transition-speed);
-
-    &:hover {
-      transform: translateY(-6px);
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.12) !important;
-    }
-
-    .room-img-wrapper {
-      height: 220px;
-      overflow: hidden;
-
-      .room-img {
-        height: 100%;
-        object-fit: cover;
-        transition: transform 0.5s ease;
-      }
-    }
-
-    &:hover .room-img {
-      transform: scale(1.05);
     }
   }
 }

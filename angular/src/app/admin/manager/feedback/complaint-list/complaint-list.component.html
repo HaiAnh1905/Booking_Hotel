@@ -190,15 +190,14 @@
             <label class="form-label fw-semibold">
               {{ 'Manager:Complaint:Status' | abpLocalization }} <span class="text-danger">*</span>
             </label>
-            <select
-              class="form-select"
+            <bh-searchable-select
+              [options]="targetStatusOptions()"
+              [clearable]="false"
+              [searchable]="false"
               [ngModel]="targetStatus()"
               (ngModelChange)="targetStatus.set($event)"
-              name="targetStatus"
-              required>
-              <option [value]="ComplaintStatus.InInvestigation">{{ 'Manager:Complaint:StatusInInvestigation' | abpLocalization }}</option>
-              <option [value]="ComplaintStatus.Resolved">{{ 'Manager:Complaint:StatusResolved' | abpLocalization }}</option>
-            </select>
+              name="targetStatus">
+            </bh-searchable-select>
           </div>
 
           <div class="mb-3">
@@ -268,17 +267,14 @@
             <label class="form-label fw-semibold">
               {{ 'Manager:Complaint:Priority' | abpLocalization }} <span class="text-danger">*</span>
             </label>
-            <select
-              class="form-select"
+            <bh-searchable-select
+              [options]="priorityOptions()"
+              [clearable]="false"
+              [searchable]="false"
               [ngModel]="newPriority()"
               (ngModelChange)="newPriority.set($event)"
-              name="newPriority"
-              required>
-              <option value="Low">{{ 'Manager:Complaint:PriorityLow' | abpLocalization }}</option>
-              <option value="Medium">{{ 'Manager:Complaint:PriorityMedium' | abpLocalization }}</option>
-              <option value="High">{{ 'Manager:Complaint:PriorityHigh' | abpLocalization }}</option>
-              <option value="Urgent">{{ 'Manager:Complaint:PriorityUrgent' | abpLocalization }}</option>
-            </select>
+              name="newPriority">
+            </bh-searchable-select>
           </div>
 
           <div class="mb-3">

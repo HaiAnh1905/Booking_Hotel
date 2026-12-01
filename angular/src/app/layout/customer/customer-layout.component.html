@@ -1,6 +1,10 @@
 <div class="bh-customer-shell">
   <!-- Top Navigation Header -->
-  <header class="bh-customer-header">
+  <header
+    #headerContainer
+    class="bh-customer-header"
+    [class.has-open-menu]="isUserMenuOpen() || isMobileMenuOpen() || isLangMenuOpen()"
+  >
     <div class="container-fluid px-lg-5 d-flex align-items-center justify-content-between h-100">
       <!-- Brand Logo -->
       <a class="bh-brand-logo" routerLink="/">
@@ -13,12 +17,15 @@
         <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="bh-nav-link">
           {{ '::Menu:Home' | abpLocalization }}
         </a>
+        <a routerLink="/hotels" routerLinkActive="active" class="bh-nav-link">
+          {{ '::Menu:Hotels' | abpLocalization }}
+        </a>
       </nav>
 
       <!-- Right Action Controls -->
       <div class="d-flex align-items-center gap-3">
         <!-- Language Switcher Dropdown -->
-        <bh-language-switcher></bh-language-switcher>
+        <bh-language-switcher (openChange)="onLangMenuOpenChange($event)"></bh-language-switcher>
 
         <!-- Auth Actions / User Menu -->
         @if (!isAuthenticated) {
@@ -29,7 +36,7 @@
             {{ '::Auth:Register' | abpLocalization }}
           </a>
         } @else {
-          <div class="dropdown position-relative">
+          <div #userMenuContainer class="dropdown position-relative">
             <button
               type="button"
               class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-2 user-avatar-btn"
@@ -48,6 +55,12 @@
                     <p class="mb-0 text-muted small text-truncate" style="font-size: 0.75rem;">{{ currentUser?.email || '' }}</p>
                   </div>
                 }
+
+                <a routerLink="/my-bookings" class="dropdown-item py-2" (click)="isUserMenuOpen.set(false)">
+                  <i class="fa-solid fa-suitcase-rolling me-2 text-danger"></i>
+                  {{ '::Menu:MyBookings' | abpLocalization }}
+                </a>
+                <div class="dropdown-divider"></div>
 
                 <!-- CHỈ hiển thị khi người dùng đăng nhập vào KHÔNG PHẢI là Customer (có vai trò Quản lý / Nhân sự) -->
                 @if (hasManagementRole) {
@@ -86,6 +99,14 @@
           <a routerLink="/" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
             <i class="fa-solid fa-house me-2"></i> {{ '::Menu:Home' | abpLocalization }}
           </a>
+          <a routerLink="/hotels" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
+            <i class="fa-solid fa-hotel me-2"></i> {{ '::Menu:Hotels' | abpLocalization }}
+          </a>
+          @if (isAuthenticated) {
+            <a routerLink="/my-bookings" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
+              <i class="fa-solid fa-suitcase-rolling me-2 text-danger"></i> {{ '::Menu:MyBookings' | abpLocalization }}
+            </a>
+          }
           @if (isAuthenticated && hasManagementRole) {
             <a [routerLink]="managementPortalUrl" class="nav-link py-2 text-primary fw-semibold" (click)="isMobileMenuOpen.set(false)">
               <i class="fa-solid fa-gauge-high me-2"></i> {{ '::Menu:Management' | abpLocalization }}
@@ -134,6 +155,7 @@
           <h6 class="text-white fw-bold mb-3">{{ '::Footer:QuickLinks' | abpLocalization }}</h6>
           <ul class="list-unstyled small footer-links">
             <li class="mb-2"><a routerLink="/" class="text-secondary text-decoration-none">{{ '::Menu:Home' | abpLocalization }}</a></li>
+            <li class="mb-2"><a routerLink="/hotels" class="text-secondary text-decoration-none">{{ '::Menu:Hotels' | abpLocalization }}</a></li>
             <li class="mb-2"><a routerLink="/auth/login" class="text-secondary text-decoration-none">{{ '::Auth:Login' | abpLocalization }}</a></li>
           </ul>
         </div>

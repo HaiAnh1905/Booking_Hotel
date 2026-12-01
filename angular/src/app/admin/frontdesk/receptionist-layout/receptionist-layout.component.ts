@@ -8,6 +8,7 @@ import { AuthService, ConfigStateService, LocalizationPipe, RestService } from '
 import { OAuthStorage } from 'angular-oauth2-oidc';
 import { BhLanguageSwitcherComponent } from '../../../shared/components/language-switcher/bh-language-switcher.component';
 import { BhPortalSwitcherComponent } from '../../../shared/components/portal-switcher/bh-portal-switcher.component';
+import { FrontdeskStayAlertsBellComponent } from '../components/frontdesk-stay-alerts-bell/frontdesk-stay-alerts-bell.component';
 import { HotelItemDto, PropertyContextService } from '../../services/property-context.service';
 import { HotelService } from '../../services/hotel.service';
 import { ManagerHotelProfileService } from '../../services/manager/manager-hotel-profile.service';
@@ -22,6 +23,7 @@ import { NavigationItem } from '../../../shared/models/ui-models';
     LocalizationPipe,
     BhLanguageSwitcherComponent,
     BhPortalSwitcherComponent,
+    FrontdeskStayAlertsBellComponent,
   ],
   templateUrl: './receptionist-layout.component.html',
   styleUrls: ['./receptionist-layout.component.scss'],
@@ -57,6 +59,11 @@ export class ReceptionistLayoutComponent implements OnInit {
       route: '/frontdesk/dashboard',
       labelKey: 'Menu:FrontdeskDashboard',
       icon: 'fa-solid fa-gauge-high',
+    },
+    {
+      route: '/frontdesk/room-timeline',
+      labelKey: 'Menu:FrontdeskRoomTimeline',
+      icon: 'fa-solid fa-timeline',
     },
     {
       route: '/frontdesk/room-rack',

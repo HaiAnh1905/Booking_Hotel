@@ -1,6 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { RestService, PagedResultDto } from '@abp/ng.core';
 import { Observable } from 'rxjs';
+import { HotelImageDto, UpdateHotelImageDto } from './manager/manager-hotel-profile.service';
+
+export type { HotelImageDto, UpdateHotelImageDto };
 
 export enum HotelStatus {
   Operating = 1,
@@ -150,5 +153,74 @@ export class HotelService {
       url: `/api/app/hotels/${id}/assign-manager`,
       body: input
     });
+  }
+
+  getImages(hotelId: string): Observable<HotelImageDto[]> {
+    return this.restService.request<void, HotelImageDto[]>({
+      method: 'GET',
+      url: `/api/app/hotels/${hotelId}/images`
+    }, { skipHandleError: true });
+  }
+
+  uploadImage(
+    hotelId: string,
+    file: File,
+    caption?: string,
+    isPrimary: boolean = false
+  ): Observable<HotelImageDto> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    if (caption && caption.trim()) {
+      formData.append('caption', caption.trim());
+    }
+    formData.append('isPrimary', String(isPrimary));
+
+    return this.restService.request<FormData, HotelImageDto>({
+      method: 'POST',
+      url: `/api/app/hotels/${hotelId}/images`,
+      body: formData
+    }, { skipHandleError: true });
+  }
+
+  updateImage(
+    hotelId: string,
+    imageId: string,
+    input: UpdateHotelImageDto
+  ): Observable<HotelImageDto> {
+    return this.restService.request<UpdateHotelImageDto, HotelImageDto>({
+      method: 'PUT',
+      url: `/api/app/hotels/${hotelId}/images/${imageId}`,
+      body: input
+    }, { skipHandleError: true });
+  }
+
+  replaceImage(
+    hotelId: string,
+    imageId: string,
+    file: File,
+    caption?: string,
+    isPrimary?: boolean
+  ): Observable<HotelImageDto> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    if (caption !== undefined) {
+      formData.append('caption', caption.trim());
+    }
+    if (isPrimary !== undefined) {
+      formData.append('isPrimary', String(isPrimary));
+    }
+
+    return this.restService.request<FormData, HotelImageDto>({
+      method: 'PUT',
+      url: `/api/app/hotels/${hotelId}/images/${imageId}/file`,
+      body: formData
+    }, { skipHandleError: true });
+  }
+
+  deleteImage(hotelId: string, imageId: string): Observable<void> {
+    return this.restService.request<void, void>({
+      method: 'DELETE',
+      url: `/api/app/hotels/${hotelId}/images/${imageId}`
+    }, { skipHandleError: true });
   }
 }

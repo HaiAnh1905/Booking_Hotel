@@ -32,29 +32,32 @@
     </div>
 
     <div class="hotel-filter">
-      <select class="form-select" [(ngModel)]="selectedHotelId" (change)="onFilterChange()">
-        <option value="">{{ 'TenantBookings:FilterHotel' | abpLocalization }}</option>
-        <option *ngFor="let h of hotels" [value]="h.id">{{ h.code }} - {{ h.name }}</option>
-      </select>
+      <bh-searchable-select
+        [options]="hotelOptions"
+        [clearable]="false"
+        [(ngModel)]="selectedHotelId"
+        (ngModelChange)="onFilterChange()">
+      </bh-searchable-select>
     </div>
 
     <div class="status-filter">
-      <select class="form-select" [(ngModel)]="selectedStatus" (change)="onFilterChange()">
-        <option value="">{{ 'TenantBookings:FilterStatus' | abpLocalization }}</option>
-        <option value="Confirmed">Confirmed</option>
-        <option value="CheckedIn">CheckedIn</option>
-        <option value="Completed">Completed</option>
-        <option value="Cancelled">Cancelled</option>
-      </select>
+      <bh-searchable-select
+        [options]="statusOptions"
+        [clearable]="false"
+        [searchable]="false"
+        [(ngModel)]="selectedStatus"
+        (ngModelChange)="onFilterChange()">
+      </bh-searchable-select>
     </div>
 
     <div class="payment-filter">
-      <select class="form-select" [(ngModel)]="selectedPaymentStatus" (change)="onFilterChange()">
-        <option value="">{{ 'TenantBookings:PaymentAll' | abpLocalization }}</option>
-        <option value="FullyPaid">{{ 'TenantBookings:PaymentFullyPaid' | abpLocalization }}</option>
-        <option value="PartiallyPaid">{{ 'TenantBookings:PaymentPartiallyPaid' | abpLocalization }}</option>
-        <option value="Unpaid">{{ 'TenantBookings:PaymentUnpaid' | abpLocalization }}</option>
-      </select>
+      <bh-searchable-select
+        [options]="paymentStatusOptions"
+        [clearable]="false"
+        [searchable]="false"
+        [(ngModel)]="selectedPaymentStatus"
+        (ngModelChange)="onFilterChange()">
+      </bh-searchable-select>
     </div>
   </div>
 

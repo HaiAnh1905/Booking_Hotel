@@ -1,0 +1,181 @@
+<div class="lco-backdrop" *ngIf="isOpen && bookingId" (click)="close()">
+  <div class="lco-dialog" (click)="$event.stopPropagation()">
+    <div class="lco-header">
+      <div>
+        <h3>{{ 'Frontdesk:LateCheckOutModalTitle' | abpLocalization }}</h3>
+        <span class="sub">{{ bookingCode }} · {{ guestFullName }}</span>
+      </div>
+      <button type="button" class="close-btn" [disabled]="isSubmitting()" (click)="close()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="lco-body">
+      <div class="form-group mb-3">
+        <label class="form-label">
+          {{ 'Frontdesk:LateCheckOutRequestedTimeLabel' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+        <bh-searchable-select
+          [options]="timeOptions()"
+          [ngModel]="requestedTime()"
+          (ngModelChange)="onTimeChanged($event)">
+        </bh-searchable-select>
+      </div>
+
+      <div *ngIf="isLoading()" class="loading-wrap">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+
+      <ng-container *ngIf="!isLoading() && preview() as p">
+        <div *ngIf="p.approvedLateCheckOutTime" class="alert-approved mb-3">
+          <i class="fa-solid fa-clock"></i>
+          <span>{{ 'Frontdesk:LateCheckOutApprovedBadge' | abpLocalization : p.approvedLateCheckOutTime }}</span>
+          <button
+            *ngIf="p.canCancelExistingLateCheckOut"
+            type="button"
+            class="btn-cancel-lco"
+            [disabled]="isSubmitting()"
+            (click)="cancelExistingLateCheckOut()">
+            {{ 'Frontdesk:LateCheckOutCancelButton' | abpLocalization }}
+          </button>
+        </div>
+
+        <!-- Conflicts + Inline Reassignment (Q2) -->
+        <div *ngIf="p.conflicts.length > 0" class="conflict-box mb-3">
+          <div class="conflict-title">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <span>{{ 'Frontdesk:LateCheckOutConflictTitle' | abpLocalization }}</span>
+          </div>
+
+          <div class="conflict-item" *ngFor="let c of p.conflicts">
+            <ng-container *ngIf="c.conflictType === 'NextBooking'; else closureTpl">
+              <div class="conflict-desc">
+                {{
+                  'Frontdesk:LateCheckOutConflictNextBooking'
+                    | abpLocalization
+                      : c.roomNumber
+                      : (c.nextBookingCode || '')
+                      : (c.nextGuestFullName || '')
+                      : ((c.nextPlannedCheckInDateTime | date:'HH:mm dd/MM') || '')
+                }}
+              </div>
+
+              <div *ngIf="c.replacementRooms.length > 0; else noRepTpl" class="reassign-row">
+                <div class="flex-1">
+                  <bh-searchable-select
+                    [options]="replacementOptions(c)"
+                    [placeholder]="'Frontdesk:LateCheckOutReplacementRoomLabel' | abpLocalization"
+                    [ngModel]="selectedReplacementMap()[conflictKey(c)] || ''"
+                    (ngModelChange)="setReplacementRoom(c, $event)">
+                  </bh-searchable-select>
+                </div>
+                <button
+                  type="button"
+                  class="btn-reassign"
+                  [disabled]="!selectedReplacementMap()[conflictKey(c)] || isReassigningKey() === conflictKey(c)"
+                  (click)="reassignNextBooking(c)">
+                  {{ 'Frontdesk:LateCheckOutReassignNextButton' | abpLocalization }}
+                </button>
+              </div>
+              <ng-template #noRepTpl>
+                <div class="no-rep">{{ 'Frontdesk:LateCheckOutNoReplacementRoom' | abpLocalization }}</div>
+              </ng-template>
+            </ng-container>
+
+            <ng-template #closureTpl>
+              <div class="conflict-desc">
+                {{ 'Frontdesk:LateCheckOutConflictClosure' | abpLocalization : c.roomNumber : (c.closureReason || '') }}
+              </div>
+            </ng-template>
+          </div>
+        </div>
+
+        <!-- Fee Summary -->
+        <div class="summary-card mb-3">
+          <div class="s-row">
+            <span>{{ 'Frontdesk:LateCheckOutExistingFeeLabel' | abpLocalization }}</span>
+            <strong>{{ p.existingLateCheckOutFee | number }} ₫</strong>
+          </div>
+          <div class="s-row">
+            <span>{{ 'Frontdesk:LateCheckOutFeeLabel' | abpLocalization }}</span>
+            <strong>{{ p.calculatedTotalLateCheckOutFee | number }} ₫</strong>
+          </div>
+          <div class="s-row highlight">
+            <span>{{ 'Frontdesk:LateCheckOutDeltaFeeLabel' | abpLocalization }}</span>
+            <strong>+{{ effectiveDeltaFee() | number }} ₫</strong>
+          </div>
+          <div class="s-row">
+            <span>{{ 'Frontdesk:TotalAmount' | abpLocalization }}</span>
+            <strong>{{ (p.projectedTotalAmount - (p.calculatedDeltaFee - effectiveDeltaFee())) | number }} ₫</strong>
+          </div>
+          <div class="s-row">
+            <span>{{ 'Frontdesk:OutstandingAmount' | abpLocalization }}</span>
+            <strong>{{ Math.max(0, p.projectedOutstandingAmount - (p.calculatedDeltaFee - effectiveDeltaFee())) | number }} ₫</strong>
+          </div>
+        </div>
+
+        <!-- Hybrid Waiver -->
+        <ng-container *ngIf="p.calculatedDeltaFee > 0 || hasApprovedWaiverTicket()">
+          <div *ngIf="hasApprovedWaiverTicket()" class="alert-approved mb-2">
+            <i class="fa-solid fa-circle-check"></i>
+            <span>{{ 'Frontdesk:EarlyCheckInTicketApprovedBanner' | abpLocalization : (p.latestApprovalTicket?.reviewedByManagerName || '') }}</span>
+          </div>
+
+          <ng-container *ngIf="!hasApprovedWaiverTicket() && p.calculatedDeltaFee > 0">
+            <div *ngIf="p.canWaiveFee; else reqTicketTpl" class="mb-2">
+              <label class="check-row">
+                <input type="checkbox" [ngModel]="waiveFee()" (ngModelChange)="waiveFee.set($event)" />
+                <span>{{ 'Frontdesk:CheckOutWaiveToggleLabel' | abpLocalization }}</span>
+              </label>
+              <div *ngIf="waiveFee()" class="mt-2">
+                <label class="form-label">
+                  {{ 'Frontdesk:CheckOutWaiveReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+                </label>
+                <textarea
+                  rows="2"
+                  class="form-control"
+                  [placeholder]="'Frontdesk:CheckOutWaiveReasonPlaceholder' | abpLocalization"
+                  [ngModel]="waiveReason()"
+                  (ngModelChange)="waiveReason.set($event)"></textarea>
+              </div>
+            </div>
+            <ng-template #reqTicketTpl>
+              <button type="button" class="btn-waiver mb-2" (click)="isApprovalModalOpen.set(true)">
+                <i class="fa-solid fa-file-signature"></i>
+                {{ 'Frontdesk:CheckOutRequestWaiverButton' | abpLocalization }}
+              </button>
+            </ng-template>
+          </ng-container>
+
+          <label *ngIf="effectiveDeltaFee() > 0" class="check-row">
+            <input type="checkbox" [ngModel]="guestConfirmedFee()" (ngModelChange)="guestConfirmedFee.set($event)" />
+            <span>{{ 'Frontdesk:CheckOutGuestConfirmLabel' | abpLocalization }} <span class="text-danger">*</span></span>
+          </label>
+        </ng-container>
+      </ng-container>
+    </div>
+
+    <div class="lco-footer">
+      <button type="button" class="btn-secondary" [disabled]="isSubmitting()" (click)="close()">
+        {{ 'Common:Cancel' | abpLocalization }}
+      </button>
+      <button type="button" class="btn-primary" [disabled]="!canApprove()" (click)="approveLateCheckOut()">
+        <i class="fa-solid fa-check"></i>
+        {{ 'Frontdesk:LateCheckOutApproveButton' | abpLocalization }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<bh-frontdesk-approval-modal
+  *ngIf="isApprovalModalOpen() && hotelId && bookingId"
+  [isOpen]="isApprovalModalOpen()"
+  [hotelId]="hotelId"
+  [bookingId]="bookingId"
+  [roomNumber]="roomNumbers"
+  [presetTicketType]="LateCheckOutTicketType"
+  [presetAmount]="preview()?.calculatedDeltaFee || 0"
+  [lockTicketType]="true"
+  (close)="isApprovalModalOpen.set(false)"
+  (submitted)="onApprovalTicketSubmitted()">
+</bh-frontdesk-approval-modal>

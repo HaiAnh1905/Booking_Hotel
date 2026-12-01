@@ -25,6 +25,12 @@ export const FRONTDESK_ROUTES: Routes = [
           import('./room-rack/room-rack.component').then(c => c.RoomRackComponent),
       },
       {
+        path: 'room-timeline',
+        loadComponent: () =>
+          import('./room-timeline/room-timeline.component').then(c => c.RoomTimelineComponent),
+        data: { portalMode: 'frontdesk' },
+      },
+      {
         path: 'reservations',
         loadComponent: () =>
           import('./reservations/frontdesk-reservations.component').then(c => c.FrontdeskReservationsComponent),
@@ -55,6 +61,7 @@ export const FRONTDESK_ROUTES: Routes = [
       { path: 'folios', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'frontdesk/dashboard', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'frontdesk/room-rack', redirectTo: 'room-rack', pathMatch: 'full' },
+      { path: 'frontdesk/room-timeline', redirectTo: 'room-timeline', pathMatch: 'full' },
       { path: 'frontdesk/reservations', redirectTo: 'reservations', pathMatch: 'full' },
       { path: 'frontdesk/guests', redirectTo: 'guests', pathMatch: 'full' },
       { path: 'frontdesk/check-in-out', redirectTo: 'check-in-out', pathMatch: 'full' },

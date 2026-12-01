@@ -29,6 +29,9 @@ public class FrontdeskRoomBookingSummaryDto
     public PaymentStatus PaymentStatus { get; set; }
     public decimal TotalAmount { get; set; }
     public decimal DepositAmount { get; set; }
+    public decimal TotalPaidAmount { get; set; }
+    public decimal OutstandingAmount { get; set; }
+    public int RoomsCount { get; set; } = 1;
     public int GuestCount { get; set; }
     public bool IsIdentityVerified { get; set; }
 }

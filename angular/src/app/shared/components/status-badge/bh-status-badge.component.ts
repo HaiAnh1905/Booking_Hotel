@@ -22,8 +22,10 @@ import { StatusBadgeVariant } from '../../models/ui-models';
       <span class="badge-text">
         @if (textKey) {
           {{ textKey | abpLocalization }}
-        } @else {
+        } @else if (text) {
           {{ text }}
+        } @else {
+          <ng-content></ng-content>
         }
       </span>
     </span>

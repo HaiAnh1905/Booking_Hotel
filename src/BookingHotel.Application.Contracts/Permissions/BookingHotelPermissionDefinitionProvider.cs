@@ -59,6 +59,8 @@ public class BookingHotelPermissionDefinitionProvider : PermissionDefinitionProv
         bookingsPermission.AddChild(BookingHotelPermissions.Bookings.AssignRoom, L("Permission:Bookings.AssignRoom"), multiTenancySide: MultiTenancySides.Tenant);
         bookingsPermission.AddChild(BookingHotelPermissions.Bookings.CheckIn, L("Permission:Bookings.CheckIn"), multiTenancySide: MultiTenancySides.Tenant);
         bookingsPermission.AddChild(BookingHotelPermissions.Bookings.CheckOut, L("Permission:Bookings.CheckOut"), multiTenancySide: MultiTenancySides.Tenant);
+        bookingsPermission.AddChild(BookingHotelPermissions.Bookings.ExtendStay, L("Permission:Bookings.ExtendStay"), multiTenancySide: MultiTenancySides.Tenant);
+        bookingsPermission.AddChild(BookingHotelPermissions.Bookings.AllowCheckoutWithOutstandingBalance, L("Permission:Bookings.AllowCheckoutWithOutstandingBalance"), multiTenancySide: MultiTenancySides.Tenant);
         bookingsPermission.AddChild(BookingHotelPermissions.Bookings.Cancel, L("Permission:Bookings.Cancel"), multiTenancySide: MultiTenancySides.Both);
         bookingsPermission.AddChild(BookingHotelPermissions.Bookings.ApproveException, L("Permission:Bookings.ApproveException"), multiTenancySide: MultiTenancySides.Tenant);
 

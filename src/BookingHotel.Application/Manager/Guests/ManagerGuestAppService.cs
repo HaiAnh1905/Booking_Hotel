@@ -24,6 +24,7 @@ public class ManagerGuestAppService : ManagerAppServiceBase, IManagerGuestAppSer
     private readonly IRepository<Room, Guid> _roomRepository;
     private readonly IRepository<RoomType, Guid> _roomTypeRepository;
     private readonly IdentityUserManager _userManager;
+    private readonly FrontdeskStayDomainService _stayDomainService;
 
     public ManagerGuestAppService(
         IRepository<UserHotelAssignment, Guid> userHotelAssignmentRepository,
@@ -32,7 +33,8 @@ public class ManagerGuestAppService : ManagerAppServiceBase, IManagerGuestAppSer
         IRepository<RoomAssignment, Guid> roomAssignmentRepository,
         IRepository<Room, Guid> roomRepository,
         IRepository<RoomType, Guid> roomTypeRepository,
-        IdentityUserManager userManager)
+        IdentityUserManager userManager,
+        FrontdeskStayDomainService stayDomainService)
         : base(userHotelAssignmentRepository)
     {
         _bookingRepository = bookingRepository;
@@ -41,6 +43,7 @@ public class ManagerGuestAppService : ManagerAppServiceBase, IManagerGuestAppSer
         _roomRepository = roomRepository;
         _roomTypeRepository = roomTypeRepository;
         _userManager = userManager;
+        _stayDomainService = stayDomainService;
     }
 
     public async Task<PagedResultDto<ManagerGuestDto>> GetListAsync(Guid hotelId, string? keyword = null, int skipCount = 0, int maxResultCount = 20)
@@ -123,26 +126,42 @@ public class ManagerGuestAppService : ManagerAppServiceBase, IManagerGuestAppSer
         }
 
         var bookingIds = bookings.Select(b => b.Id).ToList();
-        var assignments = await _roomAssignmentRepository.GetListAsync(a => bookingIds.Contains(a.BookingId) && a.IsActive);
+        var assignments = bookingIds.Count > 0
+            ? await _roomAssignmentRepository.GetListAsync(a => bookingIds.Contains(a.BookingId))
+            : new List<RoomAssignment>();
+        var assignmentsByBooking = assignments.GroupBy(a => a.BookingId).ToDictionary(g => g.Key, g => g.ToList());
         var roomIds = assignments.Select(a => a.RoomId).Distinct().ToList();
-        var rooms = await _roomRepository.GetListAsync(r => roomIds.Contains(r.Id));
+        var rooms = roomIds.Count > 0 ? await _roomRepository.GetListAsync(r => roomIds.Contains(r.Id)) : new List<Room>();
+        var roomDict = rooms.ToDictionary(r => r.Id);
 
-        var roomTypeIds = assignments.Select(a => a.RoomTypeId).Distinct().ToList();
-        var roomTypes = await _roomTypeRepository.GetListAsync(rt => roomTypeIds.Contains(rt.Id));
+        var roomTypeIds = assignments.Select(a => a.RoomTypeId)
+            .Concat(bookings.Where(b => b.RoomTypeId.HasValue).Select(b => b.RoomTypeId!.Value))
+            .Distinct()
+            .ToList();
+        var roomTypes = roomTypeIds.Count > 0 ? await _roomTypeRepository.GetListAsync(rt => roomTypeIds.Contains(rt.Id)) : new List<RoomType>();
 
         var result = new List<GuestStayHistoryDto>();
         foreach (var b in bookings.OrderByDescending(x => x.CheckInDate))
         {
-            var assignment = assignments.FirstOrDefault(a => a.BookingId == b.Id);
-            var room = assignment != null ? rooms.FirstOrDefault(r => r.Id == assignment.RoomId) : null;
-            var roomType = assignment != null ? roomTypes.FirstOrDefault(rt => rt.Id == assignment.RoomTypeId) : null;
+            assignmentsByBooking.TryGetValue(b.Id, out var bAssigns);
+            var displayAssigns = _stayDomainService.ResolveDisplayAssignments(b, bAssigns);
+            var roomNumbers = displayAssigns
+                .Select(a => roomDict.TryGetValue(a.RoomId, out var rm) ? rm.RoomNumber : null)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var latestAssign = displayAssigns.FirstOrDefault() ?? bAssigns?.OrderByDescending(a => a.LastModificationTime ?? a.CreationTime).FirstOrDefault();
+            var resolvedRoomTypeId = b.RoomTypeId ?? latestAssign?.RoomTypeId;
+            var roomType = resolvedRoomTypeId.HasValue ? roomTypes.FirstOrDefault(rt => rt.Id == resolvedRoomTypeId.Value) : null;
 
             result.Add(new GuestStayHistoryDto
             {
                 BookingId = b.Id,
                 BookingCode = b.BookingCode,
                 RoomTypeName = roomType?.Name ?? "Standard",
-                RoomNumber = room?.RoomNumber,
+                RoomNumber = roomNumbers.Count > 0 ? string.Join(", ", roomNumbers) : null,
                 CheckInDate = b.CheckInDate,
                 CheckOutDate = b.CheckOutDate,
                 TotalAmount = b.TotalAmount,

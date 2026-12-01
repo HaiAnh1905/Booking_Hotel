@@ -68,6 +68,12 @@
           (click)="toggleViewMode('table')">
           <i class="fa-solid fa-list-ul"></i> {{ 'RoomRack:TableMode' | abpLocalization }}
         </button>
+        <a
+          routerLink="/frontdesk/room-timeline"
+          class="toggle-btn"
+          style="text-decoration: none;">
+          <i class="fa-solid fa-timeline"></i> {{ 'Frontdesk:SwitchToTimeline' | abpLocalization }}
+        </a>
       </div>
     </div>
   </div>
@@ -90,6 +96,23 @@
         [class.active]="selectedFloor() === floor"
         (click)="setFloorFilter(floor)">
         {{ 'RoomRack:FloorX' | abpLocalization: (floor + '') }}
+      </button>
+    </div>
+
+    <div class="filter-group" *ngIf="viewMode() === 'grid'">
+      <button
+        type="button"
+        class="filter-chip"
+        [class.active]="groupBy() === 'floor'"
+        (click)="setGroupBy('floor')">
+        <i class="fa-solid fa-building me-1"></i> {{ 'RoomRack:Floor' | abpLocalization }}
+      </button>
+      <button
+        type="button"
+        class="filter-chip"
+        [class.active]="groupBy() === 'roomType'"
+        (click)="setGroupBy('roomType')">
+        <i class="fa-solid fa-bed me-1"></i> {{ 'RoomRack:ColRoomType' | abpLocalization }}
       </button>
     </div>
 
@@ -116,60 +139,83 @@
     </bh-empty-state>
   </div>
 
-  <!-- 1. Grid View (Read-Only + Quick Detail Drawer) -->
-  <div *ngIf="!isLoading() && filteredRooms().length > 0 && viewMode() === 'grid'" class="room-matrix-grid">
-    <div
-      *ngFor="let room of filteredRooms()"
-      class="room-card clickable-card"
-      [ngClass]="getStatusCssClass(room.rackStatus)"
-      (click)="openRoomDetail(room)">
-
-      <div class="card-head">
-        <span class="room-number">{{ room.roomNumber }}</span>
-        <span class="room-floor">T{{ room.floor }}</span>
-      </div>
-
-      <div class="card-type-row">
-        <span class="type-name text-truncate">{{ room.roomTypeName }}</span>
-      </div>
-
-      <div class="card-body">
-        <div *ngIf="room.rackStatus === RackStatus.Occupied" class="guest-info">
-          <span class="guest-name">
-            <i class="fa-solid fa-user-check"></i> {{ room.currentBooking?.guestFullName || ('Frontdesk:RackStatusOccupied' | abpLocalization) }}
-          </span>
-          <span class="date-range" *ngIf="room.currentBooking">
-            {{ room.currentBooking.checkInDate | date:'dd/MM' }} → {{ room.currentBooking.checkOutDate | date:'dd/MM' }}
-          </span>
+  <!-- 1. Grid View (Grouped by Room Type or Floor + Quick Detail Drawer) -->
+  <div *ngIf="!isLoading() && filteredRooms().length > 0 && viewMode() === 'grid'" class="room-groups-stack">
+    <section *ngFor="let group of groupedRooms()" class="room-group-section">
+      <div class="room-group-header">
+        <div class="group-title-wrap">
+          <i class="fa-solid" [ngClass]="groupBy() === 'floor' ? 'fa-layer-group' : 'fa-bed'"></i>
+          <h3 class="group-title">{{ group.title }}</h3>
+          <span class="group-count-pill">{{ 'RoomRack:TotalRooms' | abpLocalization: (group.rooms.length + '') }}</span>
         </div>
-
-        <div *ngIf="room.rackStatus === RackStatus.Reserved" class="reserved-info">
-          <span class="guest-name">
-            <i class="fa-solid fa-calendar-check"></i> {{ room.currentBooking?.guestFullName || ('Frontdesk:RackStatusReserved' | abpLocalization) }}
+        <div class="group-meta-pills">
+          <span class="meta-pill meta-ready" *ngIf="group.readyCount > 0">
+            {{ 'Frontdesk:RackReadyCount' | abpLocalization: (group.readyCount + '') }}
           </span>
-          <span class="date-range" *ngIf="room.currentBooking">
-            {{ room.currentBooking.checkInDate | date:'dd/MM' }} → {{ room.currentBooking.checkOutDate | date:'dd/MM' }}
-          </span>
-        </div>
-
-        <div *ngIf="room.rackStatus === RackStatus.Ready" class="available-info">
-          <span class="ready-badge"><i class="fa-solid fa-circle-check"></i> {{ 'Frontdesk:RackStatusReady' | abpLocalization }}</span>
-        </div>
-
-        <div *ngIf="room.rackStatus === RackStatus.NotReady" class="dirty-info">
-          <span class="dirty-badge"><i class="fa-solid fa-clock"></i> {{ 'Frontdesk:RackStatusNotReady' | abpLocalization }}</span>
-        </div>
-
-        <div *ngIf="room.rackStatus === RackStatus.Unavailable" class="unavailable-info">
-          <span class="unavail-badge">
-            <i class="fa-solid fa-triangle-exclamation"></i> {{ 'Frontdesk:RackStatusUnavailable' | abpLocalization }}
-          </span>
-          <span class="unavail-reason text-truncate" *ngIf="room.unavailableReason" [title]="room.unavailableReason">
-            {{ room.unavailableReason }}
+          <span class="meta-pill meta-occ" *ngIf="group.occupiedCount > 0">
+            {{ 'Frontdesk:RackOccupiedCount' | abpLocalization: (group.occupiedCount + '') }}
           </span>
         </div>
       </div>
-    </div>
+
+      <div class="room-matrix-grid">
+        <div
+          *ngFor="let room of group.rooms"
+          class="room-card clickable-card"
+          [ngClass]="getStatusCssClass(room.rackStatus)"
+          (click)="openRoomDetail(room)">
+
+          <div class="card-head">
+            <span class="room-number">{{ room.roomNumber }}</span>
+            <span *ngIf="(room.currentBooking?.roomsCount ?? 1) > 1" class="room-floor" style="background: #dbeafe; color: #1d4ed8;">
+              {{ 'Frontdesk:AssignedProgress' | abpLocalization: (room.currentBooking!.roomsCount + ''): (room.currentBooking!.roomsCount + '') }}
+            </span>
+            <span class="room-floor">T{{ room.floor }}</span>
+          </div>
+
+          <div class="card-type-row">
+            <span class="type-name text-truncate">{{ room.roomTypeName }}</span>
+          </div>
+
+          <div class="card-body">
+            <div *ngIf="room.rackStatus === RackStatus.Occupied" class="guest-info">
+              <span class="guest-name">
+                <i class="fa-solid fa-user-check"></i> {{ room.currentBooking?.guestFullName || ('Frontdesk:RackStatusOccupied' | abpLocalization) }}
+              </span>
+              <span class="date-range" *ngIf="room.currentBooking">
+                {{ room.currentBooking.checkInDate | date:'dd/MM' }} → {{ room.currentBooking.checkOutDate | date:'dd/MM' }}
+              </span>
+            </div>
+
+            <div *ngIf="room.rackStatus === RackStatus.Reserved" class="reserved-info">
+              <span class="guest-name">
+                <i class="fa-solid fa-calendar-check"></i> {{ room.currentBooking?.guestFullName || ('Frontdesk:RackStatusReserved' | abpLocalization) }}
+              </span>
+              <span class="date-range" *ngIf="room.currentBooking">
+                {{ room.currentBooking.checkInDate | date:'dd/MM' }} → {{ room.currentBooking.checkOutDate | date:'dd/MM' }}
+              </span>
+            </div>
+
+            <div *ngIf="room.rackStatus === RackStatus.Ready" class="available-info">
+              <span class="ready-badge"><i class="fa-solid fa-circle-check"></i> {{ 'Frontdesk:RackStatusReady' | abpLocalization }}</span>
+            </div>
+
+            <div *ngIf="room.rackStatus === RackStatus.NotReady" class="dirty-info">
+              <span class="dirty-badge"><i class="fa-solid fa-clock"></i> {{ 'Frontdesk:RackStatusNotReady' | abpLocalization }}</span>
+            </div>
+
+            <div *ngIf="room.rackStatus === RackStatus.Unavailable" class="unavailable-info">
+              <span class="unavail-badge">
+                <i class="fa-solid fa-triangle-exclamation"></i> {{ 'Frontdesk:RackStatusUnavailable' | abpLocalization }}
+              </span>
+              <span class="unavail-reason text-truncate" *ngIf="room.unavailableReason" [title]="room.unavailableReason">
+                {{ room.unavailableReason }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </div>
 
   <!-- 2. Table View -->
@@ -182,40 +228,80 @@
 
       <ng-template #cellTemplate let-item let-column="column">
         <ng-container *ngIf="column.field === 'roomNumber'">
-          <span class="font-bold text-dark">{{ item.roomNumber }}</span>
+          <button type="button" class="tbl-room-num-btn" (click)="openRoomDetail(item)">
+            {{ item.roomNumber }}
+          </button>
         </ng-container>
         <ng-container *ngIf="column.field === 'roomTypeName'">
-          <span>{{ item.roomTypeName }}</span>
+          <div class="tbl-primary-text">{{ item.roomTypeName }}</div>
+          <div class="tbl-sub-text" *ngIf="item.maxOccupancy > 0 || item.sizeSquareMeters > 0">
+            <span *ngIf="item.maxOccupancy > 0">{{ 'Frontdesk:GuestCountValue' | abpLocalization: (item.maxOccupancy + '') }}</span>
+            <span *ngIf="item.maxOccupancy > 0 && item.sizeSquareMeters > 0"> · </span>
+            <span *ngIf="item.sizeSquareMeters > 0">{{ item.sizeSquareMeters }} m²</span>
+          </div>
         </ng-container>
         <ng-container *ngIf="column.field === 'floor'">
-          <span>{{ 'RoomRack:FloorX' | abpLocalization: (item.floor + '') }}</span>
+          <span class="tbl-floor-chip">{{ 'RoomRack:FloorX' | abpLocalization: (item.floor + '') }}</span>
         </ng-container>
         <ng-container *ngIf="column.field === 'rackStatus'">
-          <bh-status-badge [variant]="getBadgeVariant(item.rackStatus)">
-            {{ getStatusText(item.rackStatus) }}
+          <bh-status-badge [variant]="getBadgeVariant(item.rackStatus)" [isDot]="true" [text]="getStatusText(item.rackStatus)">
           </bh-status-badge>
         </ng-container>
         <ng-container *ngIf="column.field === 'guestName'">
-          <span>{{ item.currentBooking?.guestFullName || '—' }}</span>
+          <ng-container *ngIf="item.currentBooking as bk; else noGuestTpl">
+            <div class="tbl-primary-text">{{ bk.guestFullName }}</div>
+            <div class="tbl-sub-text">
+              <span class="tbl-code">{{ bk.bookingCode }}</span> · {{ bk.checkInDate | date:'dd/MM' }} → {{ bk.checkOutDate | date:'dd/MM' }}
+            </div>
+          </ng-container>
+          <ng-template #noGuestTpl>
+            <span class="tbl-muted">—</span>
+          </ng-template>
         </ng-container>
         <ng-container *ngIf="column.field === 'actions'">
           <div class="table-actions-row">
-            <button type="button" class="action-btn text-dark" (click)="openRoomDetail(item)">
-              <i class="fa-solid fa-eye"></i>
-            </button>
             <button
               *ngIf="item.currentBooking?.bookingStatus === BookingStatus.Confirmed"
               type="button"
-              class="action-btn text-success"
+              class="tbl-action-pill tbl-action-checkin"
+              [disabled]="!canCheckInNow(item.currentBooking!.checkInDate, item.currentBooking!.checkOutDate)"
+              [title]="!canCheckInNow(item.currentBooking!.checkInDate, item.currentBooking!.checkOutDate) ? ('Frontdesk:CheckInNotYetAvailable' | abpLocalization: formatDateShort(item.currentBooking!.checkInDate)) : ''"
               (click)="goToCheckIn(item.currentBooking!.bookingId)">
-              {{ 'RoomRack:CheckInAction' | abpLocalization }}
+              <i class="fa-solid fa-user-check"></i>
+              <span>{{ 'RoomRack:CheckInAction' | abpLocalization }}</span>
+            </button>
+            <button
+              *ngIf="canExtendStay(item)"
+              type="button"
+              class="tbl-action-pill tbl-action-swap"
+              [title]="'Frontdesk:ActionExtendStay' | abpLocalization"
+              (click)="openExtendStayModal(item)">
+              <i class="fa-solid fa-calendar-plus"></i>
+              <span>{{ 'Frontdesk:ActionExtendStay' | abpLocalization }}</span>
             </button>
             <button
               *ngIf="item.currentBooking?.bookingStatus === BookingStatus.CheckedIn"
               type="button"
-              class="action-btn text-danger"
-              (click)="goToCheckOut(item.currentBooking!.bookingId)">
-              {{ 'RoomRack:CheckOutAction' | abpLocalization }}
+              class="tbl-action-pill tbl-action-checkout"
+              (click)="openCheckOutModal(item)">
+              <i class="fa-solid fa-door-open"></i>
+              <span>{{ 'RoomRack:CheckOutAction' | abpLocalization }}</span>
+            </button>
+            <button
+              *ngIf="item.currentBooking && canChangeRoom(item.currentBooking.bookingStatus)"
+              type="button"
+              class="tbl-action-pill tbl-action-swap"
+              [title]="'Frontdesk:ActionAssignRoom' | abpLocalization"
+              (click)="openChangeRoomModal(item)">
+              <i class="fa-solid fa-right-left"></i>
+              <span>{{ 'Frontdesk:ActionAssignRoom' | abpLocalization }}</span>
+            </button>
+            <button
+              type="button"
+              class="tbl-icon-btn"
+              [title]="'Frontdesk:ViewReservation' | abpLocalization"
+              (click)="openRoomDetail(item)">
+              <i class="fa-solid fa-eye"></i>
             </button>
           </div>
         </ng-container>
@@ -312,21 +398,58 @@
           <span>{{ 'Frontdesk:TotalAmount' | abpLocalization }}</span>
           <strong>{{ booking.totalAmount | number }} ₫</strong>
         </div>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:TotalPaidAmount' | abpLocalization }}</span>
+          <strong class="text-success">{{ (booking.totalPaidAmount ?? 0) | number }} ₫</strong>
+        </div>
+        <div class="info-row">
+          <span>{{ 'Frontdesk:OutstandingAmount' | abpLocalization }}</span>
+          <strong [class.text-danger]="(booking.outstandingAmount ?? 0) > 0">{{ (booking.outstandingAmount ?? 0) | number }} ₫</strong>
+        </div>
 
         <div class="drawer-actions">
           <button
             *ngIf="booking.bookingStatus === BookingStatus.Confirmed"
             type="button"
             class="drawer-btn primary"
+            [disabled]="!canCheckInNow(booking.checkInDate, booking.checkOutDate)"
+            [title]="!canCheckInNow(booking.checkInDate, booking.checkOutDate) ? ('Frontdesk:CheckInNotYetAvailable' | abpLocalization: formatDateShort(booking.checkInDate)) : ''"
             (click)="goToCheckIn(booking.bookingId)">
             <i class="fa-solid fa-user-check"></i> {{ 'Frontdesk:GoToCheckIn' | abpLocalization }}
+          </button>
+          <div
+            *ngIf="booking.bookingStatus === BookingStatus.Confirmed && !canCheckInNow(booking.checkInDate, booking.checkOutDate)"
+            style="font-size: 0.78rem; color: #64748b; text-align: center; margin-top: -4px;">
+            <i class="fa-solid fa-lock me-1"></i>
+            {{ 'Frontdesk:CheckInNotYetAvailable' | abpLocalization : formatDateShort(booking.checkInDate) }}
+          </div>
+          <button
+            *ngIf="canExtendStay(room)"
+            type="button"
+            class="drawer-btn primary"
+            (click)="openExtendStayModal(room)">
+            <i class="fa-solid fa-calendar-plus"></i> {{ 'Frontdesk:ActionExtendStay' | abpLocalization }}
+          </button>
+          <button
+            *ngIf="booking.bookingStatus === BookingStatus.CheckedIn"
+            type="button"
+            class="drawer-btn primary"
+            (click)="openAddRoomModal(room)">
+            <i class="fa-solid fa-door-open"></i> {{ 'Frontdesk:AddRoomButton' | abpLocalization }}
           </button>
           <button
             *ngIf="booking.bookingStatus === BookingStatus.CheckedIn"
             type="button"
             class="drawer-btn danger"
-            (click)="goToCheckOut(booking.bookingId)">
+            (click)="openCheckOutModal(room)">
             <i class="fa-solid fa-door-open"></i> {{ 'Frontdesk:GoToCheckOut' | abpLocalization }}
+          </button>
+          <button
+            *ngIf="canChangeRoom(booking.bookingStatus)"
+            type="button"
+            class="drawer-btn secondary"
+            (click)="openChangeRoomModal()">
+            <i class="fa-solid fa-right-left"></i> {{ 'Frontdesk:ActionAssignRoom' | abpLocalization }}
           </button>
           <button
             type="button"
@@ -378,4 +501,67 @@
       </div>
     </div>
   </aside>
+
+  <!-- Change Room Modal -->
+  <bh-modal
+    [isOpen]="isChangeRoomModalOpen()"
+    [config]="changeRoomModalConfig"
+    [busy]="isChangingRoom()"
+    (confirm)="submitChangeRoom()"
+    (cancel)="isChangeRoomModalOpen.set(false)">
+    <div class="modal-form">
+      <div *ngIf="isLoadingAvailableRooms()" style="padding: 12px 0; text-align: center;">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+      <ng-container *ngIf="!isLoadingAvailableRooms()">
+        <label class="form-label">
+          {{ 'Frontdesk:SelectAvailableRoom' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+        <div *ngIf="availableRoomsForChange().length === 0" class="empty-linked">
+          {{ 'Frontdesk:NoAvailableRooms' | abpLocalization }}
+        </div>
+        <bh-searchable-select
+          *ngIf="availableRoomsForChange().length > 0"
+          [options]="changeRoomOptions()"
+          [ngModel]="selectedNewRoomId()"
+          (ngModelChange)="selectedNewRoomId.set($event)">
+        </bh-searchable-select>
+      </ng-container>
+    </div>
+  </bh-modal>
+
+  <!-- Extend Stay Modal (RM-017) -->
+  <bh-frontdesk-extend-stay-modal
+    [isOpen]="isExtendStayModalOpen()"
+    [hotelId]="propertyService.currentHotelId()"
+    [bookingId]="extendStayTarget()?.id ?? null"
+    [bookingCode]="extendStayTarget()?.bookingCode ?? ''"
+    [guestFullName]="extendStayTarget()?.guestFullName ?? ''"
+    [currentCheckOutDate]="extendStayTarget()?.checkOutDate ?? ''"
+    (closed)="isExtendStayModalOpen.set(false)"
+    (extended)="onStayExtended()"
+    (openConflictBooking)="onOpenConflictBooking($event)">
+  </bh-frontdesk-extend-stay-modal>
+
+  <!-- Check-out Modal with Outstanding Balance Guard (RM-017) -->
+  <bh-frontdesk-checkout-modal
+    [isOpen]="isCheckOutModalOpen()"
+    [hotelId]="propertyService.currentHotelId()"
+    [target]="checkOutTarget()"
+    (closed)="isCheckOutModalOpen.set(false)"
+    (checkedOut)="onCheckedOut()"
+    (collectPaymentRequested)="onCollectPaymentFromCheckout($event)">
+  </bh-frontdesk-checkout-modal>
+
+  <!-- Add Room to In-House Stay Modal (RM-021) -->
+  <bh-frontdesk-add-room-modal
+    [isOpen]="isAddRoomModalOpen()"
+    [hotelId]="propertyService.currentHotelId()"
+    [bookingId]="addRoomTarget()?.id ?? null"
+    [bookingCode]="addRoomTarget()?.bookingCode ?? ''"
+    [guestFullName]="addRoomTarget()?.guestFullName ?? ''"
+    [currentCheckOutDate]="addRoomTarget()?.checkOutDate ?? ''"
+    (closed)="isAddRoomModalOpen.set(false)"
+    (added)="onRoomAdded()">
+  </bh-frontdesk-add-room-modal>
 </div>

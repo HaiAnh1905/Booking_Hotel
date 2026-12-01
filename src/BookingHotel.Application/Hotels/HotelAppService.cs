@@ -3,13 +3,17 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using BookingHotel.Common.Cloudinary;
 using BookingHotel.Hotels.Dtos;
 using BookingHotel.Identity;
+using BookingHotel.Manager.Hotels;
 using BookingHotel.Permissions;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
+using Volo.Abp.Authorization;
+using Volo.Abp.Content;
 using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Identity;
@@ -24,23 +28,29 @@ public class HotelAppService : ApplicationService, IHotelAppService
     private static readonly Regex CodeRegex = new("^[A-Z0-9\\-_]{3,20}$", RegexOptions.Compiled);
 
     private readonly IRepository<Hotel, Guid> _hotelRepository;
+    private readonly IRepository<HotelImage, Guid> _hotelImageRepository;
     private readonly IRepository<HotelSuspensionRecord, Guid> _suspensionRecordRepository;
     private readonly IRepository<UserHotelAssignment, Guid> _assignmentRepository;
     private readonly IdentityUserManager _userManager;
     private readonly IRepository<IdentityUser, Guid> _userRepository;
+    private readonly ICloudinaryImageService _cloudinaryImageService;
 
     public HotelAppService(
         IRepository<Hotel, Guid> hotelRepository,
+        IRepository<HotelImage, Guid> hotelImageRepository,
         IRepository<HotelSuspensionRecord, Guid> suspensionRecordRepository,
         IRepository<UserHotelAssignment, Guid> assignmentRepository,
         IdentityUserManager userManager,
-        IRepository<IdentityUser, Guid> userRepository)
+        IRepository<IdentityUser, Guid> userRepository,
+        ICloudinaryImageService cloudinaryImageService)
     {
         _hotelRepository = hotelRepository;
+        _hotelImageRepository = hotelImageRepository;
         _suspensionRecordRepository = suspensionRecordRepository;
         _assignmentRepository = assignmentRepository;
         _userManager = userManager;
         _userRepository = userRepository;
+        _cloudinaryImageService = cloudinaryImageService;
     }
 
     [Authorize(BookingHotelPermissions.Hotels.Default)]
@@ -520,6 +530,235 @@ public class HotelAppService : ApplicationService, IHotelAppService
         }
 
         return await AsyncExecuter.AnyAsync(query.Where(h => h.Name.ToLower() == trimmed));
+    }
+
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public async Task<List<HotelImageDto>> GetImagesAsync(Guid hotelId)
+    {
+        await _hotelRepository.GetAsync(hotelId);
+        var images = await _hotelImageRepository.GetListAsync(x => x.HotelId == hotelId);
+        return images
+            .OrderByDescending(x => x.IsPrimary)
+            .ThenBy(x => x.SortOrder)
+            .ThenBy(x => x.CreationTime)
+            .Select(MapImageDto)
+            .ToList();
+    }
+
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public async Task<HotelImageDto> UploadImageAsync(
+        Guid hotelId,
+        IRemoteStreamContent file,
+        string? caption = null,
+        bool isPrimary = false)
+    {
+        await CheckCanModifyHotelImagesAsync();
+
+        var hotel = await _hotelRepository.GetAsync(hotelId);
+        if (file == null)
+        {
+            throw new UserFriendlyException("Vui lòng chọn tệp ảnh để tải lên.");
+        }
+
+        await using var stream = file.GetStream();
+        var uploadResult = await _cloudinaryImageService.UploadHotelImageAsync(
+            stream,
+            file.FileName ?? "hotel-image.jpg",
+            hotelId);
+
+        var existingImages = await _hotelImageRepository.GetListAsync(x => x.HotelId == hotelId);
+        var shouldBePrimary = isPrimary || existingImages.Count == 0;
+
+        if (shouldBePrimary && existingImages.Count > 0)
+        {
+            foreach (var img in existingImages.Where(x => x.IsPrimary))
+            {
+                img.IsPrimary = false;
+                await _hotelImageRepository.UpdateAsync(img);
+            }
+        }
+
+        var nextSortOrder = existingImages.Count > 0
+            ? existingImages.Max(x => x.SortOrder) + 1
+            : 0;
+
+        var newImage = new HotelImage(
+            GuidGenerator.Create(),
+            hotelId,
+            uploadResult.Url,
+            uploadResult.PublicId,
+            string.IsNullOrWhiteSpace(caption) ? null : caption.Trim(),
+            shouldBePrimary,
+            nextSortOrder,
+            hotel.TenantId);
+
+        await _hotelImageRepository.InsertAsync(newImage, autoSave: true);
+        return MapImageDto(newImage);
+    }
+
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public async Task<HotelImageDto> UpdateImageAsync(Guid hotelId, Guid imageId, UpdateHotelImageDto input)
+    {
+        await CheckCanModifyHotelImagesAsync();
+
+        var image = await _hotelImageRepository.FirstOrDefaultAsync(x => x.Id == imageId && x.HotelId == hotelId);
+        if (image == null)
+        {
+            throw new EntityNotFoundException(typeof(HotelImage), imageId);
+        }
+
+        image.Caption = string.IsNullOrWhiteSpace(input.Caption) ? null : input.Caption.Trim();
+        image.SortOrder = input.SortOrder;
+
+        if (input.IsPrimary && !image.IsPrimary)
+        {
+            var otherPrimaries = await _hotelImageRepository.GetListAsync(x =>
+                x.HotelId == hotelId && x.Id != imageId && x.IsPrimary);
+            foreach (var other in otherPrimaries)
+            {
+                other.IsPrimary = false;
+                await _hotelImageRepository.UpdateAsync(other);
+            }
+
+            image.IsPrimary = true;
+        }
+        else if (!input.IsPrimary && image.IsPrimary)
+        {
+            var otherImages = await _hotelImageRepository.GetListAsync(x => x.HotelId == hotelId && x.Id != imageId);
+            if (otherImages.Count > 0)
+            {
+                image.IsPrimary = false;
+                var replacement = otherImages
+                    .OrderBy(x => x.SortOrder)
+                    .ThenBy(x => x.CreationTime)
+                    .First();
+                replacement.IsPrimary = true;
+                await _hotelImageRepository.UpdateAsync(replacement);
+            }
+        }
+
+        await _hotelImageRepository.UpdateAsync(image, autoSave: true);
+        return MapImageDto(image);
+    }
+
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public async Task<HotelImageDto> ReplaceImageAsync(
+        Guid hotelId,
+        Guid imageId,
+        IRemoteStreamContent file,
+        string? caption = null,
+        bool? isPrimary = null)
+    {
+        await CheckCanModifyHotelImagesAsync();
+
+        var image = await _hotelImageRepository.FirstOrDefaultAsync(x => x.Id == imageId && x.HotelId == hotelId);
+        if (image == null)
+        {
+            throw new EntityNotFoundException(typeof(HotelImage), imageId);
+        }
+
+        if (file == null)
+        {
+            throw new UserFriendlyException("Vui lòng chọn tệp ảnh mới.");
+        }
+
+        var oldPublicId = image.PublicId;
+
+        await using var stream = file.GetStream();
+        var uploadResult = await _cloudinaryImageService.UploadHotelImageAsync(
+            stream,
+            file.FileName ?? "hotel-image.jpg",
+            hotelId);
+
+        image.Url = uploadResult.Url;
+        image.PublicId = uploadResult.PublicId;
+
+        if (caption != null)
+        {
+            image.Caption = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
+        }
+
+        if (isPrimary == true && !image.IsPrimary)
+        {
+            var otherPrimaries = await _hotelImageRepository.GetListAsync(x =>
+                x.HotelId == hotelId && x.Id != imageId && x.IsPrimary);
+            foreach (var other in otherPrimaries)
+            {
+                other.IsPrimary = false;
+                await _hotelImageRepository.UpdateAsync(other);
+            }
+
+            image.IsPrimary = true;
+        }
+
+        await _hotelImageRepository.UpdateAsync(image, autoSave: true);
+
+        if (!string.IsNullOrWhiteSpace(oldPublicId))
+        {
+            await _cloudinaryImageService.DeleteImageAsync(oldPublicId);
+        }
+
+        return MapImageDto(image);
+    }
+
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public async Task DeleteImageAsync(Guid hotelId, Guid imageId)
+    {
+        await CheckCanModifyHotelImagesAsync();
+
+        var image = await _hotelImageRepository.FirstOrDefaultAsync(x => x.Id == imageId && x.HotelId == hotelId);
+        if (image == null)
+        {
+            throw new EntityNotFoundException(typeof(HotelImage), imageId);
+        }
+
+        var wasPrimary = image.IsPrimary;
+        var publicId = image.PublicId;
+
+        await _hotelImageRepository.DeleteAsync(image, autoSave: true);
+
+        if (wasPrimary)
+        {
+            var remaining = await _hotelImageRepository.GetListAsync(x => x.HotelId == hotelId);
+            var nextPrimary = remaining
+                .OrderBy(x => x.SortOrder)
+                .ThenBy(x => x.CreationTime)
+                .FirstOrDefault();
+            if (nextPrimary != null)
+            {
+                nextPrimary.IsPrimary = true;
+                await _hotelImageRepository.UpdateAsync(nextPrimary, autoSave: true);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(publicId))
+        {
+            await _cloudinaryImageService.DeleteImageAsync(publicId);
+        }
+    }
+
+    private async Task CheckCanModifyHotelImagesAsync()
+    {
+        var canCreate = await AuthorizationService.IsGrantedAsync(BookingHotelPermissions.Hotels.Create);
+        var canEdit = await AuthorizationService.IsGrantedAsync(BookingHotelPermissions.Hotels.Edit);
+        if (!canCreate && !canEdit)
+        {
+            throw new AbpAuthorizationException("Bạn không có quyền thêm hoặc chỉnh sửa ảnh cơ sở khách sạn.");
+        }
+    }
+
+    private static HotelImageDto MapImageDto(HotelImage image)
+    {
+        return new HotelImageDto
+        {
+            Id = image.Id,
+            HotelId = image.HotelId,
+            Url = image.Url,
+            PublicId = image.PublicId,
+            Caption = image.Caption,
+            IsPrimary = image.IsPrimary,
+            SortOrder = image.SortOrder
+        };
     }
 
     private static HotelDto MapToDto(Hotel hotel)

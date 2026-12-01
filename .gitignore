@@ -282,3 +282,6 @@ src/BookingHotel.Blazor.Server.Tiered/Logs/*
 # IdentityServer temp files
 tempkey.rsa
 tempkey.jwk
+
+# Local secrets (never commit)
+**/appsettings.secrets.json

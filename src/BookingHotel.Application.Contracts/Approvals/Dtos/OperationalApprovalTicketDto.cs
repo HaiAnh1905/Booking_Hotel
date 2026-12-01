@@ -25,6 +25,8 @@ public class OperationalApprovalTicketDto : FullAuditedEntityDto<Guid>
 
     public Guid? BookingId { get; set; }
 
+    public string? BookingCode { get; set; }
+
     public Guid? FolioId { get; set; }
 
     public string? RoomNumber { get; set; }

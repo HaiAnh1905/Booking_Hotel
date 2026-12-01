@@ -1,0 +1,41 @@
+.bh-sim-payment-page {
+  min-height: 75vh;
+  background-color: #f8f9fa;
+}
+
+.sim-card {
+  max-width: 560px;
+}
+
+.sim-header {
+  background: linear-gradient(135deg, #990000 0%, #000000 100%);
+}
+
+.method-option {
+  background: #ffffff;
+  transition: all 0.15s ease;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-color: #990000 !important;
+    background: #fff5f5;
+  }
+
+  &.active {
+    border-color: #990000 !important;
+    background: #fff5f5;
+    box-shadow: 0 0 0 1px #990000;
+  }
+}
+
+.btn-bh-primary {
+  background-color: #990000;
+  border-color: #990000;
+  color: #ffffff;
+
+  &:hover:not(:disabled) {
+    background-color: #7a0000;
+    border-color: #7a0000;
+    color: #ffffff;
+  }
+}

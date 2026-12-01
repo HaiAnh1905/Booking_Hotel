@@ -1,0 +1,761 @@
+<div class="bh-hotel-detail-page">
+  <!-- Sticky Unified 3-Box Search Bar (linked directly with Hotel Detail & Listing) -->
+  <section class="bh-detail-search-strip py-3">
+    <div class="container-fluid px-lg-5">
+      <div class="bh-compact-search-wrapper mx-auto">
+        <bh-hotel-search-bar
+          variant="compact"
+          [criteria]="topSearchCriteria()"
+          [availableCities]="availableCities()"
+          [requireDestination]="true"
+          (searchSubmit)="onTopSearchSubmit($event)"
+        ></bh-hotel-search-bar>
+      </div>
+    </div>
+  </section>
+
+  @if (isLoading()) {
+    <div class="container-fluid px-lg-5 py-5">
+      <div class="bg-white rounded-4 shadow-sm py-5">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+    </div>
+  } @else if (notFound()) {
+    <div class="container-fluid px-lg-5 py-5">
+      <div class="bg-white rounded-4 shadow-sm p-5">
+        <bh-empty-state
+          iconClass="bi bi-building text-danger"
+          titleKey="::PublicDiscovery:HotelNotFoundTitle"
+          descriptionKey="::PublicDiscovery:HotelNotFoundDesc"
+          actionButtonKey="::PublicDiscovery:BackToList"
+          (action)="backToList()"
+        ></bh-empty-state>
+      </div>
+    </div>
+  } @else if (loadFailed()) {
+    <div class="container-fluid px-lg-5 py-5">
+      <div class="bg-white rounded-4 shadow-sm p-5">
+        <bh-empty-state
+          iconClass="bi bi-exclamation-triangle text-danger"
+          titleKey="::PublicDiscovery:LoadError"
+          actionButtonKey="::PublicDiscovery:Retry"
+          (action)="retryLoad()"
+        ></bh-empty-state>
+      </div>
+    </div>
+  } @else if (hotel(); as h) {
+    <div class="container-fluid px-lg-5 py-3">
+      <!-- Breadcrumb -->
+      <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb bh-detail-breadcrumb mb-0 small">
+          <li class="breadcrumb-item">
+            <a routerLink="/" class="text-decoration-none">
+              {{ '::Menu:Home' | abpLocalization }}
+            </a>
+          </li>
+          <li class="breadcrumb-item">
+            <a routerLink="/hotels" class="text-decoration-none">
+              {{ '::Menu:Hotels' | abpLocalization }}
+            </a>
+          </li>
+          <li class="breadcrumb-item active" aria-current="page">{{ h.name }}</li>
+        </ol>
+      </nav>
+
+      <!-- Unified Hero Card: Photo Gallery + Hotel Title & Price (visible together above the fold) -->
+      <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4 bh-detail-hero-card">
+        @if (h.images && h.images.length > 0) {
+          <div class="bh-detail-gallery-section p-2 p-md-3 pb-2">
+            <div class="bh-bento-gallery" [ngClass]="getBentoGridClass(h.images.length)">
+              <!-- Ảnh chính (luôn là ảnh đầu tiên / ảnh đại diện) -->
+              <div class="bh-bento-item bh-bento-main" (click)="openGalleryLightbox(0)">
+                <img
+                  [src]="h.images[0].url"
+                  [alt]="h.images[0].caption || h.name"
+                />
+                @if (h.images.length === 1 && h.images[0].caption) {
+                  <div class="bh-gallery-caption-bar">{{ h.images[0].caption }}</div>
+                }
+              </div>
+
+              <!-- Tối đa 6 ảnh phụ, tự động chia lưới theo số lượng ảnh -->
+              @for (img of getVisibleSubImages(h.images); track img.id; let idx = $index; let isLast = $last) {
+                <div
+                  class="bh-bento-item bh-bento-sub"
+                  [ngClass]="'bh-sub-' + (idx + 1)"
+                  (click)="openGalleryLightbox(idx + 1)"
+                >
+                  <img [src]="img.url" [alt]="img.caption || h.name" loading="lazy" />
+
+                  @if (isLast && h.images.length >= 7) {
+                    <div class="bh-bento-view-all-overlay">
+                      <i class="bi bi-images me-1"></i>
+                      <span>
+                        @if (h.images.length > 7) {
+                          Xem tất cả {{ h.images.length }} hình ảnh
+                        } @else {
+                          Xem tất cả hình ảnh
+                        }
+                      </span>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        <!-- Hotel Header Info inside the same Hero Card -->
+        <div
+          class="p-3 px-md-4 bh-detail-header-bar"
+          [class.border-top]="h.images && h.images.length > 0"
+        >
+          <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
+            <div>
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                <span class="bh-star-pill px-2 py-1 rounded-pill small">
+                  @for (star of getStarArray(h.starRating); track star) {
+                    <i class="bi bi-star-fill text-warning"></i>
+                  }
+                  <span class="ms-1 fw-semibold">{{ '::PublicDiscovery:StarRatingCount' | abpLocalization: h.starRating.toString() }}</span>
+                </span>
+                <span class="bh-code-chip">{{ h.code }}</span>
+                @if (h.totalAvailableRoomCount > 1) {
+                  <span class="badge bg-success px-2 py-1 rounded-pill">
+                    {{ '::PublicDiscovery:RoomsAvailable' | abpLocalization: h.totalAvailableRoomCount.toString() }}
+                  </span>
+                } @else if (h.totalAvailableRoomCount === 1) {
+                  <span class="badge bg-success px-2 py-1 rounded-pill">
+                    {{ '::PublicDiscovery:RoomAvailableSingle' | abpLocalization }}
+                  </span>
+                } @else if (h.roomTypes.length > 0) {
+                  <span class="badge bg-secondary px-2 py-1 rounded-pill">
+                    {{ '::PublicDiscovery:SoldOut' | abpLocalization }}
+                  </span>
+                }
+              </div>
+
+              <h1 class="h3 fw-bold text-dark mb-1">{{ h.name }}</h1>
+              <p class="mb-0 text-secondary small">
+                <i class="bi bi-geo-alt-fill text-danger me-1"></i>
+                {{ h.address }}, {{ h.city }}
+              </p>
+            </div>
+
+            <div class="bh-header-price-box rounded-3 p-2 px-3 d-flex flex-row align-items-center justify-content-between gap-3 flex-shrink-0">
+              <div class="text-start text-lg-end">
+                @if (h.startingNightlyPrice != null) {
+                  <div class="small text-muted lh-1">{{ '::PublicDiscovery:PriceFrom' | abpLocalization }}</div>
+                  <div class="fs-4 fw-bold text-danger lh-sm">
+                    {{ h.startingNightlyPrice | number:'1.0-0' }} ₫
+                    <span class="fs-6 fw-normal text-muted">{{ '::PublicDiscovery:PerNight' | abpLocalization }}</span>
+                  </div>
+                  <div class="bh-tax-micro text-muted">{{ '::PublicDiscovery:TaxesAndFeesIncluded' | abpLocalization }}</div>
+                } @else {
+                  <span class="bh-code-chip px-3 py-2">
+                    {{ '::PublicDiscovery:PriceUpdating' | abpLocalization }}
+                  </span>
+                }
+              </div>
+
+              <button
+                type="button"
+                class="btn btn-bh-primary btn-sm rounded-pill px-4 text-nowrap"
+                (click)="scrollToRooms()"
+              >
+                {{ '::PublicDiscovery:SelectRatePlanButton' | abpLocalization }}
+                <i class="bi bi-arrow-down ms-1"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gallery Lightbox Modal -->
+      @if (isGalleryLightboxOpen() && h.images && h.images.length > 0) {
+        <div class="bh-gallery-lightbox" (click)="closeGalleryLightbox()">
+          <button type="button" class="bh-lb-close" (click)="closeGalleryLightbox()">
+            <i class="bi bi-x-lg"></i>
+          </button>
+          @if (h.images.length > 1) {
+            <button
+              type="button"
+              class="bh-lb-nav bh-lb-prev"
+              (click)="$event.stopPropagation(); stepGalleryLightbox(-1)"
+            >
+              <i class="bi bi-chevron-left"></i>
+            </button>
+            <button
+              type="button"
+              class="bh-lb-nav bh-lb-next"
+              (click)="$event.stopPropagation(); stepGalleryLightbox(1)"
+            >
+              <i class="bi bi-chevron-right"></i>
+            </button>
+          }
+          <div class="bh-lb-body" (click)="$event.stopPropagation()">
+            <img
+              [src]="h.images[selectedGalleryIndex()]?.url || h.images[0].url"
+              [alt]="h.images[selectedGalleryIndex()]?.caption || h.name"
+            />
+            @if (h.images[selectedGalleryIndex()]?.caption) {
+              <div class="bh-lb-caption">{{ h.images[selectedGalleryIndex()].caption }}</div>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- Hotel Info & Profile Section -->
+      <div class="row g-4 mb-4">
+        <div class="col-lg-8">
+          <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+            <h4 class="fw-bold text-dark mb-3">
+              <i class="bi bi-info-circle-fill text-danger me-2"></i>
+              {{ '::PublicDiscovery:OverviewTitle' | abpLocalization }}
+            </h4>
+            @if (h.description) {
+              <p class="text-secondary lh-lg mb-4 pre-line-text">{{ h.description }}</p>
+            } @else {
+              <p class="text-muted fst-italic mb-4">{{ '::PublicDiscovery:NoDescription' | abpLocalization }}</p>
+            }
+
+            @if (h.amenities.length > 0) {
+              <div class="mb-4">
+                <h6 class="fw-bold text-dark mb-3">
+                  <i class="bi bi-stars text-danger me-2"></i>
+                  {{ '::PublicDiscovery:HotelAmenitiesTitle' | abpLocalization }}
+                </h6>
+                <div class="d-flex flex-wrap gap-2">
+                  @for (amenity of h.amenities; track amenity) {
+                    <span class="bh-amenity-chip">
+                      <i class="bi bi-check-lg text-danger"></i>
+                      {{ formatAmenityLabel(amenity) }}
+                    </span>
+                  }
+                </div>
+              </div>
+            }
+
+            @if (h.houseRules) {
+              <div class="pt-3 border-top">
+                <h6 class="fw-bold text-dark mb-2">
+                  <i class="bi bi-card-checklist text-danger me-2"></i>
+                  {{ '::PublicDiscovery:HouseRulesTitle' | abpLocalization }}
+                </h6>
+                <p class="text-secondary small mb-0 pre-line-text">{{ h.houseRules }}</p>
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="col-lg-4">
+          <div class="card border-0 shadow-sm rounded-4 p-4 h-100">
+            <h5 class="fw-bold text-dark mb-3 pb-2 border-bottom">
+              <i class="bi bi-person-lines-fill text-danger me-2"></i>
+              {{ '::PublicDiscovery:ContactInfoTitle' | abpLocalization }}
+            </h5>
+
+            <ul class="list-unstyled d-flex flex-column gap-3 mb-4 small">
+              <li class="d-flex gap-2">
+                <i class="bi bi-geo-alt-fill text-danger mt-1"></i>
+                <div>
+                  <div class="text-muted">{{ '::PublicDiscovery:AddressLabel' | abpLocalization }}</div>
+                  <div class="fw-semibold text-dark">{{ h.address }}, {{ h.city }}</div>
+                </div>
+              </li>
+              @if (h.phone) {
+                <li class="d-flex gap-2">
+                  <i class="bi bi-telephone-fill text-danger mt-1"></i>
+                  <div>
+                    <div class="text-muted">{{ '::PublicDiscovery:PhoneLabel' | abpLocalization }}</div>
+                    <div class="fw-semibold text-dark">{{ h.phone }}</div>
+                  </div>
+                </li>
+              }
+              @if (h.email) {
+                <li class="d-flex gap-2">
+                  <i class="bi bi-envelope-fill text-danger mt-1"></i>
+                  <div>
+                    <div class="text-muted">{{ '::PublicDiscovery:EmailLabel' | abpLocalization }}</div>
+                    <div class="fw-semibold text-dark text-break">{{ h.email }}</div>
+                  </div>
+                </li>
+              }
+            </ul>
+
+            <div class="row g-2 mt-auto">
+              <div class="col-6">
+                <div class="p-3 rounded-3 bg-light border text-center">
+                  <div class="small text-muted mb-1">{{ '::PublicDiscovery:StandardCheckInLabel' | abpLocalization }}</div>
+                  <div class="fs-5 fw-bold text-dark">{{ h.standardCheckInTime }}</div>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="p-3 rounded-3 bg-light border text-center">
+                  <div class="small text-muted mb-1">{{ '::PublicDiscovery:StandardCheckOutLabel' | abpLocalization }}</div>
+                  <div class="fs-5 fw-bold text-dark">{{ h.standardCheckOutTime }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Room Types & Rate Plan Selection Section (Sections 1, 3, 4, 5, 6, 7) -->
+      <section id="rooms-section" class="mb-5">
+        <div class="mb-3">
+          <h3 class="fw-bold text-dark mb-1">{{ '::PublicDiscovery:RoomsSectionTitle' | abpLocalization }}</h3>
+          <p class="text-muted small mb-0">{{ '::PublicDiscovery:RoomsSectionSubtitle' | abpLocalization }}</p>
+        </div>
+
+        @if (h.roomTypes.length === 0) {
+          <div class="bg-white rounded-4 shadow-sm p-4">
+            <bh-empty-state
+              iconClass="bi bi-door-open"
+              titleKey="::PublicDiscovery:EmptyRoomsTitle"
+              descriptionKey="::PublicDiscovery:EmptyRoomsDesc"
+              actionButtonKey="::PublicDiscovery:BackToList"
+              (action)="backToList()"
+            ></bh-empty-state>
+          </div>
+        } @else if (matchingRoomTypes().length === 0) {
+          <div class="bg-white rounded-4 shadow-sm p-4">
+            <bh-empty-state
+              iconClass="bi bi-calendar-x text-danger"
+              titleKey="::PublicDiscovery:NoMatchingRoomsTitle"
+              descriptionKey="::PublicDiscovery:NoMatchingRoomsDesc"
+              actionButtonKey="::PublicDiscovery:BackToList"
+              (action)="backToList()"
+            ></bh-empty-state>
+          </div>
+        } @else {
+          <div class="d-flex flex-column gap-4">
+            @for (rt of matchingRoomTypes(); track rt.id) {
+              <div class="card border-0 shadow-sm rounded-4 overflow-hidden bh-room-type-card">
+                <!-- Room Type Header with Preview Visual & Standardized Specs -->
+                <div class="p-4 border-bottom bg-white">
+                  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
+                    <div class="d-flex flex-column flex-sm-row gap-3 flex-grow-1 min-w-0">
+                      <!-- Room Type Visual Frame (ready for real gallery photos when configured) -->
+                      <div class="bh-room-preview-frame flex-shrink-0">
+                        <div class="bh-room-preview-top">
+                          <span class="bh-room-preview-label">{{ '::PublicDiscovery:RoomPreviewBadge' | abpLocalization }}</span>
+                        </div>
+                        <div class="bh-room-preview-center">
+                          <i class="bi bi-door-open"></i>
+                        </div>
+                        @if (rt.sizeSquareMeters > 0) {
+                          <div class="bh-room-preview-bottom">
+                            <span>{{ '::PublicDiscovery:RoomArea' | abpLocalization: rt.sizeSquareMeters.toString() }}</span>
+                          </div>
+                        }
+                      </div>
+
+                      <div class="flex-grow-1 min-w-0">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                          <h4 class="fw-bold text-dark mb-0">{{ rt.name }}</h4>
+                          @if (rt.availableRoomCount >= h.rooms && rt.availableRoomCount > 1) {
+                            <span class="bh-avail-pill bh-avail-ok">
+                              {{ '::PublicDiscovery:RoomsAvailable' | abpLocalization: rt.availableRoomCount.toString() }}
+                            </span>
+                          } @else if (rt.availableRoomCount >= h.rooms && rt.availableRoomCount === 1) {
+                            <span class="bh-avail-pill bh-avail-ok">
+                              {{ '::PublicDiscovery:RoomAvailableSingle' | abpLocalization }}
+                            </span>
+                          } @else if (rt.availableRoomCount > 0 && rt.availableRoomCount < h.rooms) {
+                            <span class="bh-avail-pill bh-avail-warn">
+                              {{ '::PublicDiscovery:NotEnoughRooms' | abpLocalization: h.rooms.toString() }}
+                            </span>
+                          } @else {
+                            <span class="bh-avail-pill bh-avail-none">
+                              {{ '::PublicDiscovery:SoldOut' | abpLocalization }}
+                            </span>
+                          }
+                          @if (!rt.isCapacitySufficient) {
+                            <span class="bh-avail-pill bh-avail-warn">
+                              <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                              {{ '::PublicDiscovery:ReasonExceedsCapacity' | abpLocalization }}
+                            </span>
+                          }
+                        </div>
+
+                        <!-- Clear Area, Standard Occupancy vs Maximum Occupancy -->
+                        <div class="d-flex flex-wrap gap-2 mb-2 small">
+                          @if (rt.sizeSquareMeters > 0) {
+                            <span class="bh-spec-item">
+                              <i class="bi bi-aspect-ratio text-danger"></i>
+                              {{ '::PublicDiscovery:RoomArea' | abpLocalization: rt.sizeSquareMeters.toString() }}
+                            </span>
+                          }
+                          <span class="bh-spec-item">
+                            <i class="bi bi-person text-danger"></i>
+                            {{ '::PublicDiscovery:StandardOccupancy' | abpLocalization: rt.standardOccupancy.toString() }}
+                          </span>
+                          <span class="bh-spec-item bh-spec-max">
+                            <i class="bi bi-people text-danger"></i>
+                            {{ '::PublicDiscovery:MaxOccupancy' | abpLocalization: rt.maxOccupancy.toString() }}
+                          </span>
+                        </div>
+
+                        @if (rt.description) {
+                          <p class="text-secondary small mb-2">{{ rt.description }}</p>
+                        }
+
+                        @if (rt.amenities.length > 0) {
+                          <div class="d-flex flex-wrap gap-1 mt-2">
+                            @for (amenity of rt.amenities; track amenity) {
+                              <span class="bh-amenity-chip">{{ formatAmenityLabel(amenity) }}</span>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+
+                    @if (rt.startingNightlyPrice != null) {
+                      <div class="text-md-end flex-shrink-0">
+                        <div class="small text-muted">{{ '::PublicDiscovery:PriceFrom' | abpLocalization }}</div>
+                        <div class="fs-4 fw-bold text-danger lh-sm">
+                          {{ rt.startingNightlyPrice | number:'1.0-0' }} ₫
+                          <span class="small fw-normal text-muted">{{ '::PublicDiscovery:PerNight' | abpLocalization }}</span>
+                        </div>
+                        <div class="bh-tax-micro text-muted mt-1">{{ '::PublicDiscovery:TaxesAndFeesIncluded' | abpLocalization }}</div>
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <!-- Rate Plans Comparison Table -->
+                <div class="table-responsive">
+                  @if (rt.ratePlans.length === 0) {
+                    <div class="p-4 text-center text-muted small">
+                      {{ '::PublicDiscovery:PriceUpdating' | abpLocalization }}
+                    </div>
+                  } @else {
+                    <table class="table table-hover align-middle mb-0 bh-rate-table">
+                      <thead class="table-light">
+                        <tr>
+                          <th class="ps-4">{{ '::PublicDiscovery:ColRatePlan' | abpLocalization }}</th>
+                          <th class="text-end">{{ '::PublicDiscovery:ColAvgNightly' | abpLocalization }}</th>
+                          <th class="text-end">{{ '::PublicDiscovery:ColTotalStay' | abpLocalization }}</th>
+                          <th class="text-end pe-4">{{ '::PublicDiscovery:ColAction' | abpLocalization }}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (quote of rt.ratePlans; track quote.ratePlanCode + (quote.ratePlanId || 'std')) {
+                          @let quoteKey = getQuoteTrackKey(rt.id, quote);
+                          <tr [class.bh-row-unavailable]="!quote.isAvailableForSelection">
+                            <!-- Col 1: Rate Plan Name, Code & Structured Policies (Breakfast, Cancellation, Payment) -->
+                            <td class="ps-4 py-3">
+                              <div class="fw-bold text-dark d-flex flex-wrap align-items-center gap-2">
+                                <span>
+                                  @if (quote.isStandardBaseRate) {
+                                    {{ '::PublicDiscovery:StandardBaseRateName' | abpLocalization }}
+                                  } @else {
+                                    {{ quote.ratePlanName }}
+                                  }
+                                </span>
+                                <span class="bh-code-chip">{{ quote.ratePlanCode }}</span>
+                              </div>
+
+                              @if (quote.isStandardBaseRate) {
+                                <div class="small text-muted mt-1">{{ '::PublicDiscovery:StandardBaseRateDesc' | abpLocalization }}</div>
+                              } @else if (quote.description) {
+                                <div class="small text-muted mt-1">{{ quote.description }}</div>
+                              }
+
+                              <!-- Uniform, Consistent Policy Pills (Green=Perk, Red=Non-refundable, Neutral=Standard/Payment) -->
+                              <div class="d-flex flex-wrap gap-2 mt-2">
+                                <!-- Breakfast Policy -->
+                                @if (quote.includesBreakfast) {
+                                  <span class="bh-policy-pill bh-policy-positive">
+                                    <i class="bi bi-cup-hot"></i>
+                                    @if (quote.breakfastGuestCount > 0) {
+                                      {{ '::PublicDiscovery:IncludesBreakfastForGuests' | abpLocalization: quote.breakfastGuestCount.toString() }}
+                                    } @else {
+                                      {{ '::PublicDiscovery:IncludesBreakfast' | abpLocalization }}
+                                    }
+                                  </span>
+                                } @else {
+                                  <span class="bh-policy-pill bh-policy-neutral">
+                                    <i class="bi bi-cup"></i>
+                                    {{ '::PublicDiscovery:RoomOnly' | abpLocalization }}
+                                  </span>
+                                }
+
+                                <!-- Cancellation Policy -->
+                                @if (quote.isRefundable) {
+                                  <span class="bh-policy-pill bh-policy-positive">
+                                    <i class="bi bi-check-circle"></i>
+                                    {{ '::PublicDiscovery:RefundablePolicy' | abpLocalization: quote.cancellationCutoffHours.toString() }}
+                                  </span>
+                                } @else {
+                                  <span class="bh-policy-pill bh-policy-danger">
+                                    <i class="bi bi-slash-circle"></i>
+                                    {{ '::PublicDiscovery:NonRefundablePolicy' | abpLocalization }}
+                                  </span>
+                                }
+
+                                <!-- Payment Policy -->
+                                <span class="bh-policy-pill bh-policy-neutral">
+                                  <i class="bi bi-credit-card"></i>
+                                  {{ getPaymentPolicyKey(quote.paymentPolicy) | abpLocalization }}
+                                </span>
+                              </div>
+
+                              @if (quote.isRefundable) {
+                                <div class="bh-policy-footnote text-muted mt-1">
+                                  {{ '::PublicDiscovery:CancellationFeeAfterDeadline' | abpLocalization }}
+                                </div>
+                              }
+
+                              @if (!quote.isAvailableForSelection) {
+                                <div class="text-danger small fw-semibold mt-2">
+                                  <i class="bi bi-exclamation-circle-fill me-1"></i>
+                                  {{ getUnavailableReasonKey(quote.unavailableReason) | abpLocalization }}
+                                </div>
+                              }
+                            </td>
+
+                            <!-- Col 2: Price per Night (+ Varying Daily Rate Notice & Expandable Breakdown) -->
+                            <td class="text-end py-3 text-nowrap align-top">
+                              <div class="fw-semibold text-dark">{{ quote.averageNightlyPrice | number:'1.0-0' }} ₫</div>
+                              <div class="small text-muted">{{ '::PublicDiscovery:PerNight' | abpLocalization }}</div>
+
+                              @if (quote.hasVaryingNightlyPrices) {
+                                <div class="bh-varying-note mt-1">
+                                  {{ '::PublicDiscovery:PriceVariesByDate' | abpLocalization: formatCurrencyNumber(quote.minNightlyPrice) : formatCurrencyNumber(quote.maxNightlyPrice) }}
+                                </div>
+                              }
+
+                              @if (quote.dailyPrices.length > 1) {
+                                <button
+                                  type="button"
+                                  class="btn btn-link btn-sm p-0 mt-1 text-danger text-decoration-none bh-breakdown-toggle"
+                                  (click)="toggleDailyBreakdown(quoteKey)"
+                                >
+                                  @if (expandedBreakdownKey() === quoteKey) {
+                                    {{ '::PublicDiscovery:HideDailyBreakdown' | abpLocalization }}
+                                  } @else {
+                                    {{ '::PublicDiscovery:ViewDailyBreakdown' | abpLocalization }}
+                                  }
+                                </button>
+                              }
+
+                              @if (expandedBreakdownKey() === quoteKey && quote.dailyPrices.length > 0) {
+                                <div class="bh-daily-breakdown-box mt-2 text-start">
+                                  @for (day of quote.dailyPrices; track day.date) {
+                                    <div class="d-flex justify-content-between gap-3 small">
+                                      <span class="text-muted">{{ formatIsoDateShort(day.date) }}</span>
+                                      <span class="fw-semibold text-dark">{{ day.price | number:'1.0-0' }} ₫</span>
+                                    </div>
+                                  }
+                                </div>
+                              }
+                            </td>
+
+                            <!-- Col 3: Total Stay Price + Tax & Fee Transparency -->
+                            <td class="text-end py-3 text-nowrap align-top">
+                              <div class="fs-5 fw-bold text-danger">{{ quote.totalPayableAmount | number:'1.0-0' }} ₫</div>
+                              <div class="small text-muted">
+                                @if (quote.roomsCount > 1) {
+                                  {{ '::PublicDiscovery:RoomsByNightsFormula' | abpLocalization: quote.roomsCount.toString() : quote.nights.toString() }}
+                                } @else if (quote.nights === 1) {
+                                  {{ '::PublicDiscovery:NightSingle' | abpLocalization }}
+                                } @else {
+                                  {{ '::PublicDiscovery:NightsCount' | abpLocalization: quote.nights.toString() }}
+                                }
+                              </div>
+                              <div class="bh-tax-micro text-success mt-1">
+                                <i class="bi bi-check2 me-1"></i>{{ '::PublicDiscovery:TaxesAndFeesIncluded' | abpLocalization }}
+                              </div>
+                              <div class="bh-tax-micro text-muted">
+                                {{ '::PublicDiscovery:MandatoryFeesNone' | abpLocalization }}
+                              </div>
+                            </td>
+
+                            <!-- Col 4: Select Rate Plan CTA -->
+                            <td class="text-end pe-4 py-3 text-nowrap">
+                              <button
+                                type="button"
+                                class="btn btn-sm rounded-pill px-4 bh-select-rate-btn"
+                                [ngClass]="quote.isAvailableForSelection ? 'btn-bh-primary' : 'btn-outline-secondary'"
+                                [disabled]="!quote.isAvailableForSelection || verifyingQuoteKey() !== null"
+                                (click)="selectRatePlan(rt, quote)"
+                              >
+                                @if (verifyingQuoteKey() === quoteKey) {
+                                  <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                                  {{ '::PublicDiscovery:VerifyingRatePlan' | abpLocalization }}
+                                } @else if (quote.isAvailableForSelection) {
+                                  {{ '::PublicDiscovery:SelectRatePlanButton' | abpLocalization }}
+                                } @else {
+                                  {{ '::PublicDiscovery:UnavailableButton' | abpLocalization }}
+                                }
+                              </button>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </section>
+    </div>
+  }
+
+  <!-- Verified Rate Plan Selection / Booking Information Summary Modal -->
+  <bh-modal
+    [isOpen]="isSummaryModalOpen()"
+    [config]="summaryModalConfig"
+    (confirm)="proceedToBooking()"
+    (cancel)="closeSelectionSummary()"
+    (isOpenChange)="onSummaryModalOpenChange($event)"
+  >
+    @if (selectedSummary(); as s) {
+      <div class="d-flex flex-column gap-3">
+        <!-- Server Verified Banner -->
+        <div class="bh-verified-banner small d-flex align-items-center gap-2">
+          <i class="bi bi-patch-check-fill text-success fs-6"></i>
+          <span>{{ '::PublicDiscovery:SummaryVerifiedBadge' | abpLocalization }}</span>
+        </div>
+
+        <!-- Core Stay Details -->
+        <div class="p-3 rounded-3 bg-light border">
+          <div class="row g-2 small">
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryHotelLabel' | abpLocalization }}</div>
+            <div class="col-7 fw-bold text-dark text-end">{{ s.hotelName }}</div>
+
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryRoomTypeLabel' | abpLocalization }}</div>
+            <div class="col-7 fw-semibold text-dark text-end">{{ s.roomTypeName }}</div>
+
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryRatePlanLabel' | abpLocalization }}</div>
+            <div class="col-7 fw-semibold text-dark text-end">
+              @if (s.quote.isStandardBaseRate) {
+                {{ '::PublicDiscovery:StandardBaseRateName' | abpLocalization }}
+              } @else {
+                {{ s.quote.ratePlanName }}
+              }
+              <span class="bh-code-chip ms-1">{{ s.quote.ratePlanCode }}</span>
+            </div>
+
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryStayDatesLabel' | abpLocalization }}</div>
+            <div class="col-7 text-dark text-end">
+              {{ formatIsoDateShort(s.checkInDate) }} → {{ formatIsoDateShort(s.checkOutDate) }}
+              <span class="text-muted">
+                (
+                @if (s.nights === 1) {
+                  {{ '::PublicDiscovery:NightSingle' | abpLocalization }}
+                } @else {
+                  {{ '::PublicDiscovery:NightsCount' | abpLocalization: s.nights.toString() }}
+                }
+                )
+              </span>
+            </div>
+
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryGuestsLabel' | abpLocalization }}</div>
+            <div class="col-7 text-dark text-end">
+              @if (s.guests === 1) {
+                {{ '::PublicDiscovery:GuestSingleOption' | abpLocalization }}
+              } @else {
+                {{ '::PublicDiscovery:GuestOption' | abpLocalization: s.guests.toString() }}
+              }
+            </div>
+
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryRoomsLabel' | abpLocalization }}</div>
+            <div class="col-7 text-dark text-end">
+              @if (s.rooms === 1) {
+                {{ '::PublicDiscovery:RoomSingleOption' | abpLocalization }}
+              } @else {
+                {{ '::PublicDiscovery:RoomsCountOption' | abpLocalization: s.rooms.toString() }}
+              }
+            </div>
+          </div>
+
+          <hr class="my-3" />
+
+          <!-- Confirmed Rate Plan Policies -->
+          <div class="small fw-bold text-dark mb-2">{{ '::PublicDiscovery:SummaryPoliciesTitle' | abpLocalization }}</div>
+          <div class="row g-2 small">
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryBreakfastPolicyLabel' | abpLocalization }}</div>
+            <div class="col-7 text-dark text-end">
+              @if (s.quote.includesBreakfast) {
+                {{ '::PublicDiscovery:IncludesBreakfastForGuests' | abpLocalization: s.quote.breakfastGuestCount.toString() }}
+              } @else {
+                {{ '::PublicDiscovery:RoomOnly' | abpLocalization }}
+              }
+            </div>
+
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryCancellationPolicyLabel' | abpLocalization }}</div>
+            <div class="col-7 text-end" [class.text-danger]="!s.quote.isRefundable" [class.text-success]="s.quote.isRefundable">
+              @if (s.quote.isRefundable) {
+                {{ '::PublicDiscovery:RefundablePolicy' | abpLocalization: s.quote.cancellationCutoffHours.toString() }}
+              } @else {
+                {{ '::PublicDiscovery:NonRefundablePolicy' | abpLocalization }}
+              }
+            </div>
+
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryPaymentPolicyLabel' | abpLocalization }}</div>
+            <div class="col-7 text-dark text-end">
+              {{ getPaymentPolicyKey(s.quote.paymentPolicy) | abpLocalization }}
+            </div>
+
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryAvgNightlyLabel' | abpLocalization }}</div>
+            <div class="col-7 text-dark text-end">{{ s.quote.averageNightlyPrice | number:'1.0-0' }} ₫</div>
+
+            <div class="col-5 text-muted">{{ '::PublicDiscovery:SummaryTaxFeeLabel' | abpLocalization }}</div>
+            <div class="col-7 text-success text-end">{{ '::PublicDiscovery:TaxesAndFeesIncluded' | abpLocalization }}</div>
+          </div>
+
+          @if (s.quote.dailyPrices.length > 1) {
+            <div class="mt-3 pt-2 border-top">
+              <div class="small fw-semibold text-dark mb-1">{{ '::PublicDiscovery:SummaryDailyBreakdownLabel' | abpLocalization }}</div>
+              <div class="d-flex flex-column gap-1">
+                @for (day of s.quote.dailyPrices; track day.date) {
+                  <div class="d-flex justify-content-between small">
+                    <span class="text-muted">{{ formatIsoDateShort(day.date) }}</span>
+                    <span class="text-dark">{{ day.price | number:'1.0-0' }} ₫</span>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          <hr class="my-3" />
+
+          <div class="d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-bold text-dark">{{ '::PublicDiscovery:TotalPayableLabel' | abpLocalization }}</div>
+              <div class="bh-tax-micro text-muted">{{ '::PublicDiscovery:MandatoryFeesNone' | abpLocalization }}</div>
+            </div>
+            <span class="fs-4 fw-bold text-danger">{{ s.quote.totalPayableAmount | number:'1.0-0' }} ₫</span>
+          </div>
+        </div>
+
+        <div class="alert alert-light border border-danger border-opacity-25 mb-0 small d-flex gap-2 align-items-start">
+          <i class="bi bi-info-circle-fill text-danger mt-1"></i>
+          <div>
+            <div class="fw-semibold text-dark mb-1">{{ '::PublicDiscovery:SummaryBookingNextStepTitle' | abpLocalization }}</div>
+            <div class="text-muted">{{ '::PublicDiscovery:SummaryNoPhysicalRoomNote' | abpLocalization }}</div>
+          </div>
+        </div>
+
+        @if (!isAuthenticated) {
+          <div class="p-3 rounded-3 bg-dark text-white small">
+            <p class="mb-2">{{ '::PublicDiscovery:SummaryAuthHint' | abpLocalization }}</p>
+            <div class="d-flex gap-2">
+              <button type="button" class="btn btn-outline-light btn-sm" (click)="goToLogin()">
+                {{ '::Auth:Login' | abpLocalization }}
+              </button>
+              <button type="button" class="btn btn-bh-primary btn-sm" (click)="goToRegister()">
+                {{ '::Auth:Register' | abpLocalization }}
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </bh-modal>
+</div>

@@ -173,6 +173,11 @@ $border-color: #dddddd;
       }
     }
 
+    .input-group > .form-control {
+      width: 1%;
+      flex: 1 1 auto;
+    }
+
     .invalid-feedback {
       display: block !important;
       color: $primary-red;

@@ -1,0 +1,316 @@
+<div class="bh-unified-search" [class.variant-hero]="variant === 'hero'" [class.variant-compact]="variant === 'compact'">
+  <!-- Top Labels Row (Hero Variant — matches Reference Screenshot 2 + Constitution XI red '*') -->
+  @if (variant === 'hero') {
+    <div class="bh-search-labels-row d-none d-lg-grid">
+      <label class="form-label mb-2" for="bh-search-destination">
+        {{ '::PublicDiscovery:SearchDestinationLabel' | abpLocalization }}
+        @if (requireDestination) {
+          <span class="text-danger">*</span>
+        }
+      </label>
+      <label class="form-label mb-2">
+        {{ '::PublicDiscovery:SearchDateRangeLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <label class="form-label mb-2">
+        {{ '::PublicDiscovery:SearchGuestsRoomsLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <span></span>
+    </div>
+  }
+
+  <!-- Unified 3-Box Bar + Search CTA -->
+  <form (ngSubmit)="onSubmit()" class="bh-search-bar-shell">
+    <!-- BOX 1: Destination / City / Country / Hotel -->
+    <div
+      class="bh-segment bh-segment-destination position-relative"
+      [class.is-active]="openPopover() === 'destination'"
+      [class.is-invalid-segment]="destinationInvalid()"
+    >
+      @if (variant === 'hero') {
+        <label class="form-label d-lg-none mb-1 small" for="bh-search-destination">
+          {{ '::PublicDiscovery:SearchDestinationLabel' | abpLocalization }}
+          @if (requireDestination) {
+            <span class="text-danger">*</span>
+          }
+        </label>
+      }
+      <div class="bh-segment-control" (click)="openDestinationDropdown()">
+        <i class="bi bi-geo-alt bh-seg-icon"></i>
+        <input
+          #destinationInput
+          id="bh-search-destination"
+          type="text"
+          class="bh-dest-input"
+          maxlength="100"
+          autocomplete="off"
+          [placeholder]="'::PublicDiscovery:SearchDestinationPlaceholder' | abpLocalization"
+          [ngModel]="destination()"
+          (ngModelChange)="onDestinationInput($event)"
+          (focus)="openDestinationDropdown()"
+          name="destination"
+        />
+        @if (destination().length > 0) {
+          <button
+            type="button"
+            class="bh-clear-btn"
+            (click)="clearDestination($event)"
+            [attr.aria-label]="'::Common:Clear' | abpLocalization"
+          >
+            <i class="bi bi-x-lg"></i>
+          </button>
+        }
+      </div>
+
+      <!-- Destination Real-DB Suggestions Popover -->
+      @if (openPopover() === 'destination' && filteredCities().length > 0) {
+        <div class="bh-popover bh-destination-popover shadow-lg">
+          <div class="bh-popover-header small text-muted px-3 py-2 border-bottom">
+            <i class="bi bi-compass me-1 text-danger"></i>
+            {{ '::PublicDiscovery:PopularDestinations' | abpLocalization }}
+          </div>
+          <ul class="list-unstyled mb-0 bh-city-list">
+            @for (city of filteredCities(); track city) {
+              <li>
+                <button
+                  type="button"
+                  class="bh-city-option w-100 text-start"
+                  (click)="selectCitySuggestion(city)"
+                >
+                  <i class="bi bi-geo-alt-fill text-danger me-2"></i>
+                  <span>{{ city }}</span>
+                </button>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    </div>
+
+    <!-- BOX 2: Combined Check-in & Check-out Date Range -->
+    <div
+      class="bh-segment bh-segment-dates position-relative"
+      [class.is-active]="openPopover() === 'calendar'"
+    >
+      @if (variant === 'hero') {
+        <label class="form-label d-lg-none mb-1 small">
+          {{ '::PublicDiscovery:SearchDateRangeLabel' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+      }
+      <button
+        type="button"
+        class="bh-segment-control bh-trigger-btn"
+        (click)="toggleCalendarPopover()"
+      >
+        <i class="bi bi-calendar3 bh-seg-icon"></i>
+        <span class="bh-segment-value text-truncate">{{ dateRangeSummary() }}</span>
+      </button>
+
+      <!-- Dual-Month Interactive Calendar Range Picker Popover -->
+      @if (openPopover() === 'calendar') {
+        <div class="bh-popover bh-calendar-popover shadow-lg">
+          <div class="d-flex justify-content-between align-items-center pb-3 mb-3 border-bottom">
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary rounded-circle bh-cal-nav-btn"
+              [disabled]="!canGoPrevMonth()"
+              (click)="prevMonth()"
+            >
+              <i class="bi bi-chevron-left"></i>
+            </button>
+
+            <span class="small fw-semibold text-dark">
+              @if (selectingStage() === 'checkIn') {
+                {{ '::PublicDiscovery:CalendarSelectCheckIn' | abpLocalization }}
+              } @else {
+                {{ '::PublicDiscovery:CalendarSelectCheckOut' | abpLocalization }}
+              }
+            </span>
+
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-secondary rounded-circle bh-cal-nav-btn"
+              (click)="nextMonth()"
+            >
+              <i class="bi bi-chevron-right"></i>
+            </button>
+          </div>
+
+          <div class="bh-calendar-months">
+            @for (month of calendarMonths(); track month.year + '-' + month.monthIndex; let idx = $index) {
+              <div class="bh-cal-month" [class.d-none]="idx === 1" [class.d-md-block]="idx === 1">
+                <div class="text-center fw-bold text-dark small mb-2">{{ month.label }}</div>
+
+                <div class="bh-cal-weekdays">
+                  @for (wd of weekdayHeaders(); track wd) {
+                    <span class="bh-cal-wd">{{ wd }}</span>
+                  }
+                </div>
+
+                <div class="bh-cal-grid">
+                  @for (week of month.weeks; track $index) {
+                    @for (cell of week; track cell.dateStr) {
+                      <button
+                        type="button"
+                        class="bh-cal-day"
+                        [class.is-other-month]="!cell.isCurrentMonth"
+                        [class.is-disabled]="cell.isDisabled"
+                        [class.is-today]="cell.isToday && cell.isCurrentMonth"
+                        [class.is-start]="cell.isCurrentMonth && isRangeStart(cell.dateStr)"
+                        [class.is-end]="cell.isCurrentMonth && isRangeEnd(cell.dateStr)"
+                        [class.is-in-range]="cell.isCurrentMonth && isInSelectedRange(cell.dateStr)"
+                        [disabled]="cell.isDisabled"
+                        (click)="onCalendarDayClick(cell)"
+                        (mouseenter)="onCalendarDayHover(cell)"
+                      >
+                        @if (cell.isCurrentMonth) {
+                          {{ cell.dayNumber }}
+                        }
+                      </button>
+                    }
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center pt-3 mt-3 border-top">
+            <span class="small text-muted">{{ dateRangeSummary() }}</span>
+            <button type="button" class="btn btn-bh-primary btn-sm rounded-pill px-3" (click)="closePopovers()">
+              {{ '::PublicDiscovery:CalendarDone' | abpLocalization }}
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- BOX 3: Combined Guests & Rooms Stepper -->
+    <div
+      class="bh-segment bh-segment-guests position-relative"
+      [class.is-active]="openPopover() === 'guests'"
+    >
+      @if (variant === 'hero') {
+        <label class="form-label d-lg-none mb-1 small">
+          {{ '::PublicDiscovery:SearchGuestsRoomsLabel' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+      }
+      <button
+        type="button"
+        class="bh-segment-control bh-trigger-btn"
+        (click)="toggleGuestsPopover()"
+      >
+        <i class="bi bi-people bh-seg-icon"></i>
+        <span class="bh-segment-value text-truncate">{{ guestsRoomsSummary() }}</span>
+        @if (variant === 'compact') {
+          <i class="bi bi-chevron-down bh-chevron-icon ms-auto"></i>
+        }
+      </button>
+
+      <!-- Guests & Rooms Stepper Popover -->
+      @if (openPopover() === 'guests') {
+        <div class="bh-popover bh-guests-popover shadow-lg p-3">
+          <!-- Adults -->
+          <div class="bh-stepper-row">
+            <div>
+              <div class="fw-semibold text-dark small">{{ '::PublicDiscovery:AdultsLabel' | abpLocalization }}</div>
+              <div class="text-muted bh-stepper-sub">{{ '::PublicDiscovery:AdultsSublabel' | abpLocalization }}</div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <button
+                type="button"
+                class="bh-step-btn"
+                [disabled]="adults() <= 1"
+                (click)="adjustAdults(-1)"
+              >
+                <i class="bi bi-dash"></i>
+              </button>
+              <span class="bh-step-count">{{ adults() }}</span>
+              <button
+                type="button"
+                class="bh-step-btn"
+                [disabled]="!canIncrementAdults()"
+                (click)="adjustAdults(1)"
+              >
+                <i class="bi bi-plus"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Children -->
+          <div class="bh-stepper-row">
+            <div>
+              <div class="fw-semibold text-dark small">{{ '::PublicDiscovery:ChildrenLabel' | abpLocalization }}</div>
+              <div class="text-muted bh-stepper-sub">{{ '::PublicDiscovery:ChildrenSublabel' | abpLocalization }}</div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <button
+                type="button"
+                class="bh-step-btn"
+                [disabled]="children() <= 0"
+                (click)="adjustChildren(-1)"
+              >
+                <i class="bi bi-dash"></i>
+              </button>
+              <span class="bh-step-count">{{ children() }}</span>
+              <button
+                type="button"
+                class="bh-step-btn"
+                [disabled]="!canIncrementChildren()"
+                (click)="adjustChildren(1)"
+              >
+                <i class="bi bi-plus"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Rooms -->
+          <div class="bh-stepper-row border-bottom-0 pb-1">
+            <div>
+              <div class="fw-semibold text-dark small">{{ '::PublicDiscovery:RoomsLabel' | abpLocalization }}</div>
+              <div class="text-muted bh-stepper-sub">{{ '::PublicDiscovery:RoomsSublabel' | abpLocalization }}</div>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+              <button
+                type="button"
+                class="bh-step-btn"
+                [disabled]="rooms() <= 1"
+                (click)="adjustRooms(-1)"
+              >
+                <i class="bi bi-dash"></i>
+              </button>
+              <span class="bh-step-count">{{ rooms() }}</span>
+              <button
+                type="button"
+                class="bh-step-btn"
+                [disabled]="!canIncrementRooms()"
+                (click)="adjustRooms(1)"
+              >
+                <i class="bi bi-plus"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="text-end pt-2 mt-2 border-top">
+            <button type="button" class="btn btn-bh-primary btn-sm rounded-pill px-4" (click)="closePopovers()">
+              {{ '::PublicDiscovery:CalendarDone' | abpLocalization }}
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+
+    <!-- SEARCH SUBMIT BUTTON -->
+    <button
+      type="submit"
+      class="bh-search-submit-btn"
+      [attr.aria-label]="'::PublicDiscovery:SearchHotelsButton' | abpLocalization"
+    >
+      @if (variant === 'compact') {
+        <span class="me-2">{{ '::PublicDiscovery:SearchHotelsButton' | abpLocalization }}</span>
+      }
+      <i class="bi bi-search"></i>
+      @if (variant === 'hero') {
+        <span class="d-lg-none ms-2">{{ '::PublicDiscovery:SearchHotelsButton' | abpLocalization }}</span>
+      }
+    </button>
+  </form>
+</div>

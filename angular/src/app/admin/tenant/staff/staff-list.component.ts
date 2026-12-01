@@ -9,6 +9,10 @@ import { CreateTenantStaffDto, TenantStaffService, TransferBranchDto, UpdateTena
 import { HotelDto, HotelService } from '../../services/hotel.service';
 import { StaffModalComponent } from './staff-modal.component';
 import { StaffTransferModalComponent } from './staff-transfer-modal.component';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../shared/components/searchable-select/bh-searchable-select.component';
 
 @Component({
   selector: 'bh-staff-list',
@@ -18,6 +22,7 @@ import { StaffTransferModalComponent } from './staff-transfer-modal.component';
     FormsModule,
     LocalizationPipe,
     BhModalComponent,
+    BhSearchableSelectComponent,
     StaffModalComponent,
     StaffTransferModalComponent,
   ],
@@ -34,6 +39,8 @@ export class StaffListComponent implements OnInit {
 
   users: UserWithAssignmentDto[] = [];
   hotels: HotelDto[] = [];
+  roleFilterOptions: SelectOption[] = [];
+  hotelFilterOptions: SelectOption[] = [];
   isLoading = false;
   searchQuery = '';
   selectedRoleFilter = '';
@@ -59,6 +66,12 @@ export class StaffListComponent implements OnInit {
   };
 
   ngOnInit(): void {
+    this.roleFilterOptions = [
+      { value: '', label: this.localization.instant('TenantStaff:SelectRole') },
+      { value: 'HotelManager', label: this.localization.instant('TenantStaff:RoleHotelManager') },
+      { value: 'Receptionist', label: this.localization.instant('TenantStaff:RoleReceptionist') },
+    ];
+    this.hotelFilterOptions = [{ value: '', label: this.localization.instant('TenantStaff:SelectHotel') }];
     this.loadHotels();
     this.loadStaff();
   }
@@ -67,6 +80,10 @@ export class StaffListComponent implements OnInit {
     this.hotelService.getList({ maxResultCount: 1000 }).subscribe({
       next: (res) => {
         this.hotels = res.items || [];
+        this.hotelFilterOptions = [
+          { value: '', label: this.localization.instant('TenantStaff:SelectHotel') },
+          ...this.hotels.map(h => ({ value: h.id, label: `${h.code} - ${h.name}` })),
+        ];
         this.cdr.markForCheck();
       },
     });

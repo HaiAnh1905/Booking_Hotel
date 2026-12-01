@@ -1,0 +1,764 @@
+<div class="bh-booking-checkout-page py-4">
+  <div class="container-fluid px-lg-5">
+    <!-- Stepper -->
+    <div class="bh-checkout-stepper card border-0 shadow-sm rounded-4 p-3 mb-4">
+      <div class="stepper-track">
+        <div class="step-item" [class.active]="step() === 'info'" [class.completed]="step() === 'review'">
+          <span class="step-circle">
+            @if (step() === 'review') {
+              <i class="bi bi-check-lg"></i>
+            } @else {
+              1
+            }
+          </span>
+          <span class="step-label">{{ '::CustomerBooking:StepInfo' | abpLocalization }}</span>
+        </div>
+        <div class="step-line" [class.active]="step() === 'review'"></div>
+        <div class="step-item" [class.active]="step() === 'review'">
+          <span class="step-circle">2</span>
+          <span class="step-label">{{ '::CustomerBooking:StepReview' | abpLocalization }}</span>
+        </div>
+        <div class="step-line"></div>
+        <div class="step-item">
+          <span class="step-circle">3</span>
+          <span class="step-label">{{ '::CustomerBooking:StepConfirmation' | abpLocalization }}</span>
+        </div>
+      </div>
+    </div>
+
+    @if (isLoading()) {
+      <div class="bg-white rounded-4 shadow-sm py-5">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+    } @else if (invalidSession() || !context()) {
+      <div class="bg-white rounded-4 shadow-sm p-5">
+        <bh-empty-state
+          iconClass="bi bi-calendar-x text-danger"
+          titleKey="::CustomerBooking:InvalidSessionTitle"
+          descriptionKey="::CustomerBooking:InvalidSessionDesc"
+          actionButtonKey="::CustomerBooking:ExploreHotelsButton"
+          (action)="goToHotels()"
+        ></bh-empty-state>
+      </div>
+    } @else if (context(); as ctx) {
+      @if (priceChangedNotice()) {
+        <div class="alert alert-warning d-flex align-items-center rounded-3 mb-3">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i>
+          <span>{{ '::CustomerBooking:PriceUpdatedNotice' | abpLocalization }}</span>
+        </div>
+      }
+
+      @if (errorMessage()) {
+        <div class="alert alert-danger d-flex align-items-center rounded-3 mb-3">
+          <i class="bi bi-x-circle-fill me-2"></i>
+          <span>{{ errorMessage() }}</span>
+        </div>
+      }
+
+      <div class="row g-4 align-items-start">
+        <!-- LEFT COLUMN: Form (Step 5) or Review (Step 6) -->
+        <div class="col-lg-8">
+          <form [formGroup]="form">
+            @if (step() === 'info') {
+              <!-- SECTION A: Booker Information -->
+              <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+                <h4 class="fw-bold text-dark mb-1">
+                  <i class="bi bi-person-vcard text-danger me-2"></i>
+                  {{ '::CustomerBooking:BookerSectionTitle' | abpLocalization }}
+                </h4>
+                <p class="text-muted small mb-4">{{ '::CustomerBooking:BookerSectionSubtitle' | abpLocalization }}</p>
+
+                <div class="row g-3">
+                  <div class="col-md-6">
+                    <label class="form-label">
+                      {{ '::CustomerBooking:FullName' | abpLocalization }} <span class="text-danger">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      class="form-control"
+                      formControlName="bookerFullName"
+                      [class.is-invalid]="form.get('bookerFullName')?.touched && form.get('bookerFullName')?.invalid"
+                      [placeholder]="'::CustomerBooking:FullNamePlaceholder' | abpLocalization"
+                    />
+                    @if (form.get('bookerFullName')?.touched && form.get('bookerFullName')?.invalid) {
+                      <div class="invalid-feedback">{{ '::Common:FieldRequired' | abpLocalization }}</div>
+                    }
+                  </div>
+
+                  <div class="col-md-6">
+                    <label class="form-label">
+                      {{ '::CustomerBooking:Email' | abpLocalization }} <span class="text-danger">*</span>
+                    </label>
+                    <input
+                      type="email"
+                      class="form-control"
+                      formControlName="bookerEmail"
+                      [class.is-invalid]="form.get('bookerEmail')?.touched && form.get('bookerEmail')?.invalid"
+                      [placeholder]="'::CustomerBooking:EmailPlaceholder' | abpLocalization"
+                    />
+                    @if (form.get('bookerEmail')?.touched && form.get('bookerEmail')?.invalid) {
+                      <div class="invalid-feedback">{{ '::Common:FieldRequired' | abpLocalization }}</div>
+                    }
+                  </div>
+
+                  <div class="col-md-6">
+                    <label class="form-label">
+                      {{ '::CustomerBooking:Phone' | abpLocalization }} <span class="text-danger">*</span>
+                    </label>
+                    <input
+                      type="tel"
+                      class="form-control"
+                      formControlName="bookerPhone"
+                      [class.is-invalid]="form.get('bookerPhone')?.touched && form.get('bookerPhone')?.invalid"
+                      [placeholder]="'::CustomerBooking:PhonePlaceholder' | abpLocalization"
+                    />
+                    @if (form.get('bookerPhone')?.touched && form.get('bookerPhone')?.invalid) {
+                      <div class="invalid-feedback">{{ '::Common:FieldRequired' | abpLocalization }}</div>
+                    }
+                  </div>
+
+                  <div class="col-md-6">
+                    <label class="form-label">{{ '::CustomerBooking:Country' | abpLocalization }}</label>
+                    <input
+                      type="text"
+                      class="form-control"
+                      formControlName="bookerCountry"
+                      [placeholder]="'::CustomerBooking:CountryPlaceholder' | abpLocalization"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- SECTION B: Guest Information (Single or Multi-Room) -->
+              <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+                <h4 class="fw-bold text-dark mb-3">
+                  <i class="bi bi-people-fill text-danger me-2"></i>
+                  {{ '::CustomerBooking:GuestSectionTitle' | abpLocalization }}
+                </h4>
+
+                <div class="d-flex flex-wrap gap-3 mb-3">
+                  <button
+                    type="button"
+                    class="bh-guest-mode-pill"
+                    [class.active]="!isBookingForSomeoneElse"
+                    (click)="onBookingForChange(false)"
+                  >
+                    <i class="bi" [ngClass]="!isBookingForSomeoneElse ? 'bi-check-circle-fill' : 'bi-circle'"></i>
+                    {{ '::CustomerBooking:BookingForSelf' | abpLocalization }}
+                  </button>
+                  <button
+                    type="button"
+                    class="bh-guest-mode-pill"
+                    [class.active]="isBookingForSomeoneElse"
+                    (click)="onBookingForChange(true)"
+                  >
+                    <i class="bi" [ngClass]="isBookingForSomeoneElse ? 'bi-check-circle-fill' : 'bi-circle'"></i>
+                    {{ '::CustomerBooking:BookingForSomeoneElse' | abpLocalization }}
+                  </button>
+                </div>
+
+                @if (isBookingForSomeoneElse || ctx.rooms > 1) {
+                  <div formArrayName="roomGuests" class="d-flex flex-column gap-3">
+                    @for (roomGroup of roomGuestsArray.controls; track $index; let idx = $index) {
+                      @if (isBookingForSomeoneElse || idx > 0 || ctx.rooms > 1) {
+                        <div [formGroupName]="idx" class="bh-room-guest-box rounded-3 p-3">
+                          <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-semibold text-dark small">
+                              <i class="bi bi-door-open text-danger me-1"></i>
+                              {{ '::CustomerBooking:RoomGuestTitle' | abpLocalization: (idx + 1).toString() }}
+                            </span>
+                            @if (idx > 0 || !isBookingForSomeoneElse) {
+                              <span class="small text-muted">{{ '::CustomerBooking:OptionalRoomGuestHint' | abpLocalization }}</span>
+                            }
+                          </div>
+
+                          <div class="row g-2">
+                            <div class="col-md-5">
+                              <label class="form-label small mb-1">
+                                {{ '::CustomerBooking:GuestFullName' | abpLocalization }}
+                                @if (isBookingForSomeoneElse && idx === 0) {
+                                  <span class="text-danger">*</span>
+                                }
+                              </label>
+                              <input
+                                type="text"
+                                class="form-control form-control-sm"
+                                formControlName="guestFullName"
+                                [class.is-invalid]="roomGroup.get('guestFullName')?.touched && roomGroup.get('guestFullName')?.invalid"
+                                [placeholder]="(!isBookingForSomeoneElse && idx === 0 && form.get('bookerFullName')?.value) ? form.get('bookerFullName')?.value! : ('::CustomerBooking:GuestFullNamePlaceholder' | abpLocalization)"
+                              />
+                              @if (roomGroup.get('guestFullName')?.touched && roomGroup.get('guestFullName')?.invalid) {
+                                <div class="invalid-feedback">{{ '::Common:FieldRequired' | abpLocalization }}</div>
+                              }
+                            </div>
+
+                            <div class="col-md-3">
+                              <label class="form-label small mb-1">{{ '::CustomerBooking:GuestNationality' | abpLocalization }}</label>
+                              <input
+                                type="text"
+                                class="form-control form-control-sm"
+                                formControlName="guestNationality"
+                                [placeholder]="'::CustomerBooking:CountryPlaceholder' | abpLocalization"
+                              />
+                            </div>
+
+                            <div class="col-md-4">
+                              <label class="form-label small mb-1">{{ '::CustomerBooking:GuestContact' | abpLocalization }}</label>
+                              <input
+                                type="text"
+                                class="form-control form-control-sm"
+                                formControlName="guestContactInfo"
+                                [placeholder]="'::CustomerBooking:GuestContactPlaceholder' | abpLocalization"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      }
+                    }
+                  </div>
+                }
+              </div>
+
+              <!-- SECTION C: Special Requests -->
+              <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+                <h4 class="fw-bold text-dark mb-1">
+                  <i class="bi bi-chat-left-text text-danger me-2"></i>
+                  {{ '::CustomerBooking:SpecialRequestsTitle' | abpLocalization }}
+                </h4>
+                <div class="alert alert-light border small text-secondary py-2 px-3 mb-3">
+                  <i class="bi bi-info-circle text-danger me-1"></i>
+                  {{ '::CustomerBooking:SpecialRequestsNotice' | abpLocalization }}
+                </div>
+
+                <div class="row g-2 mb-3">
+                  <div class="col-sm-4">
+                    <label class="bh-req-checkbox">
+                      <input type="checkbox" class="form-check-input me-2" formControlName="extraBed" />
+                      <span>{{ '::CustomerBooking:ReqExtraBed' | abpLocalization }}</span>
+                    </label>
+                  </div>
+                  <div class="col-sm-4">
+                    <label class="bh-req-checkbox">
+                      <input type="checkbox" class="form-check-input me-2" formControlName="nonSmokingRoom" />
+                      <span>{{ '::CustomerBooking:ReqNonSmoking' | abpLocalization }}</span>
+                    </label>
+                  </div>
+                  <div class="col-sm-4">
+                    <label class="bh-req-checkbox">
+                      <input type="checkbox" class="form-check-input me-2" formControlName="earlyCheckIn" />
+                      <span>{{ '::CustomerBooking:ReqEarlyCheckIn' | abpLocalization }}</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="row g-3">
+                  <div class="col-md-5">
+                    <label class="form-label">{{ '::CustomerBooking:EstimatedArrivalTime' | abpLocalization }}</label>
+                    <div class="bh-arrival-range-wrap">
+                      <div class="bh-time-select-cell">
+                        <bh-searchable-select
+                          formControlName="estimatedArrivalFrom"
+                          [options]="arrivalTimeOptions"
+                          placeholder="--:--"
+                          [searchPlaceholder]="'09:00, 14:30...'"
+                          [clearable]="true"
+                          (selectionChange)="onArrivalFromChange($event)"
+                        ></bh-searchable-select>
+                      </div>
+                      <span class="bh-range-dash">–</span>
+                      <div class="bh-time-select-cell">
+                        <bh-searchable-select
+                          formControlName="estimatedArrivalTo"
+                          [options]="arrivalToOptions()"
+                          placeholder="--:--"
+                          [searchPlaceholder]="'15:00, 16:30...'"
+                          [clearable]="true"
+                        ></bh-searchable-select>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="col-md-7">
+                    <label class="form-label">{{ '::CustomerBooking:AdditionalNotes' | abpLocalization }}</label>
+                    <textarea
+                      class="form-control"
+                      rows="2"
+                      formControlName="notes"
+                      [placeholder]="'::CustomerBooking:AdditionalNotesPlaceholder' | abpLocalization"
+                    ></textarea>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Step 5 Actions -->
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-dark rounded-pill px-4" (click)="backToHotel()">
+                  <i class="bi bi-arrow-left me-1"></i>
+                  {{ '::CustomerBooking:BackToHotel' | abpLocalization }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-bh-primary rounded-pill px-4 py-2 fw-semibold"
+                  [disabled]="!ctx.isAvailable || !ctx.quote"
+                  (click)="continueToReview()"
+                >
+                  {{ '::CustomerBooking:ContinueToReview' | abpLocalization }}
+                  <i class="bi bi-arrow-right ms-1"></i>
+                </button>
+              </div>
+            } @else {
+              <!-- STEP 6: BOOKING REVIEW -->
+              <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                  <div>
+                    <h4 class="fw-bold text-dark mb-1">
+                      <i class="bi bi-clipboard2-check text-danger me-2"></i>
+                      {{ '::CustomerBooking:ReviewTitle' | abpLocalization }}
+                    </h4>
+                    <p class="text-muted small mb-0">{{ '::CustomerBooking:ReviewSubtitle' | abpLocalization }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn btn-outline-dark btn-sm rounded-pill px-3"
+                    [disabled]="isSubmitting()"
+                    (click)="backToInformation()"
+                  >
+                    <i class="bi bi-pencil me-1"></i>
+                    {{ '::CustomerBooking:EditInformation' | abpLocalization }}
+                  </button>
+                </div>
+
+                <!-- Review Booker & Guests -->
+                <div class="row g-3 mb-4">
+                  <div class="col-md-6">
+                    <div class="p-3 rounded-3 bg-light border h-100">
+                      <div class="fw-semibold text-dark small mb-2">
+                        {{ '::CustomerBooking:BookerSectionTitle' | abpLocalization }}
+                      </div>
+                      <div class="small"><strong>{{ form.get('bookerFullName')?.value }}</strong></div>
+                      <div class="small text-secondary">{{ form.get('bookerEmail')?.value }}</div>
+                      <div class="small text-secondary">{{ form.get('bookerPhone')?.value }}</div>
+                      @if (form.get('bookerCountry')?.value) {
+                        <div class="small text-secondary">{{ form.get('bookerCountry')?.value }}</div>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="col-md-6">
+                    <div class="p-3 rounded-3 bg-light border h-100">
+                      <div class="fw-semibold text-dark small mb-2">
+                        {{ '::CustomerBooking:GuestSectionTitle' | abpLocalization }}
+                      </div>
+                      @for (roomGroup of roomGuestsArray.controls; track $index; let idx = $index) {
+                        <div class="small mb-1">
+                          <span class="text-muted">{{ '::CustomerBooking:RoomGuestTitle' | abpLocalization: (idx + 1).toString() }}:</span>
+                          <strong class="ms-1">{{ getResolvedRoomGuestDisplay(idx) }}</strong>
+                        </div>
+                      }
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Review Special Requests -->
+                @if (form.value.extraBed || form.value.nonSmokingRoom || form.value.earlyCheckIn || formattedArrivalRange || form.value.notes) {
+                  <div class="p-3 rounded-3 bg-light border mb-4 small">
+                    <div class="fw-semibold text-dark mb-2">{{ '::CustomerBooking:SpecialRequestsTitle' | abpLocalization }}</div>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                      @if (form.value.extraBed) {
+                        <span class="badge bg-white text-dark border">{{ '::CustomerBooking:ReqExtraBed' | abpLocalization }}</span>
+                      }
+                      @if (form.value.nonSmokingRoom) {
+                        <span class="badge bg-white text-dark border">{{ '::CustomerBooking:ReqNonSmoking' | abpLocalization }}</span>
+                      }
+                      @if (form.value.earlyCheckIn) {
+                        <span class="badge bg-white text-dark border">{{ '::CustomerBooking:ReqEarlyCheckIn' | abpLocalization }}</span>
+                      }
+                      @if (formattedArrivalRange) {
+                        <span class="badge bg-white text-dark border">ETA: {{ formattedArrivalRange }}</span>
+                      }
+                    </div>
+                    @if (form.value.notes) {
+                      <div class="text-secondary mb-1">{{ form.value.notes }}</div>
+                    }
+                    <div class="text-muted fst-italic">{{ '::CustomerBooking:SpecialRequestsNotice' | abpLocalization }}</div>
+                  </div>
+                }
+
+                <!-- Payment Policy Notice -->
+                <div class="p-3 rounded-3 border mb-4 bh-payment-policy-box">
+                  <div class="fw-semibold text-dark small mb-1">
+                    <i class="bi bi-credit-card text-danger me-1"></i>
+                    {{ '::CustomerBooking:PaymentPolicyTitle' | abpLocalization }}:
+                    <span class="text-danger">{{ getPaymentPolicyKey(ctx.paymentPolicy) | abpLocalization }}</span>
+                  </div>
+                  @if (ctx.paymentPolicy === PaymentPolicy.PayAtHotel) {
+                    <p class="small text-secondary mb-0">{{ '::CustomerBooking:PayAtHotelNote' | abpLocalization }}</p>
+                  } @else {
+                    <p class="small text-secondary mb-0">
+                      {{ '::CustomerBooking:UpfrontPaymentNote' | abpLocalization: (ctx.expectedPaymentAmount | number: '1.0-0')! }}
+                    </p>
+                  }
+                </div>
+
+                <!-- Policy Acceptance Checkboxes -->
+                <div class="pt-3 border-top">
+                  <h6 class="fw-bold text-dark mb-3">{{ '::CustomerBooking:TermsSectionTitle' | abpLocalization }}</h6>
+                  <div class="form-check mb-2">
+                    <input
+                      id="acceptTermsCheck"
+                      type="checkbox"
+                      class="form-check-input"
+                      formControlName="acceptedBookingTerms"
+                    />
+                    <label for="acceptTermsCheck" class="form-check-label small">
+                      {{ '::CustomerBooking:AcceptBookingTerms' | abpLocalization }} <span class="text-danger">*</span>
+                    </label>
+                  </div>
+                  <div class="form-check mb-3">
+                    <input
+                      id="acceptPolicyCheck"
+                      type="checkbox"
+                      class="form-check-input"
+                      formControlName="acceptedCancellationAndPaymentPolicy"
+                    />
+                    <label for="acceptPolicyCheck" class="form-check-label small">
+                      {{ '::CustomerBooking:AcceptCancellationAndPaymentPolicy' | abpLocalization }} <span class="text-danger">*</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Step 6 Actions -->
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <button
+                  type="button"
+                  class="btn btn-outline-dark rounded-pill px-4"
+                  [disabled]="isSubmitting()"
+                  (click)="backToInformation()"
+                >
+                  <i class="bi bi-arrow-left me-1"></i>
+                  {{ '::CustomerBooking:EditInformation' | abpLocalization }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-bh-primary rounded-pill px-5 py-2 fw-bold"
+                  [disabled]="isSubmitting() || !form.value.acceptedBookingTerms || !form.value.acceptedCancellationAndPaymentPolicy"
+                  (click)="confirmBooking()"
+                >
+                  @if (isSubmitting()) {
+                    <span class="spinner-border spinner-border-sm me-2"></span>
+                    {{ '::CustomerBooking:SubmittingBooking' | abpLocalization }}
+                  } @else {
+                    <i class="bi bi-shield-check me-2"></i>
+                    {{ '::CustomerBooking:ConfirmBookingButton' | abpLocalization }}
+                  }
+                </button>
+              </div>
+            }
+          </form>
+        </div>
+
+        <!-- RIGHT COLUMN: Sticky Booking Summary Card -->
+        <div class="col-lg-4">
+          <div class="card border-0 shadow-sm rounded-4 bh-sticky-summary">
+            @if (ctx.hotelThumbnailUrl) {
+              <div class="summary-hotel-banner">
+                <img [src]="ctx.hotelThumbnailUrl" [alt]="ctx.hotelName" />
+              </div>
+            }
+
+            <div class="p-4">
+              <div class="d-flex align-items-center gap-1 mb-1 small">
+                @for (star of getStarArray(ctx.hotelStarRating); track star) {
+                  <i class="bi bi-star-fill text-warning"></i>
+                }
+              </div>
+              <h5 class="fw-bold text-dark mb-1">{{ ctx.hotelName }}</h5>
+              <p class="small text-muted mb-3">
+                <i class="bi bi-geo-alt-fill text-danger me-1"></i>
+                {{ ctx.hotelAddress }}, {{ ctx.hotelCity }}
+              </p>
+
+              <div class="p-3 rounded-3 bg-light border small mb-3 bh-stay-summary-box">
+                <!-- Stay Dates Header + Action -->
+                <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                  <span class="text-muted fw-semibold">{{ '::PublicDiscovery:SummaryStayDatesLabel' | abpLocalization }}</span>
+                  <button
+                    type="button"
+                    class="bh-change-date-btn"
+                    [disabled]="isUpdatingDates() || isSubmitting()"
+                    (click)="toggleChangeDates()"
+                  >
+                    <i class="bi bi-calendar2-range"></i>
+                    <span>{{ (isChangingDates() ? '::Common:Close' : '::CustomerBooking:ChangeDates') | abpLocalization }}</span>
+                  </button>
+                </div>
+
+                <!-- 2-Column Check-in / Check-out Dates with Standard Times -->
+                <div class="position-relative">
+                  <div class="bh-stay-dates-grid bh-stay-dates-clickable mb-2" (click)="toggleChangeDates()">
+                  <div class="bh-date-col">
+                    <div class="bh-date-label">{{ '::Landing:CheckInDate' | abpLocalization }}</div>
+                    <div class="bh-date-val">{{ formatIsoDateShort(ctx.checkInDate) }}</div>
+                    <div class="bh-date-time">{{ ctx.standardCheckInTime }}</div>
+                  </div>
+                  <div class="bh-date-arrow">
+                    <i class="bi bi-arrow-right"></i>
+                  </div>
+                  <div class="bh-date-col text-end">
+                    <div class="bh-date-label">{{ '::Landing:CheckOutDate' | abpLocalization }}</div>
+                    <div class="bh-date-val">{{ formatIsoDateShort(ctx.checkOutDate) }}</div>
+                    <div class="bh-date-time">{{ ctx.standardCheckOutTime }}</div>
+                  </div>
+                </div>
+
+                <!-- Custom Dual-Month Calendar Range Picker Popover -->
+                @if (isChangingDates()) {
+                  <div class="bh-checkout-cal-popover shadow-lg">
+                    <div class="d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary rounded-circle bh-cal-nav-btn"
+                        [disabled]="!calCanGoPrev()"
+                        (click)="calPrevMonth()"
+                      >
+                        <i class="bi bi-chevron-left"></i>
+                      </button>
+
+                      <span class="small fw-semibold text-dark">
+                        @if (calSelectingStage() === 'checkIn') {
+                          {{ '::PublicDiscovery:CalendarSelectCheckIn' | abpLocalization }}
+                        } @else {
+                          {{ '::PublicDiscovery:CalendarSelectCheckOut' | abpLocalization }}
+                        }
+                      </span>
+
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-secondary rounded-circle bh-cal-nav-btn"
+                        (click)="calNextMonth()"
+                      >
+                        <i class="bi bi-chevron-right"></i>
+                      </button>
+                    </div>
+
+                    <div class="bh-calendar-months">
+                      @for (month of calMonths(); track month.year + '-' + month.monthIndex; let idx = $index) {
+                        <div class="bh-cal-month" [class.d-none]="idx === 1" [class.d-md-block]="idx === 1">
+                          <div class="text-center fw-bold text-dark small mb-2">{{ month.label }}</div>
+
+                          <div class="bh-cal-weekdays">
+                            @for (wd of calWeekdayHeaders(); track wd; let wdIdx = $index) {
+                              <span class="bh-cal-wd" [class.is-sun]="wdIdx === 6">{{ wd }}</span>
+                            }
+                          </div>
+
+                          <div class="bh-cal-grid">
+                            @for (week of month.weeks; track $index) {
+                              @for (cell of week; track cell.dateStr) {
+                                <button
+                                  type="button"
+                                  class="bh-cal-day"
+                                  [class.is-other-month]="!cell.isCurrentMonth"
+                                  [class.is-disabled]="cell.isDisabled"
+                                  [class.is-today]="cell.isToday && cell.isCurrentMonth"
+                                  [class.is-sun]="cell.isSunday && cell.isCurrentMonth && !cell.isDisabled"
+                                  [class.is-start]="cell.isCurrentMonth && isCalRangeStart(cell.dateStr)"
+                                  [class.is-end]="cell.isCurrentMonth && isCalRangeEnd(cell.dateStr)"
+                                  [class.is-in-range]="cell.isCurrentMonth && isCalInRange(cell.dateStr)"
+                                  [disabled]="cell.isDisabled"
+                                  (click)="onCalDayClick(cell)"
+                                  (mouseenter)="onCalDayHover(cell)"
+                                >
+                                  @if (cell.isCurrentMonth) {
+                                    {{ cell.dayNumber }}
+                                  }
+                                </button>
+                              }
+                            }
+                          </div>
+                        </div>
+                      }
+                    </div>
+
+                    @if (dateChangeError()) {
+                      <div class="alert alert-danger py-2 px-3 mt-3 mb-0 small">
+                        <i class="bi bi-exclamation-circle me-1"></i>{{ dateChangeError() }}
+                      </div>
+                    }
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 mt-3 border-top">
+                      <div class="small text-dark fw-semibold">
+                        <i class="bi bi-calendar-range text-danger me-1"></i>
+                        {{ formatIsoDateShort(editCheckInDate()) }} → {{ formatIsoDateShort(editCheckOutDate()) }}
+                        @if (editSelectedNights() > 0) {
+                          <span class="text-muted fw-normal ms-1">({{ editSelectedNights() }} {{ '::Landing:Night' | abpLocalization }})</span>
+                        }
+                      </div>
+
+                      <div class="d-flex gap-2">
+                        <button
+                          type="button"
+                          class="btn btn-outline-secondary btn-sm rounded-pill px-3"
+                          [disabled]="isUpdatingDates()"
+                          (click)="toggleChangeDates()"
+                        >
+                          {{ '::Common:Cancel' | abpLocalization }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-bh-primary btn-sm rounded-pill px-3 fw-semibold"
+                          [disabled]="isUpdatingDates() || editSelectedNights() < 1"
+                          (click)="applyNewDates()"
+                        >
+                          @if (isUpdatingDates()) {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                            {{ '::CustomerBooking:ApplyingDates' | abpLocalization }}
+                          } @else {
+                            {{ '::CustomerBooking:ApplyDatesButton' | abpLocalization }}
+                          }
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                }
+                </div>
+
+                <div class="pt-2 mt-2 border-top d-flex flex-column gap-1">
+                  <div class="d-flex justify-content-between align-items-center gap-2">
+                    <span class="text-muted">{{ '::PublicDiscovery:SummaryRoomTypeLabel' | abpLocalization }}</span>
+                    <strong class="text-dark text-end">{{ ctx.roomTypeName }}</strong>
+                  </div>
+                  <div class="d-flex justify-content-between align-items-center gap-2">
+                    <span class="text-muted">{{ '::PublicDiscovery:SummaryRoomsLabel' | abpLocalization }}</span>
+                    <span class="text-nowrap">{{ '::PublicDiscovery:RoomsByNightsFormula' | abpLocalization: ctx.rooms.toString() : ctx.nights.toString() }}</span>
+                  </div>
+                  <div class="d-flex justify-content-between align-items-center gap-2">
+                    <span class="text-muted">{{ '::PublicDiscovery:SummaryGuestsLabel' | abpLocalization }}</span>
+                    <span class="text-nowrap">{{ '::PublicDiscovery:AdultsShort' | abpLocalization: ctx.adults.toString() }}@if (ctx.children > 0) {, {{ '::PublicDiscovery:ChildrenShort' | abpLocalization: ctx.children.toString() }}}</span>
+                  </div>
+                </div>
+              </div>
+
+              @if (ctx.quote; as q) {
+                <div class="mb-3 small">
+                  <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                    <div class="fw-semibold text-dark">{{ q.ratePlanName }}</div>
+                    @if (availableRatePlans().length > 1) {
+                      <button
+                        type="button"
+                        class="btn btn-link btn-sm p-0 text-decoration-none text-danger fw-semibold flex-shrink-0"
+                        [disabled]="isSwitchingRatePlan() || isSubmitting()"
+                        (click)="toggleChangeRatePlan()"
+                      >
+                        <i class="bi bi-arrow-left-right me-1"></i>
+                        {{ (isChangingRatePlan() ? '::Common:Close' : '::CustomerBooking:ChangeRatePlan') | abpLocalization }}
+                      </button>
+                    }
+                  </div>
+                  <div class="d-flex flex-column gap-1 text-secondary">
+                    <span>
+                      <i class="bi me-1" [ngClass]="q.includesBreakfast ? 'bi-cup-hot-fill text-success' : 'bi-dash-circle text-muted'"></i>
+                      {{ (q.includesBreakfast ? '::PublicDiscovery:IncludesBreakfast' : '::PublicDiscovery:RoomOnly') | abpLocalization }}
+                    </span>
+                    <span>
+                      <i class="bi me-1" [ngClass]="q.isRefundable ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger'"></i>
+                      @if (q.isRefundable) {
+                        {{ '::PublicDiscovery:RefundablePolicy' | abpLocalization: q.cancellationCutoffHours.toString() }}
+                      } @else {
+                        {{ '::PublicDiscovery:NonRefundablePolicy' | abpLocalization }}
+                      }
+                    </span>
+                    <span>
+                      <i class="bi bi-wallet2 text-danger me-1"></i>
+                      {{ getPaymentPolicyKey(ctx.paymentPolicy) | abpLocalization }}
+                    </span>
+                  </div>
+
+                  @if (isChangingRatePlan() && availableRatePlans().length > 1) {
+                    <div class="bh-rateplan-switcher mt-3 p-2 rounded-3 bg-light border">
+                      <div class="fw-semibold text-dark mb-2 px-1" style="font-size: 0.78rem;">
+                        {{ '::CustomerBooking:ChooseAnotherRatePlan' | abpLocalization }}
+                      </div>
+                      <div class="d-flex flex-column gap-2">
+                        @for (rp of availableRatePlans(); track (rp.ratePlanId || rp.ratePlanCode)) {
+                          <button
+                            type="button"
+                            class="bh-rp-option text-start p-2 rounded-3 border"
+                            [class.active]="isSelectedRatePlan(rp)"
+                            [disabled]="isSwitchingRatePlan()"
+                            (click)="switchRatePlan(rp)"
+                          >
+                            <div class="d-flex justify-content-between align-items-start gap-2">
+                              <span class="fw-semibold text-dark">{{ rp.ratePlanName }}</span>
+                              <span class="fw-bold text-danger flex-shrink-0">{{ rp.totalPayableAmount | number: '1.0-0' }} ₫</span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2 mt-1 text-muted" style="font-size: 0.75rem;">
+                              <span>
+                                <i class="bi me-1" [ngClass]="rp.includesBreakfast ? 'bi-cup-hot-fill text-success' : 'bi-dash-circle'"></i>
+                                {{ (rp.includesBreakfast ? '::PublicDiscovery:IncludesBreakfast' : '::PublicDiscovery:RoomOnly') | abpLocalization }}
+                              </span>
+                              <span>
+                                <i class="bi me-1" [ngClass]="rp.isRefundable ? 'bi-check-circle-fill text-success' : 'bi-x-circle-fill text-danger'"></i>
+                                @if (rp.isRefundable) {
+                                  {{ '::PublicDiscovery:RefundablePolicy' | abpLocalization: rp.cancellationCutoffHours.toString() }}
+                                } @else {
+                                  {{ '::PublicDiscovery:NonRefundablePolicy' | abpLocalization }}
+                                }
+                              </span>
+                              <span>
+                                <i class="bi bi-wallet2 text-danger me-1"></i>
+                                {{ (rp.paymentPolicy === PublicRatePaymentPolicy.PrepayBeforeCheckIn ? '::CustomerBooking:PaymentPolicy:PayOnline' : '::CustomerBooking:PaymentPolicy:PayAtHotel') | abpLocalization }}
+                              </span>
+                            </div>
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  }
+                </div>
+
+                @if (q.dailyPrices && q.dailyPrices.length > 0) {
+                  <div class="mb-3">
+                    <button
+                      type="button"
+                      class="btn btn-link btn-sm p-0 text-decoration-none text-danger fw-semibold"
+                      (click)="showDailyBreakdown.set(!showDailyBreakdown())"
+                    >
+                      {{ (showDailyBreakdown() ? '::PublicDiscovery:HideDailyBreakdown' : '::PublicDiscovery:ViewDailyBreakdown') | abpLocalization }}
+                    </button>
+
+                    @if (showDailyBreakdown()) {
+                      <div class="mt-2 p-2 rounded-3 bg-light border small">
+                        @for (dp of q.dailyPrices; track dp.date) {
+                          <div class="d-flex justify-content-between py-1 border-bottom border-light-subtle">
+                            <span class="text-muted">{{ formatIsoDateShort(dp.date) }}</span>
+                            <span class="fw-semibold">{{ dp.price | number: '1.0-0' }} ₫</span>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+
+                <div class="pt-3 border-top">
+                  <div class="d-flex justify-content-between align-items-baseline">
+                    <span class="fw-bold text-dark">{{ '::PublicDiscovery:TotalPayableLabel' | abpLocalization }}</span>
+                    <span class="fs-4 fw-bold text-danger">{{ q.totalPayableAmount | number: '1.0-0' }} ₫</span>
+                  </div>
+                  <div class="small text-muted text-end">{{ '::PublicDiscovery:TaxesAndFeesIncluded' | abpLocalization }}</div>
+
+                  @if (ctx.paymentPolicy !== PaymentPolicy.PayAtHotel) {
+                    <div class="d-flex justify-content-between align-items-baseline mt-2 pt-2 border-top small">
+                      <span class="text-secondary">{{ '::CustomerBooking:ExpectedPaymentAmount' | abpLocalization }}</span>
+                      <strong class="text-dark">{{ ctx.expectedPaymentAmount | number: '1.0-0' }} ₫</strong>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</div>

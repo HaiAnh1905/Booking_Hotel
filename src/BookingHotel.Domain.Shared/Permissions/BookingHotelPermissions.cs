@@ -47,6 +47,8 @@ public static class BookingHotelPermissions
         public const string AssignRoom = Default + ".AssignRoom";
         public const string CheckIn = Default + ".CheckIn";
         public const string CheckOut = Default + ".CheckOut";
+        public const string ExtendStay = Default + ".ExtendStay";
+        public const string AllowCheckoutWithOutstandingBalance = Default + ".AllowCheckoutWithOutstandingBalance";
         public const string Cancel = Default + ".Cancel";
         public const string ApproveException = Default + ".ApproveException";
     }

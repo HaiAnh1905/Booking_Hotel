@@ -1,0 +1,148 @@
+<div class="bh-modal-backdrop" *ngIf="isOpen" (click)="close()">
+  <div class="bh-modal-card" (click)="$event.stopPropagation()">
+    <div class="bh-modal-header">
+      <div>
+        <h3 class="modal-title" *ngIf="mode === 'assign-rooms'">
+          {{ 'Frontdesk:MultiRoomModalTitle' | abpLocalization: (selectedCount() + ''): (maxRooms() + '') }}
+        </h3>
+        <h3 class="modal-title" *ngIf="mode === 'reassign-room'">
+          {{ 'Frontdesk:ReassignModalTitle' | abpLocalization: (fromRoomNumber || '') }}
+        </h3>
+        <p class="modal-subtitle mb-0">
+          <span class="booking-code-tag">{{ bookingCode }}</span>
+          <span>• {{ guestFullName }}</span>
+          <span *ngIf="roomTypeName">• {{ roomTypeName }}</span>
+        </p>
+      </div>
+      <button type="button" class="close-btn" (click)="close()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="bh-modal-body">
+      <div class="hint-banner" *ngIf="mode === 'assign-rooms'">
+        <i class="fa-solid fa-circle-info"></i>
+        <span>{{ 'Frontdesk:MultiRoomModalSubtitle' | abpLocalization: (maxRooms() + '') }}</span>
+      </div>
+      <div class="hint-banner" *ngIf="mode === 'reassign-room'">
+        <i class="fa-solid fa-arrows-rotate"></i>
+        <span>{{ 'Frontdesk:ReassignModalSubtitle' | abpLocalization: (fromRoomNumber || '') }}</span>
+      </div>
+
+      <div *ngIf="isLoading()" class="py-4">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+
+      <ng-container *ngIf="!isLoading()">
+        <!-- Mode A: Multi-Room Checkboxes (0..RoomsCount) -->
+        <ng-container *ngIf="mode === 'assign-rooms'">
+          <div class="progress-bar-row">
+            <span class="progress-text">
+              {{ 'Frontdesk:MultiRoomSelectedCount' | abpLocalization: (selectedCount() + ''): (maxRooms() + '') }}
+            </span>
+            <span
+              class="status-pill"
+              [class.pill-complete]="selectedCount() === maxRooms()"
+              [class.pill-partial]="selectedCount() > 0 && selectedCount() < maxRooms()"
+              [class.pill-empty]="selectedCount() === 0">
+              <ng-container *ngIf="selectedCount() === maxRooms()">{{ 'Frontdesk:Assigned' | abpLocalization }}</ng-container>
+              <ng-container *ngIf="selectedCount() > 0 && selectedCount() < maxRooms()">{{ 'Frontdesk:PartiallyAssigned' | abpLocalization }}</ng-container>
+              <ng-container *ngIf="selectedCount() === 0">{{ 'Frontdesk:Unassigned' | abpLocalization }}</ng-container>
+            </span>
+          </div>
+
+          <div *ngIf="availableRooms().length === 0" class="empty-rooms-box">
+            <i class="fa-solid fa-bed-pulse"></i>
+            <span>{{ 'Frontdesk:NoAvailableRooms' | abpLocalization }}</span>
+          </div>
+
+          <div class="room-select-grid" *ngIf="availableRooms().length > 0">
+            <button
+              type="button"
+              class="room-select-card"
+              *ngFor="let r of availableRooms()"
+              [class.selected]="isRoomSelected(r.roomId)"
+              (click)="toggleRoom(r.roomId)">
+              <div class="room-card-top">
+                <span class="room-num">{{ r.roomNumber }}</span>
+                <span class="check-circle">
+                  <i class="fa-solid fa-check" *ngIf="isRoomSelected(r.roomId)"></i>
+                </span>
+              </div>
+              <div class="room-card-meta">
+                {{ 'Frontdesk:TimelineFloorLabel' | abpLocalization: (r.floor + '') }}
+                <span *ngIf="r.building">• {{ r.building }}</span>
+              </div>
+              <div class="room-card-badges">
+                <span *ngIf="r.isCurrentlyAssignedToThisBooking" class="mini-badge badge-current">
+                  {{ 'Frontdesk:MultiRoomCurrentBadge' | abpLocalization }}
+                </span>
+                <span *ngIf="r.isReadyForImmediateCheckIn" class="mini-badge badge-ready">
+                  {{ 'Frontdesk:MultiRoomReadyBadge' | abpLocalization }}
+                </span>
+                <span *ngIf="!r.isReadyForImmediateCheckIn" class="mini-badge badge-future">
+                  {{ 'Frontdesk:MultiRoomFutureOnlyBadge' | abpLocalization }}
+                </span>
+              </div>
+            </button>
+          </div>
+        </ng-container>
+
+        <!-- Mode B: 1-for-1 Room Reassignment -->
+        <ng-container *ngIf="mode === 'reassign-room'">
+          <div *ngIf="availableRooms().length === 0" class="empty-rooms-box">
+            <i class="fa-solid fa-bed-pulse"></i>
+            <span>{{ 'Frontdesk:NoAvailableRooms' | abpLocalization }}</span>
+          </div>
+
+          <div class="form-field" *ngIf="availableRooms().length > 0">
+            <label class="form-label">
+              {{ 'Frontdesk:ReassignTargetRoomLabel' | abpLocalization }} <span class="text-danger">*</span>
+            </label>
+            <bh-searchable-select
+              [options]="targetRoomOptions()"
+              [placeholder]="'Frontdesk:ReassignTargetRoomPlaceholder' | abpLocalization"
+              [clearable]="false"
+              [searchable]="true"
+              [ngModel]="targetRoomId()"
+              (ngModelChange)="targetRoomId.set($event || '')">
+            </bh-searchable-select>
+          </div>
+        </ng-container>
+
+        <!-- Optional reason -->
+        <div class="form-field mt-3">
+          <label class="form-label">
+            {{ (mode === 'reassign-room' ? 'Frontdesk:ReassignReasonLabel' : 'Frontdesk:MultiRoomReasonLabel') | abpLocalization }}
+          </label>
+          <input
+            type="text"
+            class="form-control"
+            maxlength="500"
+            [placeholder]="(mode === 'reassign-room' ? 'Frontdesk:ReassignReasonPlaceholder' : 'Frontdesk:MultiRoomReasonPlaceholder') | abpLocalization"
+            [ngModel]="reason()"
+            (ngModelChange)="reason.set($event)" />
+        </div>
+      </ng-container>
+    </div>
+
+    <div class="bh-modal-footer">
+      <button type="button" class="btn-secondary-outline" (click)="close()" [disabled]="isSubmitting()">
+        {{ 'Common:Cancel' | abpLocalization }}
+      </button>
+      <button
+        type="button"
+        class="btn-primary-action"
+        (click)="submit()"
+        [disabled]="isLoading() || isSubmitting() || (mode === 'reassign-room' && !targetRoomId())">
+        <i class="fa-solid fa-spinner fa-spin me-1" *ngIf="isSubmitting()"></i>
+        <ng-container *ngIf="mode === 'assign-rooms'">
+          {{ 'Frontdesk:MultiRoomSaveButton' | abpLocalization }}
+        </ng-container>
+        <ng-container *ngIf="mode === 'reassign-room'">
+          {{ 'Frontdesk:ReassignConfirmButton' | abpLocalization }}
+        </ng-container>
+      </button>
+    </div>
+  </div>
+</div>

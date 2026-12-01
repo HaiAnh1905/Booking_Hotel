@@ -1,14 +1,18 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { LocalizationPipe } from '@abp/ng.core';
+import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { GetTenantReportInput, HotelPerformanceReportDto, RevenueReportDto, TenantReportService } from '../../services/tenant-report.service';
 import { HotelDto, HotelService } from '../../services/hotel.service';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../shared/components/searchable-select/bh-searchable-select.component';
 
 @Component({
   selector: 'bh-tenant-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe],
+  imports: [CommonModule, FormsModule, LocalizationPipe, BhSearchableSelectComponent],
   templateUrl: './tenant-reports.component.html',
   styleUrls: ['./tenant-reports.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -17,6 +21,7 @@ export class TenantReportsComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
   private reportService = inject(TenantReportService);
   private hotelService = inject(HotelService);
+  private localization = inject(LocalizationService);
 
   activeTab: 'revenue' | 'occupancy' | 'performance' = 'revenue';
   isLoading = false;
@@ -25,6 +30,7 @@ export class TenantReportsComponent implements OnInit {
   endDate: string = '';
   selectedHotelId: string = '';
   hotels: HotelDto[] = [];
+  hotelOptions: SelectOption[] = [];
 
   revenueReport: RevenueReportDto | null = null;
   performanceReport: HotelPerformanceReportDto | null = null;
@@ -35,6 +41,7 @@ export class TenantReportsComponent implements OnInit {
     this.startDate = firstDay.toISOString().split('T')[0];
     this.endDate = now.toISOString().split('T')[0];
 
+    this.hotelOptions = [{ value: '', label: this.localization.instant('TenantReports:AllHotels') }];
     this.loadHotels();
     this.loadReport();
   }
@@ -43,6 +50,10 @@ export class TenantReportsComponent implements OnInit {
     this.hotelService.getList({ maxResultCount: 1000 }).subscribe({
       next: (res) => {
         this.hotels = res.items || [];
+        this.hotelOptions = [
+          { value: '', label: this.localization.instant('TenantReports:AllHotels') },
+          ...this.hotels.map(h => ({ value: h.id, label: `${h.code} - ${h.name}` })),
+        ];
         this.cdr.markForCheck();
       },
     });

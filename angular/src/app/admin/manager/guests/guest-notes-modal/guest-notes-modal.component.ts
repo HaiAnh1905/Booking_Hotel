@@ -4,11 +4,15 @@ import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angu
 import { LocalizationPipe } from '@abp/ng.core';
 import { ManagerGuestService, ManagerGuestDto, InternalGuestNoteDto } from '../../../services/manager/manager-guest.service';
 import { BhConfirmService } from '../../../../shared/components/confirm-modal/bh-confirm.service';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../../shared/components/searchable-select/bh-searchable-select.component';
 
 @Component({
   selector: 'bh-guest-notes-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe, BhSearchableSelectComponent],
   template: `
     <div class="modal-backdrop" *ngIf="isOpen && guest">
       <div class="modal-dialog">
@@ -31,13 +35,12 @@ import { BhConfirmService } from '../../../../shared/components/confirm-modal/bh
                 <div class="row g-2 mb-2">
                   <div class="col-md-6">
                     <label class="form-label small mb-1">{{ 'Manager:Guest:NoteCategory' | abpLocalization }}</label>
-                    <select class="form-select form-select-sm" formControlName="category">
-                      <option value="General">Chung (General)</option>
-                      <option value="VIP">Khách VIP</option>
-                      <option value="Dietary">Ẩm thực / Dị ứng (Dietary)</option>
-                      <option value="Preference">Sở thích phòng (Preference)</option>
-                      <option value="Warning">Cảnh báo / Lưu ý đặc biệt</option>
-                    </select>
+                    <bh-searchable-select
+                      formControlName="category"
+                      [options]="categoryOptions"
+                      [clearable]="false"
+                      [searchable]="false">
+                    </bh-searchable-select>
                   </div>
                   <div class="col-md-6 d-flex align-items-center mt-3">
                     <div class="form-check form-switch">
@@ -129,7 +132,7 @@ import { BhConfirmService } from '../../../../shared/components/confirm-modal/bh
     .modal-content {
       background: #ffffff;
       border-radius: 12px;
-      overflow: hidden;
+      overflow: visible;
       border: 1px solid #e2e8f0;
     }
     .modal-header {
@@ -200,6 +203,14 @@ export class GuestNotesModalComponent implements OnChanges {
   readonly notes = signal<InternalGuestNoteDto[]>([]);
   readonly isLoading = signal<boolean>(false);
   readonly isSaving = signal<boolean>(false);
+
+  readonly categoryOptions: SelectOption[] = [
+    { value: 'General', label: 'Chung (General)' },
+    { value: 'VIP', label: 'Khách VIP' },
+    { value: 'Dietary', label: 'Ẩm thực / Dị ứng (Dietary)' },
+    { value: 'Preference', label: 'Sở thích phòng (Preference)' },
+    { value: 'Warning', label: 'Cảnh báo / Lưu ý đặc biệt' },
+  ];
 
   form = this.fb.group({
     category: ['General', [Validators.required]],

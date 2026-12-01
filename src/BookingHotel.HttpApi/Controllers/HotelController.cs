@@ -1,13 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using BookingHotel.Controllers;
 using BookingHotel.Hotels;
 using BookingHotel.Hotels.Dtos;
+using BookingHotel.Manager.Hotels;
 using BookingHotel.Permissions;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
+using Volo.Abp.Content;
 
 namespace BookingHotel.Controllers;
 
@@ -16,7 +20,7 @@ namespace BookingHotel.Controllers;
 [Route("api/app/hotels")]
 [Route("api/app/hotel")]
 [Authorize]
-public class HotelController : BookingHotelController, IHotelAppService
+public class HotelController : BookingHotelController
 {
     private readonly IHotelAppService _hotelAppService;
 
@@ -93,5 +97,73 @@ public class HotelController : BookingHotelController, IHotelAppService
     public Task<bool> CheckNameExistsAsync([FromQuery] string name, [FromQuery] Guid? excludeId = null)
     {
         return _hotelAppService.CheckNameExistsAsync(name, excludeId);
+    }
+
+    [HttpGet]
+    [Route("{id:guid}/images")]
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public Task<List<HotelImageDto>> GetImagesAsync(Guid id)
+    {
+        return _hotelAppService.GetImagesAsync(id);
+    }
+
+    [HttpPost]
+    [Route("{id:guid}/images")]
+    [RequestSizeLimit(15 * 1024 * 1024)]
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public async Task<HotelImageDto> UploadImageAsync(
+        Guid id,
+        IFormFile file,
+        [FromForm] string? caption = null,
+        [FromForm] bool isPrimary = false)
+    {
+        if (file == null || file.Length == 0)
+        {
+            throw new UserFriendlyException("Vui lòng chọn tệp ảnh hợp lệ.");
+        }
+
+        await using var stream = file.OpenReadStream();
+        var content = new RemoteStreamContent(stream, file.FileName, file.ContentType);
+        return await _hotelAppService.UploadImageAsync(id, content, caption, isPrimary);
+    }
+
+    [HttpPut]
+    [Route("{id:guid}/images/{imageId:guid}")]
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public Task<HotelImageDto> UpdateImageAsync(
+        Guid id,
+        Guid imageId,
+        [FromBody] UpdateHotelImageDto input)
+    {
+        return _hotelAppService.UpdateImageAsync(id, imageId, input);
+    }
+
+    [HttpPut]
+    [Route("{id:guid}/images/{imageId:guid}/file")]
+    [RequestSizeLimit(15 * 1024 * 1024)]
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public async Task<HotelImageDto> ReplaceImageAsync(
+        Guid id,
+        Guid imageId,
+        IFormFile file,
+        [FromForm] string? caption = null,
+        [FromForm] bool? isPrimary = null)
+    {
+        if (file == null || file.Length == 0)
+        {
+            throw new UserFriendlyException("Vui lòng chọn tệp ảnh hợp lệ.");
+        }
+
+        await using var stream = file.OpenReadStream();
+        var content = new RemoteStreamContent(stream, file.FileName, file.ContentType);
+        return await _hotelAppService.ReplaceImageAsync(id, imageId, content, caption, isPrimary);
+    }
+
+    [HttpDelete]
+    [Route("{id:guid}/images/{imageId:guid}")]
+    [Authorize(BookingHotelPermissions.Hotels.Default)]
+    public Task DeleteImageAsync(Guid id, Guid imageId)
+    {
+        return _hotelAppService.DeleteImageAsync(id, imageId);
     }
 }

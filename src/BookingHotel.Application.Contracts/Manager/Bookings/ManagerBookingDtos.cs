@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using BookingHotel.Bookings;
+using BookingHotel.Frontdesk;
 using Volo.Abp.Application.Dtos;
 
 namespace BookingHotel.Manager.Bookings;
@@ -17,10 +18,15 @@ public class ManagerBookingDto
     public string GuestIdentityNumberMasked { get; set; } = string.Empty;
     public string RoomTypeName { get; set; } = string.Empty;
     public string? AssignedRoomNumber { get; set; }
+    public int RoomsCount { get; set; } = 1;
     public DateTime CheckInDate { get; set; }
     public DateTime CheckOutDate { get; set; }
+    public DateTime? ActualCheckInTime { get; set; }
+    public DateTime? ActualCheckOutTime { get; set; }
     public decimal TotalAmount { get; set; }
     public decimal DepositAmount { get; set; }
+    public decimal TotalPaidAmount { get; set; }
+    public decimal OutstandingAmount { get; set; }
     public BookingStatus BookingStatus { get; set; }
     public PaymentStatus PaymentStatus { get; set; }
     public RoomAssignmentStatus RoomAssignmentStatus { get; set; }
@@ -30,7 +36,49 @@ public class ManagerBookingDto
     public string? RejectionReason { get; set; }
     public string? WaivePenaltyReason { get; set; }
     public decimal PenaltyAmount { get; set; }
+    public string? OutstandingCheckoutReason { get; set; }
+    public string? OutstandingCheckoutApprovedByUserName { get; set; }
+    public DateTime? OutstandingCheckoutTime { get; set; }
+    public decimal? OutstandingAmountAtCheckout { get; set; }
+    public bool IsEarlyCheckIn { get; set; }
+    public int EarlyCheckInMinutes { get; set; }
+    public decimal EarlyCheckInFee { get; set; }
+    public decimal EarlyCheckInOriginalFee { get; set; }
+    public bool EarlyCheckInWaived { get; set; }
+    public string? EarlyCheckInWaivedReason { get; set; }
+    public string? EarlyCheckInWaivedByUserName { get; set; }
+    public Guid? EarlyCheckInApprovalTicketId { get; set; }
+    public bool IsEarlyCheckOut { get; set; }
+    public DateTime? OriginalCheckOutDate { get; set; }
+    public int EarlyCheckOutReleasedNights { get; set; }
+    public decimal EarlyCheckOutPenaltyAmount { get; set; }
+    public decimal EarlyCheckOutOriginalPenaltyAmount { get; set; }
+    public bool EarlyCheckOutPenaltyWaived { get; set; }
+    public string? EarlyCheckOutPenaltyWaivedReason { get; set; }
+    public string? EarlyCheckOutPenaltyWaivedByUserName { get; set; }
+    public Guid? EarlyCheckOutApprovalTicketId { get; set; }
+    public decimal EarlyCheckOutRefundDueAmount { get; set; }
+    public BookingRefundStatus EarlyCheckOutRefundStatus { get; set; }
+    public DateTime? EarlyCheckOutRefundedAt { get; set; }
+    public string? EarlyCheckOutRefundedByUserName { get; set; }
+    public string? EarlyCheckOutRefundMethod { get; set; }
+    public string? EarlyCheckOutRefundNotes { get; set; }
+    public bool IsLateCheckOut { get; set; }
+    public string? ApprovedLateCheckOutTime { get; set; }
+    public int LateCheckOutMinutes { get; set; }
+    public decimal LateCheckOutFee { get; set; }
+    public decimal LateCheckOutOriginalFee { get; set; }
+    public bool LateCheckOutWaived { get; set; }
+    public string? LateCheckOutWaivedReason { get; set; }
+    public string? LateCheckOutWaivedByUserName { get; set; }
+    public Guid? LateCheckOutApprovalTicketId { get; set; }
     public DateTime CreationTime { get; set; }
+    public Guid? ParentBookingId { get; set; }
+    public string? ParentBookingCode { get; set; }
+    public List<LinkedStayBookingSummaryDto> LinkedBookings { get; set; } = new();
+    public List<BookingRoomAdditionDto> RoomAdditions { get; set; } = new();
+    public List<BookingStayExtensionDto> StayExtensions { get; set; } = new();
+    public List<StayOperationAuditLogDto> StayAuditLogs { get; set; } = new();
 }
 
 public class GetManagerBookingsInputDto : PagedAndSortedResultRequestDto

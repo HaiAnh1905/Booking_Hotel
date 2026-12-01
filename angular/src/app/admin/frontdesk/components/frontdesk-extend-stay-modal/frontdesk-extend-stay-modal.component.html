@@ -1,0 +1,362 @@
+<div class="extend-modal-backdrop" *ngIf="isOpen" (click)="close()">
+  <div class="extend-modal-dialog" (click)="$event.stopPropagation()">
+    <div class="extend-modal-header">
+      <div class="header-title-wrap">
+        <div class="header-icon">
+          <i class="fa-solid fa-calendar-plus"></i>
+        </div>
+        <div>
+          <h2>{{ 'Frontdesk:ExtendStayModalTitle' | abpLocalization }}</h2>
+          <p class="header-sub">
+            <span class="code-pill">{{ bookingCode }}</span>
+            <span>{{ guestFullName }}</span>
+          </p>
+        </div>
+      </div>
+      <button type="button" class="close-btn" [disabled]="isSubmitting()" (click)="close()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="extend-modal-body">
+      <!-- Date Selection Strip -->
+      <div class="date-selector-card">
+        <div class="date-row">
+          <div class="date-field">
+            <label class="form-label">{{ 'Frontdesk:ExtendStayCurrentCheckOut' | abpLocalization }}</label>
+            <div class="readonly-date-pill">
+              <i class="fa-regular fa-calendar"></i>
+              {{ formatDateDisplay(currentCheckOutDate) }}
+            </div>
+          </div>
+
+          <div class="date-arrow"><i class="fa-solid fa-arrow-right"></i></div>
+
+          <div class="date-field">
+            <label class="form-label">
+              {{ 'Frontdesk:ExtendStayNewCheckOut' | abpLocalization }} <span class="text-danger">*</span>
+            </label>
+            <input
+              type="date"
+              class="form-control"
+              [min]="minNewCheckOutDate()"
+              [max]="maxNewCheckOutDate()"
+              [ngModel]="newCheckOutDate()"
+              (ngModelChange)="onDateInputChange($event)" />
+          </div>
+
+          <button
+            type="button"
+            class="btn-recheck"
+            [disabled]="isPreviewLoading() || !newCheckOutDate()"
+            (click)="runPreview()">
+            <i class="fa-solid fa-arrows-rotate" [class.fa-spin]="isPreviewLoading()"></i>
+            {{ 'Frontdesk:ExtendStayRecheckPreview' | abpLocalization }}
+          </button>
+        </div>
+
+        <div class="quick-nights-row">
+          <span class="quick-label">{{ 'Frontdesk:ExtendStayQuickNights' | abpLocalization }}:</span>
+          <button
+            *ngFor="let n of quickNightOptions"
+            type="button"
+            class="quick-chip"
+            [class.active]="getActiveQuickNight() === n"
+            (click)="selectQuickNights(n)">
+            {{ 'Frontdesk:ExtendStayHistoryNights' | abpLocalization: (n + '') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Loading -->
+      <div *ngIf="isPreviewLoading()" class="preview-loading-box">
+        <bh-loading-spinner></bh-loading-spinner>
+        <span>{{ 'Frontdesk:ExtendStayPreviewLoading' | abpLocalization }}</span>
+      </div>
+
+      <!-- Preview Error -->
+      <div *ngIf="!isPreviewLoading() && previewError()" class="alert-danger-card">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span>{{ previewError() }}</span>
+      </div>
+
+      <!-- Preview Results -->
+      <ng-container *ngIf="!isPreviewLoading() && preview() as p">
+        <!-- Context Meta Chips -->
+        <div class="meta-strip">
+          <div class="meta-chip">
+            <span class="m-lbl">{{ 'Frontdesk:ExtendStayAddedNights' | abpLocalization }}</span>
+            <strong>{{ p.addedNights }}</strong>
+          </div>
+          <div class="meta-chip">
+            <span class="m-lbl">{{ 'Frontdesk:ExtendStayRoomsCount' | abpLocalization }}</span>
+            <strong>{{ p.roomsCount }}</strong>
+          </div>
+          <div class="meta-chip">
+            <span class="m-lbl">{{ 'Frontdesk:ExtendStayAssignedRooms' | abpLocalization }}</span>
+            <strong>{{ p.assignedRoomNumbers.join(', ') || '—' }}</strong>
+          </div>
+          <div class="meta-chip">
+            <span class="m-lbl">{{ 'RoomRack:ColRoomType' | abpLocalization }}</span>
+            <strong>{{ p.roomTypeName }}</strong>
+          </div>
+        </div>
+
+        <!-- Conflict Alerts (US3) -->
+        <div *ngIf="p.hasConflicts" class="conflict-panel">
+          <div class="conflict-header">
+            <i class="fa-solid fa-triangle-exclamation"></i>
+            <strong>{{ 'Frontdesk:ExtendStayConflictsTitle' | abpLocalization }}</strong>
+          </div>
+
+          <!-- Case A: Physical Room Booked by Another Booking -->
+          <div *ngIf="p.physicalRoomBookingConflicts.length > 0" class="conflict-group">
+            <div class="conflict-sub-title">{{ 'Frontdesk:ExtendStayRoomBookingConflictTitle' | abpLocalization }}</div>
+            <div *ngFor="let c of p.physicalRoomBookingConflicts" class="conflict-item">
+              <div class="conflict-item-body">
+                <div class="conflict-main-line">
+                  {{
+                    'Frontdesk:ExtendStayRoomBookingConflictDesc'
+                      | abpLocalization
+                        : c.roomNumber
+                        : c.conflictingBookingCode
+                        : c.conflictingGuestName
+                        : formatDateDisplay(c.conflictStartDate)
+                        : formatDateDisplay(c.conflictEndDate)
+                  }}
+                </div>
+                <div class="conflict-sub-line">
+                  {{ 'Frontdesk:CheckInDateLabel' | abpLocalization }}: {{ formatDateDisplay(c.checkInDate) }} →
+                  {{ formatDateDisplay(c.checkOutDate) }} ·
+                  {{ ('Frontdesk:BookingStatus_' + c.conflictingBookingStatus) | abpLocalization }}
+                </div>
+              </div>
+              <button
+                type="button"
+                class="btn-open-conflict"
+                (click)="onOpenConflict(c.conflictingBookingId)">
+                <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                {{ 'Frontdesk:ExtendStayOpenConflictBooking' | abpLocalization }}
+              </button>
+            </div>
+            <div class="conflict-guidance">
+              <i class="fa-solid fa-lightbulb"></i>
+              {{ 'Frontdesk:ExtendStayConflictGuidance' | abpLocalization }}
+            </div>
+          </div>
+
+          <!-- Case B: Room Closure -->
+          <div *ngIf="p.roomClosureConflicts.length > 0" class="conflict-group">
+            <div class="conflict-sub-title">{{ 'Frontdesk:ExtendStayRoomClosureConflictTitle' | abpLocalization }}</div>
+            <div *ngFor="let cl of p.roomClosureConflicts" class="conflict-item">
+              <div class="conflict-item-body">
+                <div class="conflict-main-line">
+                  <strong>{{ cl.roomNumber }}</strong> — {{ cl.reason }}
+                </div>
+                <div class="conflict-sub-line">
+                  {{ formatDateDisplay(cl.startDate) }} → {{ cl.endDate ? formatDateDisplay(cl.endDate) : '∞' }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Physical Room Maintenance / OOS -->
+          <div *ngIf="p.physicalRoomUnavailableIssues.length > 0" class="conflict-group">
+            <div class="conflict-sub-title">{{ 'Frontdesk:ExtendStayRoomUnavailableTitle' | abpLocalization }}</div>
+            <div *ngFor="let u of p.physicalRoomUnavailableIssues" class="conflict-item">
+              <div class="conflict-item-body">
+                <strong>{{ u.roomNumber }}</strong> — {{ u.reason }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Case C: RoomType Inventory Shortage -->
+          <div *ngIf="p.inventoryShortageDays.length > 0" class="conflict-group">
+            <div class="conflict-sub-title">{{ 'Frontdesk:ExtendStayInventoryShortageTitle' | abpLocalization }}</div>
+            <div class="shortage-badges">
+              <span *ngFor="let s of p.inventoryShortageDays" class="shortage-pill">
+                {{
+                  'Frontdesk:ExtendStayInventoryShortageRow'
+                    | abpLocalization: formatDateDisplay(s.date) : (s.availableRooms + '') : (s.requiredRooms + '')
+                }}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Original Rate Plan Unavailable & Alternative Selection (BR-004 / Q2) -->
+        <div *ngIf="!p.isOriginalRatePlanValid" class="rateplan-warning-panel">
+          <div class="rp-warn-head">
+            <i class="fa-solid fa-tag"></i>
+            <div>
+              <strong>{{ 'Frontdesk:ExtendStayOriginalRatePlanUnavailableTitle' | abpLocalization }}</strong>
+              <p class="mb-0">
+                {{ ('Frontdesk:ExtendStayRatePlanIssue_' + p.originalRatePlanIssueReason) | abpLocalization }}
+              </p>
+            </div>
+          </div>
+
+          <div class="rp-alt-section">
+            <label class="form-label">
+              {{ 'Frontdesk:ExtendStaySelectAlternativeRatePlan' | abpLocalization }} <span class="text-danger">*</span>
+            </label>
+
+            <div *ngIf="p.alternativeRatePlans.length === 0" class="alert-danger-card">
+              {{ 'Frontdesk:ExtendStayNoAlternativeRatePlans' | abpLocalization }}
+            </div>
+
+            <div class="alt-rp-list" *ngIf="p.alternativeRatePlans.length > 0">
+              <button
+                *ngFor="let opt of p.alternativeRatePlans"
+                type="button"
+                class="alt-rp-card"
+                [class.selected]="isAlternativeOptionSelected(opt)"
+                (click)="selectAlternativeRatePlan(opt)">
+                <div class="alt-rp-top">
+                  <div>
+                    <span class="alt-rp-name">
+                      {{ opt.isStandardBaseRate ? ('PublicDiscovery:StandardBaseRateName' | abpLocalization) : opt.ratePlanName }}
+                    </span>
+                    <span class="alt-rp-code">{{ opt.ratePlanCode }}</span>
+                  </div>
+                  <strong class="alt-rp-price">+{{ opt.additionalAmount | number }} ₫</strong>
+                </div>
+                <div class="alt-rp-policies">
+                  <span>
+                    <i class="fa-solid fa-utensils"></i>
+                    {{ (opt.includesBreakfast ? 'PublicDiscovery:IncludesBreakfast' : 'PublicDiscovery:RoomOnly') | abpLocalization }}
+                  </span>
+                  <span>
+                    <i class="fa-solid fa-rotate-left"></i>
+                    <ng-container *ngIf="opt.isRefundable">
+                      {{ 'PublicDiscovery:RefundablePolicy' | abpLocalization: (opt.cancellationCutoffHours + '') }}
+                    </ng-container>
+                    <ng-container *ngIf="!opt.isRefundable">
+                      {{ 'PublicDiscovery:NonRefundablePolicy' | abpLocalization }}
+                    </ng-container>
+                  </span>
+                  <span>
+                    <i class="fa-solid fa-credit-card"></i>
+                    {{ (opt.paymentPolicy === 2 ? 'PublicDiscovery:PaymentPrepayBeforeCheckIn' : 'PublicDiscovery:PaymentPayAtHotel') | abpLocalization }}
+                  </span>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Applied Rate Plan + Daily Breakdown + Financial Summary -->
+        <ng-container *ngIf="p.appliedRatePlan as rp">
+          <div class="applied-rp-bar">
+            <div>
+              <span class="rp-label">{{ 'Frontdesk:ExtendStayAppliedRatePlan' | abpLocalization }}:</span>
+              <strong class="ms-1">
+                {{ rp.isStandardBaseRate ? ('PublicDiscovery:StandardBaseRateName' | abpLocalization) : rp.ratePlanName }}
+              </strong>
+              <span *ngIf="rp.isAlternative" class="alt-badge">
+                {{ 'Frontdesk:ExtendStayAlternativeRatePlanBadge' | abpLocalization }}
+              </span>
+            </div>
+            <div class="applied-policies">
+              <span>{{ (rp.includesBreakfast ? 'PublicDiscovery:IncludesBreakfast' : 'PublicDiscovery:RoomOnly') | abpLocalization }}</span>
+              <span>·</span>
+              <span>
+                <ng-container *ngIf="rp.isRefundable">
+                  {{ 'PublicDiscovery:RefundablePolicy' | abpLocalization: (rp.cancellationCutoffHours + '') }}
+                </ng-container>
+                <ng-container *ngIf="!rp.isRefundable">
+                  {{ 'PublicDiscovery:NonRefundablePolicy' | abpLocalization }}
+                </ng-container>
+              </span>
+            </div>
+          </div>
+
+          <!-- Nightly Breakdown Table -->
+          <div class="breakdown-card">
+            <h4>{{ 'Frontdesk:ExtendStayDailyBreakdownTitle' | abpLocalization }}</h4>
+            <table class="breakdown-table">
+              <thead>
+                <tr>
+                  <th>{{ 'Frontdesk:ExtendStayColDate' | abpLocalization }}</th>
+                  <th class="text-end">{{ 'Frontdesk:ExtendStayColUnitPrice' | abpLocalization }}</th>
+                  <th class="text-center">{{ 'Frontdesk:ExtendStayColRooms' | abpLocalization }}</th>
+                  <th class="text-end">{{ 'Frontdesk:ExtendStayColLineTotal' | abpLocalization }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let d of p.dailyPrices">
+                  <td>{{ formatDateDisplay(d.date) }}</td>
+                  <td class="text-end">{{ d.unitPrice | number }} ₫</td>
+                  <td class="text-center">{{ d.roomsCount }}</td>
+                  <td class="text-end fw-semibold">{{ d.lineTotal | number }} ₫</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Financial Summary -->
+          <div class="finance-summary-card">
+            <div class="fin-row highlight-add">
+              <span>{{ 'Frontdesk:ExtendStayAdditionalAmount' | abpLocalization }}</span>
+              <strong>+{{ p.additionalAmount | number }} ₫</strong>
+            </div>
+            <div class="fin-row">
+              <span>{{ 'Frontdesk:ExtendStayCurrentTotal' | abpLocalization }}</span>
+              <span>{{ p.currentTotalAmount | number }} ₫</span>
+            </div>
+            <div class="fin-row">
+              <span>{{ 'Frontdesk:ExtendStayProjectedTotal' | abpLocalization }}</span>
+              <strong>{{ p.projectedTotalAmount | number }} ₫</strong>
+            </div>
+            <div class="fin-row">
+              <span>{{ 'Frontdesk:TotalPaidAmount' | abpLocalization }}</span>
+              <span class="text-success fw-semibold">{{ p.totalPaidAmount | number }} ₫</span>
+            </div>
+            <div class="fin-row fin-outstanding">
+              <span>{{ 'Frontdesk:ExtendStayProjectedOutstanding' | abpLocalization }}</span>
+              <strong [class.text-danger]="p.projectedOutstandingAmount > 0">
+                {{ p.projectedOutstandingAmount | number }} ₫
+              </strong>
+            </div>
+          </div>
+
+          <!-- Notes & Guest Agreement -->
+          <div class="form-group-block">
+            <label class="form-label">{{ 'Frontdesk:ExtendStayNotesLabel' | abpLocalization }}</label>
+            <textarea
+              rows="2"
+              class="form-control"
+              [placeholder]="'Frontdesk:ExtendStayNotesPlaceholder' | abpLocalization"
+              [ngModel]="notes()"
+              (ngModelChange)="notes.set($event)"></textarea>
+          </div>
+
+          <label class="agreement-checkbox" [class.disabled]="!p.canConfirm">
+            <input
+              type="checkbox"
+              [disabled]="!p.canConfirm"
+              [ngModel]="guestAgreed()"
+              (ngModelChange)="guestAgreed.set($event)" />
+            <span>
+              {{ 'Frontdesk:ExtendStayGuestAgreementCheckbox' | abpLocalization }} <span class="text-danger">*</span>
+            </span>
+          </label>
+        </ng-container>
+      </ng-container>
+    </div>
+
+    <div class="extend-modal-footer">
+      <button type="button" class="btn-cancel" [disabled]="isSubmitting()" (click)="close()">
+        {{ 'Common:Cancel' | abpLocalization }}
+      </button>
+      <button
+        type="button"
+        class="btn-confirm"
+        [disabled]="!canSubmit()"
+        (click)="confirmExtension()">
+        <i class="fa-solid" [ngClass]="isSubmitting() ? 'fa-spinner fa-spin' : 'fa-calendar-check'"></i>
+        {{ 'Frontdesk:ExtendStayConfirmButton' | abpLocalization }}
+      </button>
+    </div>
+  </div>
+</div>

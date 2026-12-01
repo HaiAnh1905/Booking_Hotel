@@ -1,0 +1,97 @@
+<div class="stay-alerts-wrapper">
+  <button
+    type="button"
+    class="alerts-bell-btn"
+    [class.has-critical]="(alerts()?.criticalCount ?? 0) > 0"
+    [class.has-alerts]="(alerts()?.totalCount ?? 0) > 0"
+    (click)="toggleDropdown()"
+    [title]="'Frontdesk:StayAlertsTitle' | abpLocalization"
+    [attr.aria-expanded]="isOpen()">
+    <i class="fa-solid fa-bell"></i>
+    <span class="alerts-badge" *ngIf="(alerts()?.totalCount ?? 0) > 0">
+      {{ (alerts()?.totalCount ?? 0) > 99 ? '99+' : alerts()?.totalCount }}
+    </span>
+  </button>
+
+  <div class="alerts-dropdown" *ngIf="isOpen()">
+    <div class="alerts-header">
+      <div class="alerts-title">
+        <i class="fa-solid fa-bell-concierge"></i>
+        <span>{{ 'Frontdesk:StayAlertsTitle' | abpLocalization }}</span>
+        <span class="count-pill" *ngIf="(alerts()?.totalCount ?? 0) > 0">{{ alerts()?.totalCount }}</span>
+      </div>
+      <button
+        type="button"
+        class="refresh-btn"
+        [disabled]="isLoading()"
+        (click)="refreshNow($event)"
+        [title]="'Frontdesk:StayAlertsRefresh' | abpLocalization">
+        <i class="fa-solid fa-rotate" [class.fa-spin]="isLoading()"></i>
+      </button>
+    </div>
+
+    <div class="alerts-body">
+      <div class="alerts-empty" *ngIf="!alerts() || alerts()!.items.length === 0">
+        <i class="fa-regular fa-circle-check"></i>
+        <span>{{ 'Frontdesk:StayAlertsEmpty' | abpLocalization }}</span>
+      </div>
+
+      <div
+        class="alert-card"
+        *ngFor="let item of alerts()?.items"
+        [class.sev-critical]="item.severity === Severity.Critical"
+        [class.sev-high]="item.severity === Severity.High"
+        [class.sev-warning]="item.severity === Severity.Warning"
+        [class.sev-info]="item.severity === Severity.Info">
+        <div class="alert-top">
+          <span class="sev-tag">
+            <ng-container [ngSwitch]="item.severity">
+              <ng-container *ngSwitchCase="Severity.Critical">{{ 'Frontdesk:StayAlertsCriticalTag' | abpLocalization }}</ng-container>
+              <ng-container *ngSwitchCase="Severity.High">{{ 'Frontdesk:StayAlertsOverdueTag' | abpLocalization }}</ng-container>
+              <ng-container *ngSwitchCase="Severity.Warning">{{ 'Frontdesk:StayAlertsUpcomingTag' | abpLocalization }}</ng-container>
+              <ng-container *ngSwitchDefault>{{ 'Frontdesk:StayAlertsNoShowTag' | abpLocalization }}</ng-container>
+            </ng-container>
+          </span>
+          <span class="time-pill">
+            <ng-container *ngIf="item.minutesDelta >= 0">
+              {{ 'Frontdesk:StayAlertsOverdueMinutes' | abpLocalization : ('' + item.minutesDelta) }}
+            </ng-container>
+            <ng-container *ngIf="item.minutesDelta < 0">
+              {{ 'Frontdesk:StayAlertsRemainingMinutes' | abpLocalization : ('' + (-item.minutesDelta)) }}
+            </ng-container>
+          </span>
+        </div>
+
+        <div class="alert-meta">
+          <strong>{{ item.bookingCode }}</strong>
+          <span class="rooms-pill" *ngIf="item.roomNumbers.length > 0">{{ item.roomNumbers.join(', ') }}</span>
+          <span class="guest-name">{{ item.guestFullName }}</span>
+        </div>
+
+        <div class="alert-sub" *ngIf="item.hasSameDayNextBooking && item.nextBookingCode">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <span>{{ item.nextBookingCode }}</span>
+        </div>
+
+        <div class="alert-actions">
+          <ng-container *ngIf="item.alertType !== AlertType.NoShowRisk; else noShowActions">
+            <button type="button" class="act-btn primary" (click)="navigateAction(item, 'checkout')">
+              {{ 'Frontdesk:StayAlertsActionCheckOut' | abpLocalization }}
+            </button>
+            <button type="button" class="act-btn" (click)="navigateAction(item, 'late-checkout')">
+              {{ 'Frontdesk:StayAlertsActionLateCheckOut' | abpLocalization }}
+            </button>
+            <button type="button" class="act-btn" (click)="navigateAction(item, 'extend')">
+              {{ 'Frontdesk:StayAlertsActionExtendStay' | abpLocalization }}
+            </button>
+          </ng-container>
+          <ng-template #noShowActions>
+            <button type="button" class="act-btn primary" (click)="navigateAction(item, 'detail')">
+              {{ 'Frontdesk:StayAlertsActionViewDetail' | abpLocalization }}
+            </button>
+          </ng-template>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

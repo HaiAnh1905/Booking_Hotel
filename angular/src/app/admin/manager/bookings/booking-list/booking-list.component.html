@@ -31,33 +31,24 @@
 
       <!-- Lọc BookingStatus -->
       <div class="filter-select-item">
-        <select
-          class="form-select form-select-sm"
+        <bh-searchable-select
+          [options]="bookingStatusOptions()"
+          [clearable]="false"
+          [searchable]="false"
           [ngModel]="selectedBookingStatus()"
           (ngModelChange)="selectedBookingStatus.set($event); onFilterChange()">
-          <option [ngValue]="null">{{ 'Manager:Booking:AllBookingStatuses' | abpLocalization }}</option>
-          <option [ngValue]="BookingStatus.PendingConfirmation">{{ 'Manager:Booking:Status_Pending' | abpLocalization }}</option>
-          <option [ngValue]="BookingStatus.Confirmed">{{ 'Manager:Booking:Status_Confirmed' | abpLocalization }}</option>
-          <option [ngValue]="BookingStatus.CheckedIn">{{ 'Manager:Booking:Status_CheckedIn' | abpLocalization }}</option>
-          <option [ngValue]="BookingStatus.Completed">{{ 'Manager:Booking:Status_Completed' | abpLocalization }}</option>
-          <option [ngValue]="BookingStatus.NoShow">{{ 'Manager:Booking:Status_NoShow' | abpLocalization }}</option>
-          <option [ngValue]="BookingStatus.Cancelled">{{ 'Manager:Booking:Status_Cancelled' | abpLocalization }}</option>
-          <option [ngValue]="BookingStatus.Rejected">{{ 'Manager:Booking:Status_Rejected' | abpLocalization }}</option>
-        </select>
+        </bh-searchable-select>
       </div>
 
       <!-- Lọc PaymentStatus -->
       <div class="filter-select-item">
-        <select
-          class="form-select form-select-sm"
+        <bh-searchable-select
+          [options]="paymentStatusOptions()"
+          [clearable]="false"
+          [searchable]="false"
           [ngModel]="selectedPaymentStatus()"
           (ngModelChange)="selectedPaymentStatus.set($event); onFilterChange()">
-          <option [ngValue]="null">{{ 'Manager:Booking:AllPaymentStatuses' | abpLocalization }}</option>
-          <option [ngValue]="PaymentStatus.Paid">{{ 'Manager:Booking:PaymentStatus_Paid' | abpLocalization }}</option>
-          <option [ngValue]="PaymentStatus.PartiallyPaid">{{ 'Manager:Booking:PaymentStatus_PartiallyPaid' | abpLocalization }}</option>
-          <option [ngValue]="PaymentStatus.Unpaid">{{ 'Manager:Booking:PaymentStatus_Unpaid' | abpLocalization }}</option>
-          <option [ngValue]="PaymentStatus.Refunded">{{ 'Manager:Booking:PaymentStatus_Refunded' | abpLocalization }}</option>
-        </select>
+        </bh-searchable-select>
       </div>
     </div>
 
@@ -123,12 +114,28 @@
             </span>
           </td>
           <td>
-            <span *ngIf="b.assignedRoomNumber" class="badge-room assigned">
-              <i class="fa-solid fa-door-closed"></i> {{ b.assignedRoomNumber }}
-            </span>
-            <span *ngIf="!b.assignedRoomNumber" class="badge-room unassigned text-warning">
-              <i class="fa-solid fa-circle-question"></i> {{ 'Manager:Booking:RoomAssignment_Unassigned' | abpLocalization }}
-            </span>
+            <div class="d-flex flex-column gap-1 align-items-start">
+              <span *ngIf="b.assignedRoomNumber" class="badge-room assigned">
+                <i class="fa-solid fa-door-closed"></i> {{ b.assignedRoomNumber }}
+              </span>
+              <span
+                *ngIf="b.roomAssignmentStatus === RoomAssignmentStatus.PartiallyAssigned"
+                class="badge bg-warning text-dark"
+                style="font-size: 0.72rem;">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                {{ 'Manager:Booking:RoomAssignment_PartiallyAssigned' | abpLocalization: (getAssignedRoomCount(b) + ''): ((b.roomsCount ?? 1) + '') }}
+              </span>
+              <span
+                *ngIf="!b.assignedRoomNumber && (b.bookingStatus === BookingStatus.Cancelled || b.bookingStatus === BookingStatus.NoShow)"
+                class="text-muted">
+                —
+              </span>
+              <span
+                *ngIf="!b.assignedRoomNumber && b.bookingStatus !== BookingStatus.Cancelled && b.bookingStatus !== BookingStatus.NoShow"
+                class="badge-room unassigned text-warning">
+                <i class="fa-solid fa-circle-question"></i> {{ 'Manager:Booking:RoomAssignment_Unassigned' | abpLocalization }}
+              </span>
+            </div>
           </td>
           <td class="text-end">
             <!-- Xem chi tiết -->

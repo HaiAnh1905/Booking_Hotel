@@ -1,0 +1,409 @@
+.bh-my-bookings-page {
+  background-color: #fafbfc;
+  min-height: 75vh;
+
+  .my-bookings-wrapper {
+    max-width: 1180px;
+  }
+
+  .bookings-list-stack {
+    gap: 0.6rem !important;
+  }
+
+  .status-filter-wrap {
+    min-width: 240px;
+  }
+
+  .status-filter-select {
+    display: block;
+    width: 100%;
+    min-width: 240px;
+  }
+
+  .bh-my-booking-card {
+    margin-bottom: 0 !important;
+    border: 1px solid #e2e8f0 !important;
+    background: #ffffff;
+    transition: box-shadow 0.18s ease, border-color 0.18s ease;
+
+    &:hover {
+      border-color: #cbd5e1 !important;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.07) !important;
+    }
+
+    .booking-main-col {
+      padding: 1.05rem 1.3rem;
+    }
+
+    .booking-code-badge {
+      letter-spacing: 0.03em;
+      padding: 0.3rem 0.62rem;
+      font-size: 0.76rem;
+    }
+
+    .status-pill-sm {
+      font-size: 0.75rem;
+      padding: 0.28rem 0.65rem;
+    }
+
+    .booking-hotel-title {
+      font-size: 1.1rem;
+      letter-spacing: -0.01em;
+      color: #0f172a;
+    }
+
+    .booking-room-meta {
+      font-size: 0.85rem;
+      color: #475569;
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem;
+
+      i {
+        color: #990000;
+      }
+
+      strong {
+        color: #1e293b;
+        font-weight: 600;
+      }
+
+      .meta-dot {
+        color: #94a3b8;
+        margin: 0 0.1rem;
+      }
+    }
+
+    .booking-aside-col {
+      padding: 1.05rem 1.2rem;
+      background: #fafafa;
+      border-left: 1px solid #e2e8f0;
+
+      @media (max-width: 767.98px) {
+        border-left: none;
+        border-top: 1px solid #e2e8f0;
+      }
+    }
+
+    .price-caption {
+      font-size: 0.76rem;
+    }
+
+    .price-sub {
+      font-size: 0.78rem;
+      line-height: 1.4;
+    }
+
+    .booking-price-value {
+      font-size: 1.32rem;
+      line-height: 1.25;
+      color: #990000;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .booking-actions-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      width: 100%;
+
+      .secondary-actions-row {
+        display: flex;
+        gap: 0.45rem;
+        width: 100%;
+
+        .btn {
+          flex: 1 1 0;
+          white-space: nowrap;
+        }
+      }
+
+      .btn {
+        font-size: 0.81rem;
+        padding-top: 0.36rem;
+        padding-bottom: 0.36rem;
+      }
+    }
+  }
+
+  .btn-crimson {
+    background-color: #990000;
+    border-color: #990000;
+    color: #ffffff;
+
+    &:hover:not(:disabled) {
+      background-color: #7a0000;
+      border-color: #7a0000;
+      color: #ffffff;
+    }
+
+    &:disabled {
+      opacity: 0.65;
+    }
+  }
+
+  .btn-outline-crimson {
+    color: #990000;
+    border-color: #d99999;
+    background-color: #ffffff;
+
+    &:hover:not(:disabled) {
+      background-color: #fff5f5;
+      border-color: #990000;
+      color: #990000;
+    }
+  }
+
+  /* Highlighted Date Strip: Clearly separates Stay Check-in/out vs Booked-on Timestamp */
+  .booking-dates-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(170px, auto);
+    gap: 0.55rem;
+    align-items: stretch;
+
+    @media (max-width: 1199.98px) {
+      grid-template-columns: 1fr;
+    }
+
+    &.modal-dates-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(160px, auto);
+
+      @media (max-width: 767.98px) {
+        grid-template-columns: 1fr;
+      }
+    }
+  }
+
+  .stay-schedule-panel {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.68rem 1rem;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #fff5f5 0%, #ffffff 72%);
+    border: 1px solid #f5c2c7;
+    border-left: 4px solid #990000;
+
+    @media (max-width: 575.98px) {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+
+  .date-block {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+
+    &.date-block-checkout {
+      text-align: right;
+
+      @media (max-width: 575.98px) {
+        text-align: left;
+      }
+    }
+  }
+
+  .date-inline-row {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+
+    &.date-inline-row-end {
+      justify-content: flex-end;
+
+      @media (max-width: 575.98px) {
+        justify-content: flex-start;
+      }
+    }
+  }
+
+  .date-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.32rem;
+    font-size: 0.69rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #475569;
+
+    .date-block-checkout & {
+      justify-content: flex-end;
+
+      @media (max-width: 575.98px) {
+        justify-content: flex-start;
+      }
+    }
+
+    &.date-label-crimson {
+      color: #990000;
+    }
+
+    &.date-label-slate {
+      color: #334155;
+    }
+  }
+
+  .date-value {
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+
+    &.date-value-crimson {
+      color: #990000;
+      font-size: 1.08rem;
+    }
+  }
+
+  .date-sub {
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: #64748b;
+    text-transform: capitalize;
+  }
+
+  .stay-connector {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2rem;
+
+    @media (max-width: 575.98px) {
+      align-items: flex-start;
+    }
+
+    .stay-nights-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.2rem 0.68rem;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 1px solid #f1aeb5;
+      color: #7a0000;
+      font-size: 0.75rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .connector-track {
+      width: 100%;
+      max-width: 90px;
+      display: flex;
+      align-items: center;
+      color: #990000;
+
+      .connector-line {
+        flex: 1;
+        height: 1.5px;
+        background: linear-gradient(90deg, rgba(153, 0, 0, 0.25), #990000);
+      }
+
+      i {
+        font-size: 1rem;
+        line-height: 1;
+        margin-left: -4px;
+      }
+
+      @media (max-width: 575.98px) {
+        display: none;
+      }
+    }
+  }
+
+  .booked-on-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.16rem;
+    padding: 0.68rem 0.95rem;
+    border-radius: 11px;
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #1e293b;
+
+    .booked-inline-row {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .booked-date-value {
+      font-size: 0.98rem;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.25;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .booked-time-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      width: fit-content;
+      padding: 0.12rem 0.48rem;
+      border-radius: 6px;
+      background: #e2e8f0;
+      color: #1e293b;
+      font-size: 0.75rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
+  .cancel-presets-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+
+    .presets-hint {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: #64748b;
+      margin-right: 2px;
+    }
+
+    .cancel-preset-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      font-size: 0.78rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.14s ease;
+
+      &:hover {
+        border-color: #990000;
+        background: #fff5f5;
+        color: #990000;
+      }
+
+      &.active {
+        border-color: #990000;
+        background: #990000;
+        color: #ffffff;
+        font-weight: 600;
+      }
+    }
+  }
+}
