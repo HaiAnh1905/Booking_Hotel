@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using BookingHotel.Bookings;
+using BookingHotel.Folios;
 using BookingHotel.Payments;
+using BookingHotel.Promotions;
 using BookingHotel.PublicHotels;
 using BookingHotel.PublicHotels.Dtos;
 using Volo.Abp.Application.Dtos;
@@ -74,6 +76,88 @@ public class CustomerBookingCheckoutContextDto
     public BookingPaymentPolicy PaymentPolicy { get; set; } = BookingPaymentPolicy.PayAtHotel;
     public decimal ExpectedPaymentAmount { get; set; }
     public PrefillBookerDto PrefillBooker { get; set; } = new();
+    public List<CustomerAvailablePromotionDto> AvailablePromotions { get; set; } = new();
+    public List<CustomerClaimedCheckoutPromotionDto> ClaimedPlatformPromotions { get; set; } = new();
+}
+
+public class CustomerClaimedCheckoutPromotionDto
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public PromotionDiscountType DiscountType { get; set; }
+    public decimal DiscountValue { get; set; }
+    public decimal? MaxDiscountAmount { get; set; }
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    public decimal? MinOrderAmount { get; set; }
+    public int? MinNights { get; set; }
+    public int? MaxUsageCount { get; set; }
+    public int UsedCount { get; set; }
+    public int? MaxUsagePerCustomer { get; set; }
+    public int CustomerUsedCount { get; set; }
+    public DateTime ClaimedAt { get; set; }
+    public decimal EstimatedDiscountAmount { get; set; }
+    public decimal FinalTotalAmount { get; set; }
+    public bool IsEligible { get; set; } = true;
+    public string? IneligibleReasonCode { get; set; }
+}
+
+public class CustomerAvailablePromotionDto
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public PromotionDiscountType DiscountType { get; set; }
+    public decimal DiscountValue { get; set; }
+    public decimal? MaxDiscountAmount { get; set; }
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    public decimal? MinOrderAmount { get; set; }
+    public int? MinNights { get; set; }
+    public int? MaxUsageCount { get; set; }
+    public int UsedCount { get; set; }
+    public int? MaxUsagePerCustomer { get; set; }
+    public PromotionScopeType ScopeType { get; set; } = PromotionScopeType.AllRooms;
+    public List<string> TargetNames { get; set; } = new();
+    public decimal EstimatedDiscountAmount { get; set; }
+    public decimal FinalTotalAmount { get; set; }
+    public bool IsEligible { get; set; } = true;
+    public string? IneligibleReasonCode { get; set; }
+}
+
+public class PreviewCustomerPromotionInput : PrepareCustomerBookingInput
+{
+    [StringLength(PromotionConsts.MaxCodeLength)]
+    public string? PromotionCode { get; set; }
+
+    [StringLength(PromotionConsts.MaxCodeLength)]
+    public string? PlatformPromotionCode { get; set; }
+}
+
+public class CustomerPromotionPreviewDto
+{
+    public Guid? PromotionId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public PromotionDiscountType? DiscountType { get; set; }
+    public decimal DiscountValue { get; set; }
+    public decimal? MaxDiscountAmount { get; set; }
+    public decimal OriginalTotalAmount { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public decimal AfterHotelAmount { get; set; }
+    public Guid? PlatformPromotionId { get; set; }
+    public string? PlatformCode { get; set; }
+    public string? PlatformName { get; set; }
+    public PromotionDiscountType? PlatformDiscountType { get; set; }
+    public decimal PlatformDiscountValue { get; set; }
+    public decimal? PlatformMaxDiscountAmount { get; set; }
+    public decimal PlatformDiscountAmount { get; set; }
+    public decimal TotalDiscountAmount { get; set; }
+    public decimal FinalTotalAmount { get; set; }
+    public decimal ExpectedPaymentAmount { get; set; }
 }
 
 public class BookerInfoInput
@@ -155,6 +239,12 @@ public class CreateCustomerBookingInput
 
     public decimal? ExpectedTotalAmount { get; set; }
 
+    [StringLength(PromotionConsts.MaxCodeLength)]
+    public string? PromotionCode { get; set; }
+
+    [StringLength(PromotionConsts.MaxCodeLength)]
+    public string? PlatformPromotionCode { get; set; }
+
     [Required]
     public BookerInfoInput Booker { get; set; } = new();
 
@@ -197,6 +287,11 @@ public class CustomerBookingSummaryDto
     public int AdultsCount { get; set; }
     public int ChildrenCount { get; set; }
     public decimal TotalAmount { get; set; }
+    public string? PromotionCode { get; set; }
+    public decimal OriginalTotalAmount { get; set; }
+    public decimal DiscountAmount { get; set; }
+    public string? PlatformPromotionCode { get; set; }
+    public decimal PlatformDiscountAmount { get; set; }
     public decimal ExpectedPaymentAmount { get; set; }
     public decimal TotalPaidAmount { get; set; }
     public decimal OutstandingAmount { get; set; }
@@ -223,6 +318,8 @@ public class CustomerBookingSummaryDto
     public string? ApprovedLateCheckOutTime { get; set; }
     public decimal LateCheckOutFee { get; set; }
     public DateTime CreationTime { get; set; }
+
+    public DateTime? PaymentExpiresAt { get; set; }
 }
 
 public class CancelCustomerBookingInput
@@ -242,6 +339,8 @@ public class CustomerBookingStayExtensionDto
     public decimal AdditionalAmount { get; set; }
     public decimal NewTotalAmount { get; set; }
     public DateTime CreationTime { get; set; }
+
+    public DateTime? PaymentExpiresAt { get; set; }
 }
 
 public class CustomerBookingDetailDto : CustomerBookingSummaryDto
@@ -274,6 +373,18 @@ public class CustomerBookingDetailDto : CustomerBookingSummaryDto
     public List<CustomerBookingStayExtensionDto> StayExtensions { get; set; } = new();
     public List<CustomerLinkedBookingSummaryDto> LinkedBookings { get; set; } = new();
     public List<CustomerBookingRoomAdditionDto> RoomAdditions { get; set; } = new();
+    public List<CustomerBookingServiceChargeDto> ServiceCharges { get; set; } = new();
+}
+
+public class CustomerBookingServiceChargeDto
+{
+    public string DescriptionVi { get; set; } = string.Empty;
+    public string DescriptionEn { get; set; } = string.Empty;
+    public ExtraServiceCategory? Category { get; set; }
+    public int Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal Amount { get; set; }
+    public DateTime ServiceDate { get; set; }
 }
 
 public class CustomerLinkedBookingSummaryDto
@@ -306,6 +417,8 @@ public class CustomerBookingRoomAdditionDto
     public string? AssignedRoomNumbersSnapshot { get; set; }
     public decimal AdditionalAmount { get; set; }
     public DateTime CreationTime { get; set; }
+
+    public DateTime? PaymentExpiresAt { get; set; }
 }
 
 public class GetMyBookingsInput : PagedResultRequestDto

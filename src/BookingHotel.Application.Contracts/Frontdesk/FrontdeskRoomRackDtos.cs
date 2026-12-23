@@ -69,3 +69,59 @@ public class FrontdeskRoomRackDto
     public List<int> Floors { get; set; } = new();
     public List<FrontdeskRoomRackItemDto> Rooms { get; set; } = new();
 }
+
+public class FrontdeskEmergencyCloseRoomInputDto
+{
+    [Required]
+    public Guid HotelId { get; set; }
+
+    [Required]
+    public Guid RoomId { get; set; }
+
+    [Required]
+    [StringLength(512)]
+    public string Reason { get; set; } = string.Empty;
+
+    [Required]
+    [StringLength(1000)]
+    public string IncidentDescription { get; set; } = string.Empty;
+
+    public DateTime? EstimatedRecoveryTime { get; set; }
+
+    /// <summary>
+    /// Tùy chọn: nếu phòng đang có khách ở / đặt trước, Lễ tân có thể chuyển khách ngay sang phòng trống này.
+    /// </summary>
+    public Guid? AlternativeRoomId { get; set; }
+}
+
+public class FrontdeskEmergencyCloseRoomResultDto
+{
+    public Guid ClosureId { get; set; }
+    public Guid RoomId { get; set; }
+    public string RoomNumber { get; set; } = string.Empty;
+    public int AffectedBookingsCount { get; set; }
+    public bool ReassignedImmediately { get; set; }
+    public string? ReassignedToRoomNumber { get; set; }
+    public string? ReassignedBookingCode { get; set; }
+    public bool IsCustomerNotified { get; set; }
+}
+
+public class FrontdeskReopenRoomInputDto
+{
+    [Required]
+    public Guid HotelId { get; set; }
+
+    [Required]
+    public Guid RoomId { get; set; }
+
+    [StringLength(500)]
+    public string? RecoveryNote { get; set; }
+}
+
+public class FrontdeskReopenRoomResultDto
+{
+    public Guid RoomId { get; set; }
+    public string RoomNumber { get; set; } = string.Empty;
+    public int ResolvedClosuresCount { get; set; }
+    public FrontdeskRoomRackStatus RackStatus { get; set; }
+}

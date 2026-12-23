@@ -15,11 +15,12 @@ import {
   BhSearchableSelectComponent,
   SelectOption,
 } from '../../../../shared/components/searchable-select/bh-searchable-select.component';
-
+
+import { BhDatePipe } from '../../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'bh-complaint-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, LocalizationPipe, BhSearchableSelectComponent],
+  imports: [ BhDatePipe, CommonModule, FormsModule, RouterModule, LocalizationPipe, BhSearchableSelectComponent],
   templateUrl: './complaint-list.component.html',
   styleUrls: ['./complaint-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

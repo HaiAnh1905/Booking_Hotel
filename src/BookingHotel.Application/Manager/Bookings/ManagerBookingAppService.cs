@@ -7,8 +7,10 @@ using BookingHotel.Concurrency;
 using BookingHotel.Frontdesk;
 using BookingHotel.Hotels;
 using BookingHotel.Identity;
+using BookingHotel.Notifications;
 using BookingHotel.Payments;
 using BookingHotel.Permissions;
+using BookingHotel.Promotions;
 using BookingHotel.Rooms;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
@@ -33,6 +35,11 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
     private readonly BookingPaymentDomainService _paymentDomainService;
     private readonly FrontdeskStayDomainService _stayDomainService;
     private readonly IStayInventoryLockProvider _lockProvider;
+    private readonly ICustomerNotificationPublisher? _notificationPublisher;
+    private readonly NoShowProcessingService? _noShowProcessingService;
+    private readonly IStaffNotificationPublisher? _staffNotificationPublisher;
+    private readonly IRepository<Promotion, Guid>? _promotionRepository;
+    private readonly IRepository<PlatformPromotion, Guid>? _platformPromotionRepository;
 
     public ManagerBookingAppService(
         IRepository<UserHotelAssignment, Guid> userHotelAssignmentRepository,
@@ -48,7 +55,12 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
         IRepository<StayOperationAuditLog, Guid> stayAuditLogRepository,
         BookingPaymentDomainService paymentDomainService,
         FrontdeskStayDomainService stayDomainService,
-        IStayInventoryLockProvider lockProvider)
+        IStayInventoryLockProvider lockProvider,
+        ICustomerNotificationPublisher? notificationPublisher = null,
+        NoShowProcessingService? noShowProcessingService = null,
+        IStaffNotificationPublisher? staffNotificationPublisher = null,
+        IRepository<Promotion, Guid>? promotionRepository = null,
+        IRepository<PlatformPromotion, Guid>? platformPromotionRepository = null)
         : base(userHotelAssignmentRepository)
     {
         _hotelRepository = hotelRepository;
@@ -64,6 +76,11 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
         _paymentDomainService = paymentDomainService;
         _stayDomainService = stayDomainService;
         _lockProvider = lockProvider;
+        _notificationPublisher = notificationPublisher;
+        _noShowProcessingService = noShowProcessingService;
+        _staffNotificationPublisher = staffNotificationPublisher;
+        _promotionRepository = promotionRepository;
+        _platformPromotionRepository = platformPromotionRepository;
     }
 
     public async Task<PagedResultDto<ManagerBookingDto>> GetListAsync(GetManagerBookingsInputDto input)
@@ -129,6 +146,7 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
             .Distinct()
             .ToList();
         var roomTypes = roomTypeIds.Count > 0 ? await _roomTypeRepository.GetListAsync(rt => roomTypeIds.Contains(rt.Id)) : new List<RoomType>();
+        var hotel = await _hotelRepository.GetAsync(input.HotelId);
 
         var items = new List<ManagerBookingDto>();
         foreach (var b in bookings)
@@ -172,6 +190,7 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
                 BookingStatus = b.BookingStatus,
                 PaymentStatus = b.PaymentStatus,
                 RoomAssignmentStatus = b.RoomAssignmentStatus,
+                CanMarkNoShow = CanMarkNoShowBooking(b, hotel),
                 IsDirectBooking = b.IsDirectBooking,
                 ContractNotes = b.ContractNotes,
                 SpecialRequests = b.SpecialRequests,
@@ -257,6 +276,7 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
 
         var extensions = await _stayExtensionRepository.GetListAsync(e => e.BookingId == b.Id);
         var auditLogs = await _stayAuditLogRepository.GetListAsync(l => l.BookingId == b.Id);
+        var hotel = await _hotelRepository.GetAsync(hotelId);
 
         return new ManagerBookingDto
         {
@@ -281,6 +301,7 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
             BookingStatus = b.BookingStatus,
             PaymentStatus = b.PaymentStatus,
             RoomAssignmentStatus = b.RoomAssignmentStatus,
+            CanMarkNoShow = CanMarkNoShowBooking(b, hotel),
             IsDirectBooking = b.IsDirectBooking,
             ContractNotes = b.ContractNotes,
             SpecialRequests = b.SpecialRequests,
@@ -416,13 +437,53 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
         }).ToList();
     }
 
+    public async Task<DirectBookingAvailabilityDto> GetDirectBookingAvailabilityAsync(
+        Guid hotelId,
+        Guid roomTypeId,
+        DateTime checkInDate,
+        DateTime checkOutDate)
+    {
+        await CheckHotelManagerAccessAsync(hotelId);
+
+        if (checkOutDate.Date <= checkInDate.Date)
+        {
+            throw new UserFriendlyException(L["Manager:Booking:InvalidStayDates"]);
+        }
+
+        var hotel = await _hotelRepository.GetAsync(hotelId);
+        var (totalActiveRooms, availableRooms, _) = await EvaluateDirectBookingAvailabilityAsync(
+            hotel,
+            roomTypeId,
+            checkInDate,
+            checkOutDate,
+            excludeBookingId: null);
+
+        return new DirectBookingAvailabilityDto
+        {
+            RoomTypeId = roomTypeId,
+            TotalActiveRooms = totalActiveRooms,
+            AvailableRooms = availableRooms
+        };
+    }
+
     [Authorize(BookingHotelPermissions.Bookings.Create)]
     public async Task<ManagerBookingDto> CreateDirectBookingAsync(CreateDirectBookingDto input)
     {
         await CheckHotelManagerAccessAsync(input.HotelId);
 
+        if (input.CheckOutDate.Date <= input.CheckInDate.Date)
+        {
+            throw new UserFriendlyException(L["Manager:Booking:InvalidStayDates"]);
+        }
+
+        var targetRoomCount = Math.Max(1, input.NumberOfRooms);
         var nights = Math.Max(1, (input.CheckOutDate.Date - input.CheckInDate.Date).Days);
-        var totalAmount = input.NumberOfRooms * input.AgreedRatePerNight * nights;
+        var totalAmount = targetRoomCount * input.AgreedRatePerNight * nights;
+
+        if (input.DepositAmountReceived < 0 || (totalAmount > 0 && input.DepositAmountReceived > totalAmount))
+        {
+            throw new UserFriendlyException(L["Manager:Booking:DepositExceedsTotal"]);
+        }
 
         var paymentStatus = PaymentStatus.Unpaid;
         if (input.DepositAmountReceived >= totalAmount && totalAmount > 0)
@@ -441,119 +502,84 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
             maskedIdentity = raw.Length > 4 ? "***-***-" + raw[^4..] : raw;
         }
 
-        var bookingCode = $"BK-{Clock.Now:yyyyMMdd}-DIR-{Random.Shared.Next(100, 999)}";
-
-        var booking = new Booking(
-            GuidGenerator.Create(),
-            input.HotelId,
-            bookingCode,
-            input.GuestFullName,
-            input.GuestPhone,
-            input.GuestEmail ?? string.Empty,
-            input.CheckInDate,
-            input.CheckOutDate,
-            totalAmount,
-            input.DepositAmountReceived,
-            BookingStatus.Confirmed,
-            paymentStatus,
-            RoomAssignmentStatus.Unassigned,
-            isDirectBooking: true,
-            guestIdentityNumberMasked: maskedIdentity,
-            specialRequests: input.SpecialRequests,
-            tenantId: CurrentTenant.Id,
-            roomTypeId: input.RoomTypeId
-        )
-        {
-            RoomsCount = Math.Max(1, input.NumberOfRooms),
-            ExpectedPaymentAmount = totalAmount,
-            ContractNotes = input.ContractNotes
-        };
-
-        await _bookingRepository.InsertAsync(booking);
-
-        // A1: Ghi nhận PaymentTransaction khi Direct Booking có thu tiền đặt cọc/thanh toán trước
-        if (input.DepositAmountReceived > 0m)
-        {
-            var nowUtc = Clock.Now;
-            var tx = new PaymentTransaction(
-                id: GuidGenerator.Create(),
-                tenantId: CurrentTenant.Id,
-                bookingId: booking.Id,
-                hotelId: booking.HotelId,
-                transactionCode: _paymentDomainService.GenerateTransactionCode(nowUtc),
-                channel: PaymentChannel.FrontdeskManual,
-                method: PaymentMethod.Cash,
-                amount: input.DepositAmountReceived,
-                currency: "VND",
-                status: PaymentTransactionStatus.Pending);
-
-            tx.MarkSucceeded(
-                paidAt: nowUtc,
-                gatewayResponseCode: "DIRECT",
-                notes: "Direct booking upfront payment",
-                processedByUserId: CurrentUser.Id,
-                processedByUserName: CurrentUser.Name ?? CurrentUser.UserName);
-
-            await _paymentTransactionRepository.InsertAsync(tx);
-        }
-
-        // Tự động tìm và gán tối đa NumberOfRooms phòng khả dụng (có xét khung giờ + TurnoverBufferMinutes + RoomClosure)
         var hotel = await _hotelRepository.GetAsync(input.HotelId);
         var (plannedIn, plannedOut) = _stayDomainService.ResolvePlannedWindow(input.CheckInDate, input.CheckOutDate, hotel);
+        var bookingId = GuidGenerator.Create();
+        var bookingCode = $"BK-{Clock.Now:yyyyMMdd}-DIR-{Random.Shared.Next(100, 999)}";
         var assignedRoomNumbers = new List<string>();
-        var targetRoomCount = Math.Max(1, input.NumberOfRooms);
+        Booking booking;
 
-        using (await _lockProvider.AcquireRoomTypeAndBookingLockAsync(input.HotelId, input.RoomTypeId, booking.Id))
+        using (await _lockProvider.AcquireRoomTypeAndBookingLockAsync(input.HotelId, input.RoomTypeId, bookingId))
         {
-            var candidateRooms = (await _roomRepository.GetListAsync(r =>
-                r.HotelId == input.HotelId &&
-                r.RoomTypeId == input.RoomTypeId &&
-                r.IsActive &&
-                r.OperationalStatus == RoomOperationalStatus.Active &&
-                r.OccupancyStatus != RoomOccupancyStatus.Blocked))
-                .OrderBy(r => r.Floor)
-                .ThenBy(r => r.RoomNumber, StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var (totalActiveRooms, availableRooms, freePhysicalRooms) = await EvaluateDirectBookingAvailabilityAsync(
+                hotel,
+                input.RoomTypeId,
+                input.CheckInDate,
+                input.CheckOutDate,
+                excludeBookingId: bookingId);
 
-            var candidateIds = candidateRooms.Select(r => r.Id).ToList();
-            var existingActiveAssigns = candidateIds.Count > 0
-                ? await _roomAssignmentRepository.GetListAsync(a => candidateIds.Contains(a.RoomId) && a.IsActive)
-                : new List<RoomAssignment>();
-            var assignsByRoom = existingActiveAssigns.GroupBy(a => a.RoomId).ToDictionary(g => g.Key, g => g.ToList());
-
-            var closures = candidateIds.Count > 0
-                ? await _roomClosureRepository.GetListAsync(c =>
-                    c.HotelId == input.HotelId &&
-                    candidateIds.Contains(c.RoomId) &&
-                    (c.Status == RoomClosureStatus.Pending || c.Status == RoomClosureStatus.Active))
-                : new List<RoomClosure>();
-            var closuresByRoom = closures.GroupBy(c => c.RoomId).ToDictionary(g => g.Key, g => g.ToList());
-
-            foreach (var r in candidateRooms)
+            if (targetRoomCount > availableRooms)
             {
-                if (assignedRoomNumbers.Count >= targetRoomCount)
-                {
-                    break;
-                }
+                throw new UserFriendlyException(
+                    L["Manager:Booking:InsufficientRoomsAvailable", availableRooms, totalActiveRooms]);
+            }
 
-                if (assignsByRoom.TryGetValue(r.Id, out var rAssigns) &&
-                    _stayDomainService.HasDateTimeOverlapWithBuffer(
-                        plannedIn,
-                        plannedOut,
-                        rAssigns,
-                        booking.Id,
-                        hotel.TurnoverBufferMinutes,
-                        hotel))
-                {
-                    continue;
-                }
+            booking = new Booking(
+                bookingId,
+                input.HotelId,
+                bookingCode,
+                input.GuestFullName,
+                input.GuestPhone,
+                input.GuestEmail ?? string.Empty,
+                input.CheckInDate,
+                input.CheckOutDate,
+                totalAmount,
+                input.DepositAmountReceived,
+                BookingStatus.Confirmed,
+                paymentStatus,
+                RoomAssignmentStatus.Unassigned,
+                isDirectBooking: true,
+                guestIdentityNumberMasked: maskedIdentity,
+                specialRequests: input.SpecialRequests,
+                tenantId: CurrentTenant.Id,
+                roomTypeId: input.RoomTypeId
+            )
+            {
+                RoomsCount = targetRoomCount,
+                ExpectedPaymentAmount = totalAmount,
+                ContractNotes = input.ContractNotes
+            };
 
-                if (closuresByRoom.TryGetValue(r.Id, out var rClosures) &&
-                    _stayDomainService.HasOverlapWithClosures(plannedIn, plannedOut, rClosures))
-                {
-                    continue;
-                }
+            await _bookingRepository.InsertAsync(booking);
 
+            // A1: Ghi nhận PaymentTransaction khi Direct Booking có thu tiền đặt cọc/thanh toán trước
+            if (input.DepositAmountReceived > 0m)
+            {
+                var nowUtc = Clock.Now;
+                var tx = new PaymentTransaction(
+                    id: GuidGenerator.Create(),
+                    tenantId: CurrentTenant.Id,
+                    bookingId: booking.Id,
+                    hotelId: booking.HotelId,
+                    transactionCode: _paymentDomainService.GenerateTransactionCode(nowUtc),
+                    channel: PaymentChannel.FrontdeskManual,
+                    method: PaymentMethod.Cash,
+                    amount: input.DepositAmountReceived,
+                    currency: "VND",
+                    status: PaymentTransactionStatus.Pending);
+
+                tx.MarkSucceeded(
+                    paidAt: nowUtc,
+                    gatewayResponseCode: "DIRECT",
+                    notes: "Direct booking upfront payment",
+                    processedByUserId: CurrentUser.Id,
+                    processedByUserName: CurrentUser.Name ?? CurrentUser.UserName);
+
+                await _paymentTransactionRepository.InsertAsync(tx);
+            }
+
+            foreach (var r in freePhysicalRooms.Take(targetRoomCount))
+            {
                 var assignment = new RoomAssignment(
                     GuidGenerator.Create(),
                     booking.Id,
@@ -586,6 +612,39 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
 
         var roomType = await _roomTypeRepository.FindAsync(input.RoomTypeId);
 
+        if (_staffNotificationPublisher != null)
+        {
+            await _staffNotificationPublisher.PublishAsync(new StaffNotificationPublishRequest
+            {
+                TargetRole = StaffNotificationTargetRole.Receptionist,
+                TenantId = booking.TenantId,
+                HotelId = booking.HotelId,
+                Category = StaffNotificationCategory.Booking,
+                EventType = StaffNotificationEventType.NewBookingReceived,
+                Severity = StaffNotificationSeverity.Info,
+                Parameters = new Dictionary<string, string?>
+                {
+                    ["bookingCode"] = booking.BookingCode,
+                    ["guestName"] = booking.GuestFullName,
+                    ["roomsCount"] = booking.RoomsCount.ToString(),
+                    ["checkIn"] = booking.CheckInDate.ToString("dd/MM/yyyy"),
+                    ["checkOut"] = booking.CheckOutDate.ToString("dd/MM/yyyy"),
+                    ["hotelName"] = hotel.Name
+                },
+                ActionUrl = $"/frontdesk/reservations?bookingId={booking.Id}",
+                RelatedEntityId = booking.Id,
+                DeduplicationKey = $"staff-rcp:direct-booking:{booking.Id}"
+            });
+        }
+
+        await PublishHotelRealtimeAsync(
+            booking.HotelId,
+            BookingHotel.Realtime.RealtimeEventType.BookingCreated,
+            BookingHotel.Realtime.RealtimeModules.Bookings,
+            booking.Id,
+            "DirectBookingCreated",
+            includeTenant: true);
+
         return new ManagerBookingDto
         {
             Id = booking.Id,
@@ -607,6 +666,7 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
             BookingStatus = booking.BookingStatus,
             PaymentStatus = booking.PaymentStatus,
             RoomAssignmentStatus = booking.RoomAssignmentStatus,
+            CanMarkNoShow = CanMarkNoShowBooking(booking, hotel),
             IsDirectBooking = booking.IsDirectBooking,
             ContractNotes = booking.ContractNotes,
             SpecialRequests = booking.SpecialRequests,
@@ -633,6 +693,28 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
         booking.BookingStatus = BookingStatus.Confirmed;
         await _bookingRepository.UpdateAsync(booking);
 
+        if (_notificationPublisher != null && booking.GuestId.HasValue)
+        {
+            var hotel = await _hotelRepository.FindAsync(booking.HotelId);
+            await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+            {
+                CustomerUserId = booking.GuestId,
+                EventType = CustomerNotificationEventType.BookingConfirmedByHotel,
+                BookingId = booking.Id,
+                BookingCode = booking.BookingCode,
+                HotelTenantId = booking.TenantId,
+                HotelId = booking.HotelId,
+                DeduplicationKey = CustomerNotificationDomainService.BuildBookingStatusDedupKey(
+                    CustomerNotificationEventType.BookingConfirmedByHotel, booking.Id),
+                Parameters = new Dictionary<string, string>
+                {
+                    ["bookingCode"] = booking.BookingCode,
+                    ["hotelName"] = hotel?.Name ?? "Booking Hotel",
+                    ["checkInDate"] = booking.CheckInDate.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)
+                }
+            });
+        }
+
         return await GetAsync(id, hotelId);
     }
 
@@ -652,9 +734,39 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
             throw new BusinessException("BookingHotel:CannotRejectNonPendingBooking");
         }
 
+        var previousStatus = booking.BookingStatus;
         booking.BookingStatus = BookingStatus.Rejected;
         booking.RejectionReason = input.Reason;
         booking.RoomAssignmentStatus = RoomAssignmentStatus.Unassigned;
+
+        if (previousStatus != BookingStatus.Cancelled &&
+            previousStatus != BookingStatus.Rejected &&
+            booking.PromotionId.HasValue &&
+            _promotionRepository != null)
+        {
+            var usedPromo = await _promotionRepository.FindAsync(booking.PromotionId.Value);
+            if (usedPromo != null)
+            {
+                usedPromo.DecrementUsedCount(1);
+                await _promotionRepository.UpdateAsync(usedPromo);
+            }
+        }
+
+        if (previousStatus != BookingStatus.Cancelled &&
+            previousStatus != BookingStatus.Rejected &&
+            booking.PlatformPromotionId.HasValue &&
+            _platformPromotionRepository != null)
+        {
+            using (CurrentTenant.Change(null))
+            {
+                var usedPlatformPromo = await _platformPromotionRepository.FindAsync(booking.PlatformPromotionId.Value);
+                if (usedPlatformPromo != null)
+                {
+                    usedPlatformPromo.DecrementUsedCount(1);
+                    await _platformPromotionRepository.UpdateAsync(usedPlatformPromo);
+                }
+            }
+        }
 
         var activeAssignments = await _roomAssignmentRepository.GetListAsync(a => a.BookingId == booking.Id && a.IsActive);
         var releasedRoomIds = new List<Guid>();
@@ -672,6 +784,28 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
             await RecalculateRoomOccupancyAfterReleaseAsync(roomId);
         }
 
+        if (_notificationPublisher != null && booking.GuestId.HasValue)
+        {
+            var hotel = await _hotelRepository.FindAsync(booking.HotelId);
+            await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+            {
+                CustomerUserId = booking.GuestId,
+                EventType = CustomerNotificationEventType.BookingCancelledByHotel,
+                BookingId = booking.Id,
+                BookingCode = booking.BookingCode,
+                HotelTenantId = booking.TenantId,
+                HotelId = booking.HotelId,
+                DeduplicationKey = CustomerNotificationDomainService.BuildBookingStatusDedupKey(
+                    CustomerNotificationEventType.BookingCancelledByHotel, booking.Id),
+                Parameters = new Dictionary<string, string>
+                {
+                    ["bookingCode"] = booking.BookingCode,
+                    ["hotelName"] = hotel?.Name ?? "Booking Hotel",
+                    ["publicReason"] = string.IsNullOrWhiteSpace(input.Reason) ? "-" : input.Reason.Trim()
+                }
+            });
+        }
+
         return await GetAsync(id, input.HotelId);
     }
 
@@ -679,6 +813,40 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
     public async Task<NoShowResultDto> MarkNoShowAsync(Guid id, MarkNoShowDto input)
     {
         await CheckHotelManagerAccessAsync(input.HotelId);
+
+        if (_noShowProcessingService != null)
+        {
+            var managerId = CurrentUser.Id ?? Guid.Empty;
+            var managerName = CurrentUser.UserName ?? CurrentUser.Name ?? "Manager";
+            var reason = !string.IsNullOrWhiteSpace(input.WaivePenaltyReason)
+                ? input.WaivePenaltyReason.Trim()
+                : "Manager confirmed No-Show";
+
+            var result = await _noShowProcessingService.ExecuteNoShowAsync(
+                id,
+                input.HotelId,
+                reason,
+                isAutoNoShow: false,
+                actorUserId: managerId,
+                actorUserName: managerName,
+                enforceStandardCheckInTimeGuard: true,
+                waivePenalty: input.WaivePenalty,
+                waivePenaltyReason: input.WaivePenaltyReason,
+                penaltyAmountOverride: input.PenaltyAmountOverride);
+
+            var delegatedAuditMsg = $"[AUDIT] Manager {managerName} ({managerId}) processed No-Show for booking {result.BookingCode}. WaivePenalty={input.WaivePenalty}, Reason={input.WaivePenaltyReason}, PenaltyApplied={result.PenaltyAmountApplied:N0} VNĐ, Refund={result.RefundDueAmount:N0} VNĐ.";
+
+            return new NoShowResultDto
+            {
+                BookingId = result.BookingId,
+                BookingStatus = result.BookingStatus,
+                PaymentStatus = result.PaymentStatus,
+                PenaltyAmountApplied = result.PenaltyAmountApplied,
+                RefundAmountInitiated = result.RefundDueAmount,
+                ReleasedRoomNumbers = result.ReleasedRoomNumbers,
+                AuditMessage = delegatedAuditMsg
+            };
+        }
 
         var booking = await _bookingRepository.GetAsync(id);
         if (booking.HotelId != input.HotelId)
@@ -689,6 +857,12 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
         if (booking.BookingStatus != BookingStatus.Confirmed)
         {
             throw new BusinessException("BookingHotel:CanOnlyMarkNoShowForConfirmedBooking");
+        }
+
+        var hotel = await _hotelRepository.GetAsync(input.HotelId);
+        if (!CanMarkNoShowBooking(booking, hotel))
+        {
+            throw new BusinessException("BookingHotel:NoShowBeforeStandardCheckInTime");
         }
 
         // 1. Giải phóng các phân phòng (Release Room Assignments)
@@ -743,6 +917,27 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
         }
 
         await _bookingRepository.UpdateAsync(booking);
+
+        if (_notificationPublisher != null && booking.GuestId.HasValue)
+        {
+            var notifyHotel = await _hotelRepository.FindAsync(booking.HotelId);
+            await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+            {
+                CustomerUserId = booking.GuestId,
+                EventType = CustomerNotificationEventType.BookingMarkedNoShow,
+                BookingId = booking.Id,
+                BookingCode = booking.BookingCode,
+                HotelTenantId = booking.TenantId,
+                HotelId = booking.HotelId,
+                DeduplicationKey = CustomerNotificationDomainService.BuildBookingStatusDedupKey(
+                    CustomerNotificationEventType.BookingMarkedNoShow, booking.Id),
+                Parameters = new Dictionary<string, string>
+                {
+                    ["bookingCode"] = booking.BookingCode,
+                    ["hotelName"] = notifyHotel?.Name ?? "Booking Hotel"
+                }
+            });
+        }
 
         var auditMsg = $"[AUDIT] Manager {CurrentUser.UserName} ({CurrentUser.Id}) processed No-Show for booking {booking.BookingCode}. WaivePenalty={input.WaivePenalty}, Reason={input.WaivePenaltyReason}, PenaltyApplied={penaltyApplied:N0} VNĐ, Refund={refundInitiated:N0} VNĐ.";
 
@@ -837,5 +1032,380 @@ public class ManagerBookingAppService : ManagerAppServiceBase, IManagerBookingAp
         }
 
         await _roomRepository.UpdateAsync(room);
+    }
+
+    private async Task<(int TotalActiveRooms, int AvailableRooms, List<Room> FreePhysicalRooms)> EvaluateDirectBookingAvailabilityAsync(
+        Hotel hotel,
+        Guid roomTypeId,
+        DateTime checkInDate,
+        DateTime checkOutDate,
+        Guid? excludeBookingId)
+    {
+        var (plannedIn, plannedOut) = _stayDomainService.ResolvePlannedWindow(checkInDate, checkOutDate, hotel);
+        var hotelToday = HotelTimeZoneHelper.GetHotelNow(Clock.Now, hotel.TimeZoneId).Date;
+        var startDate = checkInDate.Date;
+        var endDate = checkOutDate.Date;
+
+        var candidateRooms = (await _roomRepository.GetListAsync(r =>
+            r.HotelId == hotel.Id &&
+            r.RoomTypeId == roomTypeId &&
+            r.IsActive &&
+            r.OperationalStatus == RoomOperationalStatus.Active &&
+            r.OccupancyStatus != RoomOccupancyStatus.Blocked))
+            .OrderBy(r => r.Floor)
+            .ThenBy(r => r.RoomNumber, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (candidateRooms.Count == 0)
+        {
+            return (0, 0, new List<Room>());
+        }
+
+        var candidateIds = candidateRooms.Select(r => r.Id).ToList();
+        var existingActiveAssigns = await _roomAssignmentRepository.GetListAsync(a =>
+            candidateIds.Contains(a.RoomId) && a.IsActive);
+        var assignsByRoom = existingActiveAssigns
+            .GroupBy(a => a.RoomId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        var closures = await _roomClosureRepository.GetListAsync(c =>
+            c.HotelId == hotel.Id &&
+            candidateIds.Contains(c.RoomId) &&
+            (c.Status == RoomClosureStatus.Pending || c.Status == RoomClosureStatus.Active));
+        var closuresByRoom = closures
+            .GroupBy(c => c.RoomId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        // Kiểm tra thêm các đơn đang CheckedIn quá hạn trả phòng (overstayed) vẫn chiếm phòng hôm nay
+        var activeBookingsOfType = await _bookingRepository.GetListAsync(b =>
+            b.HotelId == hotel.Id &&
+            b.RoomTypeId == roomTypeId &&
+            (b.BookingStatus == BookingStatus.PendingConfirmation ||
+             b.BookingStatus == BookingStatus.PendingPayment ||
+             b.BookingStatus == BookingStatus.Confirmed ||
+             b.BookingStatus == BookingStatus.CheckedIn));
+
+        var overlappingBookings = activeBookingsOfType
+            .Where(b => (!excludeBookingId.HasValue || b.Id != excludeBookingId.Value) &&
+                        ((b.CheckInDate.Date < endDate && b.CheckOutDate.Date > startDate) ||
+                         (b.BookingStatus == BookingStatus.CheckedIn &&
+                          b.CheckOutDate.Date <= hotelToday &&
+                          startDate <= hotelToday)))
+            .ToList();
+
+        var overstayedBookingIds = overlappingBookings
+            .Where(b => b.BookingStatus == BookingStatus.CheckedIn && b.CheckOutDate.Date <= hotelToday)
+            .Select(b => b.Id)
+            .ToHashSet();
+
+        var freePhysicalRooms = new List<Room>();
+        foreach (var r in candidateRooms)
+        {
+            if (assignsByRoom.TryGetValue(r.Id, out var rAssigns))
+            {
+                if (rAssigns.Any(a => overstayedBookingIds.Contains(a.BookingId)) && startDate <= hotelToday)
+                {
+                    continue;
+                }
+
+                if (_stayDomainService.HasDateTimeOverlapWithBuffer(
+                    plannedIn,
+                    plannedOut,
+                    rAssigns,
+                    excludeBookingId ?? Guid.Empty,
+                    hotel.TurnoverBufferMinutes,
+                    hotel))
+                {
+                    continue;
+                }
+            }
+
+            if (closuresByRoom.TryGetValue(r.Id, out var rClosures) &&
+                _stayDomainService.HasOverlapWithClosures(plannedIn, plannedOut, rClosures))
+            {
+                continue;
+            }
+
+            freePhysicalRooms.Add(r);
+        }
+
+        // Trừ các suất phòng của những đơn đang hoạt động trong khoảng ngày nhưng chưa được gán phòng vật lý
+        var assignedCountByBooking = existingActiveAssigns
+            .GroupBy(a => a.BookingId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var unassignedOccupiedSlots = 0;
+        foreach (var b in overlappingBookings)
+        {
+            var requested = Math.Max(1, b.RoomsCount);
+            var assigned = assignedCountByBooking.GetValueOrDefault(b.Id, 0);
+            if (requested > assigned)
+            {
+                unassignedOccupiedSlots += requested - assigned;
+            }
+        }
+
+        var availableRooms = Math.Max(0, freePhysicalRooms.Count - unassignedOccupiedSlots);
+        return (candidateRooms.Count, availableRooms, freePhysicalRooms);
+    }
+
+    private bool CanMarkNoShowBooking(Booking booking, Hotel hotel)
+    {
+        if (booking.BookingStatus != BookingStatus.Confirmed)
+        {
+            return false;
+        }
+
+        var hotelNow = HotelTimeZoneHelper.GetHotelNow(Clock.Now, hotel.TimeZoneId);
+        var standardCheckInAt = booking.CheckInDate.Date.Add(hotel.StandardCheckInTime);
+        return hotelNow >= standardCheckInAt;
+    }
+
+    public async Task<List<ManagerAvailableRoomDto>> GetAvailableRoomsAsync(Guid id, Guid hotelId)
+    {
+        await CheckHotelManagerAccessAsync(hotelId);
+
+        var booking = await _bookingRepository.GetAsync(id);
+        if (booking.HotelId != hotelId)
+        {
+            throw new UserFriendlyException("Đơn đặt phòng không thuộc cơ sở khách sạn hiện tại.");
+        }
+
+        if (booking.BookingStatus != BookingStatus.Confirmed && booking.BookingStatus != BookingStatus.CheckedIn)
+        {
+            return new List<ManagerAvailableRoomDto>();
+        }
+
+        var hotel = await _hotelRepository.GetAsync(hotelId);
+        var (plannedIn, plannedOut) = _stayDomainService.ResolvePlannedWindow(
+            booking.CheckInDate, booking.CheckOutDate, hotel);
+
+        var allRooms = await _roomRepository.GetListAsync(r =>
+            r.HotelId == hotelId &&
+            r.IsActive &&
+            r.OperationalStatus == RoomOperationalStatus.Active &&
+            r.OccupancyStatus != RoomOccupancyStatus.Blocked);
+
+        var roomTypes = await _roomTypeRepository.GetListAsync(rt => rt.HotelId == hotelId);
+        var roomTypeDict = roomTypes.ToDictionary(rt => rt.Id);
+
+        var currentAssignments = await _roomAssignmentRepository.GetListAsync(a => a.BookingId == booking.Id && a.IsActive);
+        var currentAssignedRoomIds = currentAssignments.Select(a => a.RoomId).ToHashSet();
+
+        Guid? currentRoomTypeId = booking.RoomTypeId ?? currentAssignments.FirstOrDefault()?.RoomTypeId;
+        var currentBasePrice = currentRoomTypeId.HasValue && roomTypeDict.TryGetValue(currentRoomTypeId.Value, out var curRt)
+            ? curRt.BasePrice
+            : 0m;
+
+        var candidateRoomIds = allRooms.Select(r => r.Id).ToList();
+        var activeAssigns = candidateRoomIds.Count > 0
+            ? await _roomAssignmentRepository.GetListAsync(a => candidateRoomIds.Contains(a.RoomId) && a.IsActive && a.BookingId != booking.Id)
+            : new List<RoomAssignment>();
+        var assignsByRoom = activeAssigns.GroupBy(a => a.RoomId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var activeClosures = candidateRoomIds.Count > 0
+            ? await _roomClosureRepository.GetListAsync(c => candidateRoomIds.Contains(c.RoomId) && c.Status == RoomClosureStatus.Active)
+            : new List<RoomClosure>();
+        var closuresByRoom = activeClosures.GroupBy(c => c.RoomId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var result = new List<ManagerAvailableRoomDto>();
+        foreach (var room in allRooms)
+        {
+            if (currentAssignedRoomIds.Contains(room.Id))
+            {
+                continue;
+            }
+
+            if (booking.BookingStatus == BookingStatus.CheckedIn && room.OccupancyStatus == RoomOccupancyStatus.Occupied)
+            {
+                continue;
+            }
+
+            if (assignsByRoom.TryGetValue(room.Id, out var rAssigns) &&
+                _stayDomainService.HasDateTimeOverlapWithBuffer(
+                    plannedIn,
+                    plannedOut,
+                    rAssigns,
+                    booking.Id,
+                    hotel.TurnoverBufferMinutes,
+                    hotel))
+            {
+                continue;
+            }
+
+            if (closuresByRoom.TryGetValue(room.Id, out var rClosures) &&
+                _stayDomainService.HasOverlapWithClosures(plannedIn, plannedOut, rClosures))
+            {
+                continue;
+            }
+
+            roomTypeDict.TryGetValue(room.RoomTypeId, out var rt);
+            var basePrice = rt?.BasePrice ?? 0m;
+            var isSame = currentRoomTypeId.HasValue && room.RoomTypeId == currentRoomTypeId.Value;
+
+            result.Add(new ManagerAvailableRoomDto
+            {
+                RoomId = room.Id,
+                RoomNumber = room.RoomNumber,
+                Floor = room.Floor,
+                RoomTypeId = room.RoomTypeId,
+                RoomTypeName = rt?.Name ?? string.Empty,
+                BasePrice = basePrice,
+                IsSameRoomType = isSame,
+                IsUpgrade = !isSame && basePrice > currentBasePrice
+            });
+        }
+
+        return result
+            .OrderByDescending(x => x.IsSameRoomType)
+            .ThenBy(x => x.BasePrice)
+            .ThenBy(x => x.Floor)
+            .ThenBy(x => x.RoomNumber, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public async Task<ManagerBookingDto> ReassignRoomAsync(Guid id, ManagerReassignRoomDto input)
+    {
+        await CheckHotelManagerAccessAsync(input.HotelId);
+
+        var booking = await _bookingRepository.GetAsync(id);
+        if (booking.HotelId != input.HotelId)
+        {
+            throw new UserFriendlyException("Đơn đặt phòng không thuộc cơ sở khách sạn hiện tại.");
+        }
+
+        if (booking.BookingStatus != BookingStatus.Confirmed && booking.BookingStatus != BookingStatus.CheckedIn)
+        {
+            throw new UserFriendlyException("Chỉ hỗ trợ đổi phòng cho đơn ở trạng thái Đã xác nhận hoặc Đang lưu trú.");
+        }
+
+        var hotel = await _hotelRepository.GetAsync(input.HotelId);
+        var (plannedIn, plannedOut) = _stayDomainService.ResolvePlannedWindow(
+            booking.CheckInDate, booking.CheckOutDate, hotel);
+
+        var newRoom = await _roomRepository.GetAsync(input.NewRoomId);
+        if (newRoom.HotelId != input.HotelId || !newRoom.IsActive || newRoom.OperationalStatus != RoomOperationalStatus.Active)
+        {
+            throw new UserFriendlyException($"Phòng {newRoom.RoomNumber} hiện không sẵn sàng khai thác.");
+        }
+
+        var otherAssigns = await _roomAssignmentRepository.GetListAsync(a =>
+            a.RoomId == newRoom.Id && a.IsActive && a.BookingId != booking.Id);
+        if (_stayDomainService.HasDateTimeOverlapWithBuffer(
+            plannedIn, plannedOut, otherAssigns, booking.Id, hotel.TurnoverBufferMinutes, hotel))
+        {
+            throw new UserFriendlyException($"Phòng {newRoom.RoomNumber} đã có lịch đặt trùng trong khoảng thời gian lưu trú.");
+        }
+
+        var closures = await _roomClosureRepository.GetListAsync(c =>
+            c.RoomId == newRoom.Id && c.Status == RoomClosureStatus.Active);
+        if (_stayDomainService.HasOverlapWithClosures(plannedIn, plannedOut, closures))
+        {
+            throw new UserFriendlyException($"Phòng {newRoom.RoomNumber} có lịch đóng phòng / bảo trì trùng thời gian lưu trú.");
+        }
+
+        var currentAssignments = await _roomAssignmentRepository.GetListAsync(a => a.BookingId == booking.Id && a.IsActive);
+        if (currentAssignments.Any(a => a.RoomId == newRoom.Id))
+        {
+            throw new UserFriendlyException($"Đơn đặt phòng hiện đã được gán phòng {newRoom.RoomNumber}.");
+        }
+
+        var targetAssignment = input.CurrentRoomId.HasValue
+            ? currentAssignments.FirstOrDefault(a => a.RoomId == input.CurrentRoomId.Value)
+            : currentAssignments.FirstOrDefault();
+
+        var oldRoomNumber = string.Empty;
+        if (targetAssignment != null)
+        {
+            var oldRoom = await _roomRepository.FindAsync(targetAssignment.RoomId);
+            if (oldRoom != null)
+            {
+                oldRoomNumber = oldRoom.RoomNumber;
+                if (oldRoom.OccupancyStatus == RoomOccupancyStatus.Occupied)
+                {
+                    oldRoom.HousekeepingStatus = HousekeepingStatus.Dirty;
+                }
+                if (oldRoom.OccupancyStatus == RoomOccupancyStatus.Occupied || oldRoom.OccupancyStatus == RoomOccupancyStatus.Reserved)
+                {
+                    oldRoom.OccupancyStatus = RoomOccupancyStatus.Vacant;
+                    await _roomRepository.UpdateAsync(oldRoom);
+                }
+            }
+
+            targetAssignment.RoomId = newRoom.Id;
+            targetAssignment.RoomTypeId = newRoom.RoomTypeId;
+            await _roomAssignmentRepository.UpdateAsync(targetAssignment);
+        }
+        else
+        {
+            var newAssign = new RoomAssignment(
+                GuidGenerator.Create(),
+                booking.Id,
+                newRoom.Id,
+                newRoom.RoomTypeId,
+                booking.CheckInDate,
+                booking.CheckOutDate,
+                isActive: true,
+                tenantId: CurrentTenant.Id,
+                plannedCheckInDateTime: plannedIn,
+                plannedCheckOutDateTime: plannedOut);
+            await _roomAssignmentRepository.InsertAsync(newAssign);
+            booking.RoomAssignmentStatus = booking.RoomsCount <= 1
+                ? RoomAssignmentStatus.Assigned
+                : RoomAssignmentStatus.PartiallyAssigned;
+            await _bookingRepository.UpdateAsync(booking);
+        }
+
+        if (booking.BookingStatus == BookingStatus.CheckedIn)
+        {
+            newRoom.OccupancyStatus = RoomOccupancyStatus.Occupied;
+            await _roomRepository.UpdateAsync(newRoom);
+        }
+        else if (booking.BookingStatus == BookingStatus.Confirmed && newRoom.OccupancyStatus == RoomOccupancyStatus.Vacant)
+        {
+            newRoom.OccupancyStatus = RoomOccupancyStatus.Reserved;
+            await _roomRepository.UpdateAsync(newRoom);
+        }
+
+        // Gửi thông báo cho Khách hàng nếu là đổi từ phòng cũ sang phòng mới
+        if (_notificationPublisher != null && booking.GuestId.HasValue && !string.IsNullOrWhiteSpace(oldRoomNumber))
+        {
+            await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+            {
+                CustomerUserId = booking.GuestId,
+                EventType = CustomerNotificationEventType.RoomReassigned,
+                BookingId = booking.Id,
+                BookingCode = booking.BookingCode,
+                HotelTenantId = booking.TenantId,
+                HotelId = booking.HotelId,
+                DeduplicationKey = CustomerNotificationDomainService.BuildRoomReassignedDedupKey(
+                    booking.Id,
+                    oldRoomNumber,
+                    newRoom.RoomNumber,
+                    Clock.Now),
+                Parameters = new Dictionary<string, string>
+                {
+                    ["bookingCode"] = booking.BookingCode,
+                    ["hotelName"] = hotel.Name,
+                    ["oldRoomNumber"] = oldRoomNumber,
+                    ["newRoomNumber"] = newRoom.RoomNumber
+                }
+            });
+        }
+
+        await PublishHotelRealtimeAsync(
+            input.HotelId,
+            BookingHotel.Realtime.RealtimeEventType.RoomStatusChanged,
+            BookingHotel.Realtime.RealtimeModules.Rooms,
+            newRoom.Id,
+            "ManagerRoomReassigned");
+        await PublishHotelRealtimeAsync(
+            input.HotelId,
+            BookingHotel.Realtime.RealtimeEventType.BookingRoomChanged,
+            BookingHotel.Realtime.RealtimeModules.Bookings,
+            booking.Id,
+            "ManagerRoomReassigned");
+
+        return await GetAsync(booking.Id, input.HotelId);
     }
 }

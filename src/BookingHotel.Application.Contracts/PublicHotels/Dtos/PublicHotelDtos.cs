@@ -13,6 +13,17 @@ public class PublicHotelImageDto
     public int SortOrder { get; set; }
 }
 
+public class PublicHotelRoomPreviewDto
+{
+    public Guid RoomTypeId { get; set; }
+    public string RoomTypeName { get; set; } = string.Empty;
+    public string? BedTypeSummary { get; set; }
+    public int MaxOccupancy { get; set; }
+    public double SizeSquareMeters { get; set; }
+    public int AvailableRoomCount { get; set; }
+    public decimal? StartingNightlyPrice { get; set; }
+}
+
 public class PublicHotelSummaryDto
 {
     public Guid Id { get; set; }
@@ -22,12 +33,22 @@ public class PublicHotelSummaryDto
     public string Address { get; set; } = string.Empty;
     public int StarRating { get; set; }
     public string? ThumbnailUrl { get; set; }
+    public int PhotoCount { get; set; }
     public string? ShortDescription { get; set; }
     public List<string> Amenities { get; set; } = new();
     public int RoomTypeCount { get; set; }
     public int AvailableRoomCount { get; set; }
+    public string? CheapestRoomTypeName { get; set; }
     public decimal? StartingNightlyPrice { get; set; }
+    public decimal? StartingTotalStayPrice { get; set; }
+    public bool IsTaxAndFeeIncluded { get; set; } = true;
     public bool HasBookableRooms { get; set; }
+    public bool HasFreeCancellation { get; set; }
+    public bool HasBreakfastIncluded { get; set; }
+    public bool HasPayAtHotel { get; set; }
+    public double? ReviewScore { get; set; }
+    public int ReviewCount { get; set; }
+    public List<PublicHotelRoomPreviewDto> RoomPreviews { get; set; } = new();
 }
 
 public class PublicFeaturedHotelsDto
@@ -48,6 +69,8 @@ public class PublicHotelListResultDto : PagedResultDto<PublicHotelSummaryDto>
     public int Guests { get; set; }
     public int Rooms { get; set; } = 1;
     public List<string> AvailableCities { get; set; } = new();
+    public List<string> AvailableAmenities { get; set; } = new();
+    public Dictionary<int, int> StarFacetCounts { get; set; } = new();
 }
 
 public class PublicHotelDetailDto
@@ -123,6 +146,8 @@ public class PublicRatePlanQuoteDto
     public decimal TotalPayableAmount { get; set; }
     public int Nights { get; set; }
     public int RoomsCount { get; set; } = 1;
+    public int? MinNights { get; set; }
+    public int? MaxNights { get; set; }
     public bool IsBlockedByCta { get; set; }
     public bool IsBlockedByCtd { get; set; }
     public bool IsAvailableForSelection { get; set; }

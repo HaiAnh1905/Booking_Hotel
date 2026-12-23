@@ -20,10 +20,26 @@ export interface ReviewDto {
   locationScore: number;
   overallScore: number;
   comment: string;
+  photoUrls?: string[];
   creationTime: string;
   officialReply?: string;
   repliedByName?: string;
   repliedAt?: string;
+  isAnonymous: boolean;
+  isHidden: boolean;
+  hiddenReason?: string | null;
+  hiddenAt?: string | null;
+  editCount: number;
+  lastEditedAt?: string | null;
+  reportCount?: number;
+  lastReportedAt?: string | null;
+  lastReportReason?: string | null;
+}
+
+export interface SetReviewVisibilityDto {
+  hotelId: string;
+  isHidden: boolean;
+  reason?: string | null;
 }
 
 export interface ReplyReviewDto {
@@ -84,6 +100,14 @@ export class ManagerFeedbackService {
     return this.rest.request<ReplyReviewDto, ReviewDto>({
       method: 'POST',
       url: `/api/app/manager/feedback/reviews/${reviewId}/reply`,
+      body: input
+    });
+  }
+
+  setReviewVisibility(reviewId: string, input: SetReviewVisibilityDto): Observable<ReviewDto> {
+    return this.rest.request<SetReviewVisibilityDto, ReviewDto>({
+      method: 'POST',
+      url: `/api/app/manager/feedback/reviews/${reviewId}/visibility`,
       body: input
     });
   }

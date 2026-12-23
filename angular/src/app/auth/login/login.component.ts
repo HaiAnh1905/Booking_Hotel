@@ -1,8 +1,9 @@
-import { AfterViewInit, Component, OnDestroy, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, OnDestroy, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { AuthService, ConfigStateService, LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { AuthService, ConfigStateService, LocalizationPipe, LocalizationService, SessionStateService } from '@abp/ng.core';
 import { OAuthStorage } from 'angular-oauth2-oidc';
 import { environment } from '../../../environments/environment';
 import { AuthProxyService, LoginResultDto } from '../services/auth-proxy.service';
@@ -26,7 +27,9 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   private configState = inject(ConfigStateService);
   private authService = inject(AuthService);
   private localization = inject(LocalizationService);
+  private sessionState = inject(SessionStateService);
   private cdr = inject(ChangeDetectorRef);
+  private destroyRef = inject(DestroyRef);
 
   loginForm!: FormGroup;
   isLoading = false;
@@ -36,7 +39,11 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   isLockedOut = false;
   lockoutRemainingSeconds = 0;
   isDeactivated = false;
-  private timerSubscription: any;
+  private lockedIdentifier: string | null = null;
+  private lockedErrorMessage = '';
+  private deactivatedIdentifier: string | null = null;
+  private deactivatedErrorMessage = '';
+  private timerSubscription: ReturnType<typeof setInterval> | null = null;
   private readonly REMEMBER_ME_STORAGE_KEY = 'booking_hotel_remember_me';
   private readonly MAX_SESSION_DAYS = 15;
 
@@ -84,6 +91,34 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
       password: ['', [Validators.required, Validators.minLength(6)]],
       rememberMe: [initialRememberMe]
     });
+
+    // Chỉ khóa nút đăng nhập cho đúng tài khoản đang bị khóa/vô hiệu hóa;
+    // đổi sang email/username khác sẽ mở lại form ngay lập tức.
+    this.loginForm.get('email')?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((val: string | null) => {
+      const normalized = (val ?? '').trim().toLowerCase();
+      if (this.lockedIdentifier && this.lockoutRemainingSeconds > 0 && normalized === this.lockedIdentifier) {
+        this.isLockedOut = true;
+        this.errorMessage = this.lockedErrorMessage;
+      } else {
+        this.isLockedOut = false;
+        if (this.errorMessage === this.lockedErrorMessage) {
+          this.errorMessage = '';
+        }
+      }
+
+      if (this.deactivatedIdentifier && normalized === this.deactivatedIdentifier) {
+        this.isDeactivated = true;
+        this.errorMessage = this.deactivatedErrorMessage;
+      } else {
+        this.isDeactivated = false;
+        if (this.errorMessage === this.deactivatedErrorMessage) {
+          this.errorMessage = '';
+        }
+      }
+
+      this.warningMessage = '';
+      this.cdr.detectChanges();
+    });
   }
 
   ngAfterViewInit(): void {
@@ -124,19 +159,23 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
           return;
         }
 
+        const submittedIdentifier = (this.loginForm.get('email')?.value ?? '').trim().toLowerCase();
+
         if (res.isDeactivated) {
+          this.deactivatedIdentifier = submittedIdentifier;
+          this.deactivatedErrorMessage = res.message || this.localization.instant('Auth:AccountDeactivatedAlert');
           this.isDeactivated = true;
-          this.loginForm.disable();
-          this.errorMessage = res.message || this.localization.instant('Auth:AccountDeactivatedAlert');
+          this.errorMessage = this.deactivatedErrorMessage;
           this.cdr.detectChanges();
           return;
         }
 
         if (res.isLockedOut && res.remainingLockoutSeconds) {
+          this.lockedIdentifier = submittedIdentifier;
+          this.lockedErrorMessage = res.message || this.localization.instant('Auth:AccountLockedAlert');
           this.isLockedOut = true;
-          this.loginForm.disable();
           this.startLockoutCountdown(res.remainingLockoutSeconds);
-          this.errorMessage = res.message || this.localization.instant('Auth:AccountLockedAlert');
+          this.errorMessage = this.lockedErrorMessage;
           this.cdr.detectChanges();
           return;
         }
@@ -171,14 +210,21 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
 
         const btnEl = document.getElementById('googleBtnLogin');
         if (btnEl) {
-          google.accounts.id.renderButton(btnEl, {
-            theme: 'outline',
-            size: 'large',
-            width: 320,
-            text: 'signin_with',
-            shape: 'rectangular',
-            logo_alignment: 'left'
-          });
+          const renderBtn = (lang: string) => {
+            const locale = (lang || 'vi').toLowerCase().startsWith('en') ? 'en' : 'vi';
+            btnEl.innerHTML = '';
+            google.accounts.id.renderButton(btnEl, {
+              theme: 'outline',
+              size: 'large',
+              width: 320,
+              text: 'signin_with',
+              shape: 'rectangular',
+              logo_alignment: 'left',
+              locale
+            });
+          };
+          renderBtn(this.sessionState.getLanguage());
+          this.sessionState.getLanguage$().subscribe(lang => renderBtn(lang));
           this.isGoogleLoaded = true;
           this.cdr.detectChanges();
         }
@@ -262,17 +308,11 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
       localStorage.setItem('remember_me', 'false');
     }
 
-    // 1. Lưu token vào OAuthStorage và localStorage đồng thời
+    // 1. RM-027: Lưu Access Token duy nhất vào bộ nhớ RAM (InMemoryOAuthStorage), không ghi localStorage
     this.oAuthStorage.setItem('access_token', accessToken);
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('access_token', accessToken);
-    }
     if (expiresIn) {
       const expiresAt = '' + (Date.now() + expiresIn * 1000);
       this.oAuthStorage.setItem('expires_at', expiresAt);
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('expires_at', expiresAt);
-      }
     }
 
     // 2. Kích hoạt cập nhật ứng dụng tức thời (User claims, avatar, permissions) mà không reload trang
@@ -300,10 +340,12 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
       this.lockoutRemainingSeconds--;
       if (this.lockoutRemainingSeconds <= 0) {
         this.isLockedOut = false;
-        this.loginForm.enable();
+        this.lockedIdentifier = null;
+        this.lockedErrorMessage = '';
         this.errorMessage = '';
         this.clearLockoutTimer();
       }
+      this.cdr.detectChanges();
     }, 1000);
   }
 

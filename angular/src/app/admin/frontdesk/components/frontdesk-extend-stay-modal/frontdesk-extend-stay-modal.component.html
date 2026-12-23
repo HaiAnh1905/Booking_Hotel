@@ -36,13 +36,13 @@
             <label class="form-label">
               {{ 'Frontdesk:ExtendStayNewCheckOut' | abpLocalization }} <span class="text-danger">*</span>
             </label>
-            <input
-              type="date"
-              class="form-control"
+            <bh-date-input
               [min]="minNewCheckOutDate()"
               [max]="maxNewCheckOutDate()"
+              [clearable]="false"
               [ngModel]="newCheckOutDate()"
-              (ngModelChange)="onDateInputChange($event)" />
+              (ngModelChange)="onDateInputChange($event)"
+            ></bh-date-input>
           </div>
 
           <button

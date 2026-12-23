@@ -83,14 +83,14 @@
       <table class="hotel-table">
         <thead>
           <tr>
-            <th>{{ 'TenantHotels:ColName' | abpLocalization }}</th>
+            <th class="col-hotel">{{ 'TenantHotels:ColName' | abpLocalization }}</th>
             <th>{{ 'TenantHotels:ColCode' | abpLocalization }}</th>
-            <th>{{ 'TenantHotels:ColRating' | abpLocalization }}</th>
-            <th>{{ 'TenantHotels:ColCapacity' | abpLocalization }}</th>
+            <th class="text-center">{{ 'TenantHotels:ColRating' | abpLocalization }}</th>
+            <th class="text-center">{{ 'TenantHotels:ColCapacity' | abpLocalization }}</th>
             <th>{{ 'TenantHotels:ColCheckInOut' | abpLocalization }}</th>
             <th>{{ 'TenantHotels:ColManager' | abpLocalization }}</th>
-            <th>{{ 'TenantHotels:ColStatus' | abpLocalization }}</th>
-            <th class="text-end">{{ 'TenantHotels:ColActions' | abpLocalization }}</th>
+            <th class="text-center">{{ 'TenantHotels:ColStatus' | abpLocalization }}</th>
+            <th class="text-end col-actions">{{ 'TenantHotels:ColActions' | abpLocalization }}</th>
           </tr>
         </thead>
         <tbody>
@@ -106,28 +106,31 @@
           <!-- Data -->
           <ng-container *ngIf="!isLoading">
             <tr *ngFor="let h of filteredBranches">
-              <td>
+              <td class="col-hotel">
                 <div class="hotel-info-cell">
                   <div class="hotel-avatar">
                     <i class="fa-solid fa-hotel"></i>
                   </div>
                   <div class="hotel-meta">
-                    <span class="hotel-name">{{ h.name }}</span>
-                    <span class="hotel-address">
-                      <i class="fa-solid fa-location-dot me-1"></i>
-                      {{ h.address }}{{ h.city ? ', ' + h.city : '' }}
+                    <span class="hotel-name" [title]="h.name">{{ h.name }}</span>
+                    <span class="hotel-address" [title]="h.address + (h.city ? ', ' + h.city : '')">
+                      <i class="fa-solid fa-location-dot me-1"></i>{{ h.address }}{{ h.city ? ', ' + h.city : '' }}
                     </span>
-                    <span class="hotel-contact">
-                      <i class="fa-solid fa-phone me-1"></i> {{ h.phone }} •
-                      <i class="fa-solid fa-envelope me-1"></i> {{ h.email }}
-                    </span>
+                    <div class="hotel-contact">
+                      <span class="contact-item" *ngIf="h.phone">
+                        <i class="fa-solid fa-phone"></i> {{ h.phone }}
+                      </span>
+                      <span class="contact-item" *ngIf="h.email" [title]="h.email">
+                        <i class="fa-solid fa-envelope"></i> {{ h.email }}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </td>
               <td class="text-nowrap">
                 <span class="code-badge">{{ h.code }}</span>
               </td>
-              <td class="text-nowrap">
+              <td class="text-nowrap text-center">
                 <div class="stars-cell">
                   <span class="stars-gold">
                     <i *ngFor="let s of [1, 2, 3, 4, 5]" class="fa-solid fa-star" [class.inactive]="s > h.starRating"></i>
@@ -135,35 +138,41 @@
                   <span class="stars-label">{{ h.starRating }} {{ 'TenantHotels:Stars' | abpLocalization }}</span>
                 </div>
               </td>
-              <td class="text-nowrap">
+              <td class="text-nowrap text-center">
                 <div class="rooms-badge">
-                  <i class="fa-solid fa-door-open me-1"></i>
+                  <i class="fa-solid fa-door-open me-1 text-muted"></i>
                   <strong>{{ h.roomCount }}</strong> {{ 'TenantHotels:RoomsCount' | abpLocalization }}
                 </div>
               </td>
               <td class="text-nowrap">
-                <div class="small">
-                  <div><span class="text-muted">{{ 'TenantHotels:CheckInShort' | abpLocalization }}:</span> <strong>{{ h.standardCheckInTime ? h.standardCheckInTime.slice(0, 5) : '14:00' }}</strong></div>
-                  <div><span class="text-muted">{{ 'TenantHotels:CheckOutShort' | abpLocalization }}:</span> <strong>{{ h.standardCheckOutTime ? h.standardCheckOutTime.slice(0, 5) : '12:00' }}</strong></div>
+                <div class="checkinout-cell">
+                  <div class="time-row">
+                    <span class="time-label">{{ 'TenantHotels:CheckInShort' | abpLocalization }}:</span>
+                    <strong>{{ h.standardCheckInTime ? h.standardCheckInTime.slice(0, 5) : '14:00' }}</strong>
+                  </div>
+                  <div class="time-row">
+                    <span class="time-label">{{ 'TenantHotels:CheckOutShort' | abpLocalization }}:</span>
+                    <strong>{{ h.standardCheckOutTime ? h.standardCheckOutTime.slice(0, 5) : '12:00' }}</strong>
+                  </div>
                 </div>
               </td>
-              <td class="text-nowrap">
-                <div class="manager-cell">
+              <td>
+                <div class="manager-cell" [title]="h.managerName || ''">
                   <ng-container *ngIf="h.managerName; else noManagerTpl">
-                    <i class="fa-solid fa-user-tie text-primary me-1"></i>
-                    <span>{{ h.managerName }}</span>
+                    <i class="fa-solid fa-user-tie text-primary me-1 flex-shrink-0"></i>
+                    <span class="manager-name">{{ h.managerName }}</span>
                   </ng-container>
                   <ng-template #noManagerTpl>
                     <span class="text-muted fst-italic">—</span>
                   </ng-template>
                 </div>
               </td>
-              <td class="text-nowrap">
+              <td class="text-nowrap text-center">
                 <span class="status-pill" [ngClass]="getStatusBadgeClass(h.status)">
                   {{ getStatusKey(h.status) | abpLocalization }}
                 </span>
               </td>
-              <td class="text-end text-nowrap">
+              <td class="text-end text-nowrap col-actions">
                 <div class="actions-group">
                   <!-- Edit -->
                   <button

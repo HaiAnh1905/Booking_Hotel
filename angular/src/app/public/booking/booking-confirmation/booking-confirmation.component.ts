@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -17,10 +17,11 @@ import {
 import { CustomerBookingService } from '../../services/customer-booking.service';
 import { BookingPaymentService } from '../../services/booking-payment.service';
 
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'app-booking-confirmation',
   standalone: true,
-  imports: [
+  imports: [ BhDatePipe, 
     CommonModule,
     RouterModule,
     LocalizationPipe,
@@ -31,7 +32,7 @@ import { BookingPaymentService } from '../../services/booking-payment.service';
   styleUrls: ['./booking-confirmation.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BookingConfirmationComponent implements OnInit {
+export class BookingConfirmationComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly bookingService = inject(CustomerBookingService);
@@ -52,8 +53,13 @@ export class BookingConfirmationComponent implements OnInit {
   readonly isInitiatingPayment = signal<boolean>(false);
   readonly notFound = signal<boolean>(false);
   readonly copiedCode = signal<boolean>(false);
+  readonly nowMs = signal<number>(Date.now());
+  private countdownTimer: ReturnType<typeof setInterval> | null = null;
 
   ngOnInit(): void {
+    this.countdownTimer = setInterval(() => {
+      this.nowMs.set(Date.now());
+    }, 1000);
     const id = this.route.snapshot.paramMap.get('id');
     if (!id) {
       this.notFound.set(true);
@@ -71,6 +77,33 @@ export class BookingConfirmationComponent implements OnInit {
         this.isLoading.set(false);
       },
     });
+  }
+
+  ngOnDestroy(): void {
+    if (this.countdownTimer) {
+      clearInterval(this.countdownTimer);
+      this.countdownTimer = null;
+    }
+  }
+
+  getPaymentRemainingSeconds(item: CustomerBookingDetailDto): number | null {
+    if (item.bookingStatus !== BookingStatus.PendingPayment || !item.paymentExpiresAt) {
+      return null;
+    }
+    const expiresMs = new Date(item.paymentExpiresAt).getTime();
+    if (Number.isNaN(expiresMs)) return null;
+    return Math.max(0, Math.floor((expiresMs - this.nowMs()) / 1000));
+  }
+
+  isPaymentExpired(item: CustomerBookingDetailDto): boolean {
+    const remaining = this.getPaymentRemainingSeconds(item);
+    return remaining !== null && remaining <= 0;
+  }
+
+  formatCountdown(totalSeconds: number): string {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
   getBookingStatusKey(status: BookingStatus): string {

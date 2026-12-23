@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
@@ -8,6 +10,8 @@ import { BhStatusBadgeComponent } from '../../../shared/components/status-badge/
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
 import { StatusBadgeVariant } from '../../../shared/models/ui-models';
 import { PropertyContextService } from '../../services/property-context.service';
+import { RealtimeConnectionService } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import {
   BookingStatus,
   FrontdeskDashboardDto,
@@ -33,6 +37,8 @@ import {
 export class FrontdeskDashboardComponent {
   readonly propertyService = inject(PropertyContextService);
   private frontdeskService = inject(FrontdeskService);
+  private realtime = inject(RealtimeConnectionService);
+  private destroyRef = inject(DestroyRef);
   private toastr = inject(BhToastrService);
   private localization = inject(LocalizationService);
   private router = inject(Router);
@@ -50,6 +56,18 @@ export class FrontdeskDashboardComponent {
         this.overview.set(null);
       }
     });
+
+    merge(
+      this.realtime.onModules$([RealtimeModules.Bookings, RealtimeModules.Rooms, RealtimeModules.StayOperations, RealtimeModules.Dashboard], 350),
+      this.realtime.reconnected$
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        const hotelId = this.propertyService.currentHotelId();
+        if (hotelId) {
+          this.loadOverview(hotelId);
+        }
+      });
   }
 
   loadOverview(hotelId?: string | null): void {

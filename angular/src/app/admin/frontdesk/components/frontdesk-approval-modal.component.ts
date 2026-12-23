@@ -47,6 +47,7 @@ export class FrontdeskApprovalModalComponent implements OnChanges {
     { value: ApprovalTicketType.PenaltyWaiver, labelKey: 'ApprovalTicketType:PenaltyWaiver' },
     { value: ApprovalTicketType.EarlyCheckIn, labelKey: 'ApprovalTicketType:EarlyCheckIn' },
     { value: ApprovalTicketType.LateCheckOut, labelKey: 'ApprovalTicketType:LateCheckOut' },
+    { value: ApprovalTicketType.EarlyCheckOut, labelKey: 'ApprovalTicketType:EarlyCheckOut' },
     { value: ApprovalTicketType.RoomUpgrade, labelKey: 'ApprovalTicketType:RoomUpgrade' },
   ];
 

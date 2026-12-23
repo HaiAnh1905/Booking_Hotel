@@ -52,32 +52,59 @@
     </div>
   </div>
 
-  <!-- Summary KPIs -->
+  <!-- Summary KPIs (Interactive Highlight Filters) -->
   <div class="summary-strip" *ngIf="timeline() as tl">
-    <div class="kpi-chip">
+    <button
+      type="button"
+      class="kpi-chip kpi-clickable"
+      [class.is-active]="activeKpiHighlight() === 'rooms'"
+      (click)="toggleKpiHighlight('rooms')">
       <span class="kpi-val">{{ tl.summary.totalRooms }}</span>
       <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiRooms' | abpLocalization }}</span>
-    </div>
-    <div class="kpi-chip">
+    </button>
+    <button
+      type="button"
+      class="kpi-chip kpi-clickable"
+      [class.is-active]="activeKpiHighlight() === 'bookings'"
+      (click)="toggleKpiHighlight('bookings')">
       <span class="kpi-val">{{ tl.summary.activeBookingsInRange }}</span>
       <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiActiveStays' | abpLocalization }}</span>
-    </div>
-    <div class="kpi-chip" [class.kpi-amber]="tl.summary.unassignedBookingsCount > 0">
+    </button>
+    <button
+      type="button"
+      class="kpi-chip kpi-clickable"
+      [class.kpi-amber]="tl.summary.unassignedBookingsCount > 0"
+      [class.is-active]="activeKpiHighlight() === 'unassigned'"
+      (click)="toggleKpiHighlight('unassigned')">
       <span class="kpi-val">{{ tl.summary.unassignedBookingsCount }}</span>
       <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiUnassigned' | abpLocalization }}</span>
-    </div>
-    <div class="kpi-chip" [class.kpi-amber]="tl.summary.partiallyAssignedBookingsCount > 0">
+    </button>
+    <button
+      type="button"
+      class="kpi-chip kpi-clickable"
+      [class.kpi-amber]="tl.summary.partiallyAssignedBookingsCount > 0"
+      [class.is-active]="activeKpiHighlight() === 'partial'"
+      (click)="toggleKpiHighlight('partial')">
       <span class="kpi-val">{{ tl.summary.partiallyAssignedBookingsCount }}</span>
       <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiPartiallyAssigned' | abpLocalization }}</span>
-    </div>
-    <div class="kpi-chip" [class.kpi-danger]="tl.summary.bufferWarningCount > 0">
+    </button>
+    <button
+      type="button"
+      class="kpi-chip kpi-clickable"
+      [class.kpi-danger]="tl.summary.bufferWarningCount > 0"
+      [class.is-active]="activeKpiHighlight() === 'warnings'"
+      (click)="toggleKpiHighlight('warnings')">
       <span class="kpi-val">{{ tl.summary.bufferWarningCount }}</span>
       <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiBufferWarnings' | abpLocalization }}</span>
-    </div>
-    <div class="kpi-chip">
+    </button>
+    <button
+      type="button"
+      class="kpi-chip kpi-clickable"
+      [class.is-active]="activeKpiHighlight() === 'closures'"
+      (click)="toggleKpiHighlight('closures')">
       <span class="kpi-val">{{ tl.summary.closureCount }}</span>
       <span class="kpi-lbl">{{ 'Frontdesk:TimelineKpiClosures' | abpLocalization }}</span>
-    </div>
+    </button>
   </div>
 
   <!-- Filter & Date Navigation Bar -->
@@ -97,7 +124,7 @@
 
       <div class="range-display">
         <i class="fa-regular fa-calendar"></i>
-        <span>{{ startDateIso() | date:'dd/MM/yyyy' }} → {{ endDateIso() | date:'dd/MM/yyyy' }}</span>
+        <span>{{ startDateIso() | bhDate }} → {{ endDateIso() | bhDate }}</span>
       </div>
 
       <div class="range-pills">
@@ -212,7 +239,7 @@
   </div>
 
   <!-- Gantt Timeline Grid -->
-  <div *ngIf="!isLoading() && timeline() as tl" class="timeline-board-wrapper">
+  <div id="timeline-board-section" *ngIf="!isLoading() && timeline() as tl" class="timeline-board-wrapper">
     <div
       class="timeline-board"
       *ngIf="tl.rooms.length > 0"
@@ -235,7 +262,7 @@
       </div>
 
       <!-- Room Rows -->
-      <div class="timeline-row" *ngFor="let row of tl.rooms">
+      <div class="timeline-row" *ngFor="let row of tl.rooms" [class.is-row-highlighted]="isRowHighlighted(row)">
         <div class="room-col-cell">
           <div class="room-col-top">
             <span class="status-dot" [ngClass]="getRoomDotClass(row.rackStatus)"></span>
@@ -259,9 +286,11 @@
             <ng-container *ngIf="computeClosureLayout(cl) as clLayout">
               <div
                 class="closure-bar"
+                [class.is-kpi-highlighted]="isClosureHighlighted()"
+                [class.is-kpi-dimmed]="isClosureDimmed()"
                 [style.left.%]="clLayout.leftPercent"
                 [style.width.%]="clLayout.widthPercent"
-                [title]="('Frontdesk:TimelineClosureLabel' | abpLocalization) + ': ' + (cl.reason || ('Frontdesk:TimelineClosureLabel' | abpLocalization)) + ' (' + (cl.startDate | date:'dd/MM/yyyy') + (cl.endDate ? ' → ' + (cl.endDate | date:'dd/MM/yyyy') : '') + ')'">
+                [title]="('Frontdesk:TimelineClosureLabel' | abpLocalization) + ': ' + (cl.reason || ('Frontdesk:TimelineClosureLabel' | abpLocalization)) + ' (' + (cl.startDate | bhDate) + (cl.endDate ? ' → ' + (cl.endDate | bhDate) : '') + ')'">
                 <i class="fa-solid fa-wrench me-1"></i>
                 <span class="bar-label">{{ cl.reason || ('Frontdesk:TimelineClosureLabel' | abpLocalization) }}</span>
               </div>
@@ -278,6 +307,8 @@
               [class.clipped-right]="item.layout.clippedRight"
               [class.has-closure-conflict]="item.bar.hasClosureConflict"
               [class.is-selected]="selectedBar()?.bar?.bookingId === item.bar.bookingId && selectedBar()?.row?.roomId === row.roomId"
+              [class.is-kpi-highlighted]="isBarHighlighted(row, item.bar)"
+              [class.is-kpi-dimmed]="isBarDimmed(row, item.bar)"
               [style.top.px]="9 + item.lane * 44"
               [style.left.%]="item.layout.leftPercent"
               [style.width.%]="item.layout.widthPercent"
@@ -312,6 +343,7 @@
               [class.gap-valid]="gap.status === TimelineTurnoverStatus.Valid"
               [class.gap-warn]="gap.status === TimelineTurnoverStatus.InsufficientBuffer"
               [class.gap-overlap]="gap.status === TimelineTurnoverStatus.DirectOverlap"
+              [class.is-kpi-highlighted]="isGapHighlighted(gap)"
               [style.left.%]="computeGapLeftPercent(gap)"
               [title]="getGapTooltip(gap)">
               <i *ngIf="gap.status !== TimelineTurnoverStatus.Valid" class="fa-solid fa-triangle-exclamation me-1"></i>
@@ -324,7 +356,11 @@
   </div>
 
   <!-- Unassigned / Partially Assigned Bookings Panel -->
-  <section class="unassigned-panel" *ngIf="!isLoading() && timeline() as tl">
+  <section
+    id="timeline-unassigned-panel"
+    class="unassigned-panel"
+    [class.is-panel-highlighted]="activeKpiHighlight() === 'unassigned' || activeKpiHighlight() === 'partial'"
+    *ngIf="!isLoading() && timeline() as tl">
     <div class="panel-header">
       <div>
         <h2>
@@ -348,7 +384,10 @@
     </div>
 
     <div class="unassigned-grid" *ngIf="tl.unassignedBookings.length > 0">
-      <div class="unassigned-card" *ngFor="let u of tl.unassignedBookings">
+      <div
+        class="unassigned-card"
+        *ngFor="let u of tl.unassignedBookings"
+        [class.is-kpi-highlighted]="isUnassignedCardHighlighted(u)">
         <div class="card-top">
           <span class="code-tag">{{ u.bookingCode }}</span>
           <span
@@ -363,7 +402,7 @@
         </div>
         <div class="meta-line">
           <span>{{ u.roomTypeName }}</span>
-          <span>• {{ u.checkInDate | date:'dd/MM' }} → {{ u.checkOutDate | date:'dd/MM/yyyy' }}</span>
+          <span>• {{ u.checkInDate | date:'dd/MM' }} → {{ u.checkOutDate | bhDate }}</span>
         </div>
         <div class="assigned-chips" *ngIf="u.assignedRoomNumbers.length > 0">
           <span class="mini-room-chip" *ngFor="let rn of u.assignedRoomNumbers">{{ rn }}</span>
@@ -410,8 +449,8 @@
         <div class="info-row">
           <span>{{ 'Frontdesk:TimelineDrawerPlannedWindow' | abpLocalization }}</span>
           <strong>
-            {{ sel.bar.plannedCheckInDateTime | date:'dd/MM/yyyy HH:mm' }} →
-            {{ sel.bar.plannedCheckOutDateTime | date:'dd/MM/yyyy HH:mm' }}
+            {{ sel.bar.plannedCheckInDateTime | bhDate:'datetime' }} →
+            {{ sel.bar.plannedCheckOutDateTime | bhDate:'datetime' }}
           </strong>
         </div>
         <div class="info-row">

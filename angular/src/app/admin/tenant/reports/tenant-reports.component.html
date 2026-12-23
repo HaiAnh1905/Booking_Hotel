@@ -14,12 +14,12 @@
   <div class="filter-bar">
     <div class="date-group">
       <label class="small text-muted">{{ 'TenantReports:StartDate' | abpLocalization }}:</label>
-      <input type="date" class="form-control form-control-sm" [(ngModel)]="startDate" (change)="loadReport()" />
+      <bh-date-input size="sm" [(ngModel)]="startDate" (valueChange)="loadReport()"></bh-date-input>
     </div>
 
     <div class="date-group">
       <label class="small text-muted">{{ 'TenantReports:EndDate' | abpLocalization }}:</label>
-      <input type="date" class="form-control form-control-sm" [(ngModel)]="endDate" (change)="loadReport()" />
+      <bh-date-input size="sm" [(ngModel)]="endDate" (valueChange)="loadReport()"></bh-date-input>
     </div>
 
     <div class="hotel-group" style="min-width: 240px;">

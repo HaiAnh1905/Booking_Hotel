@@ -5,14 +5,19 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using BookingHotel.Bookings;
 using BookingHotel.Concurrency;
+using BookingHotel.Folios;
 using BookingHotel.Hotels;
+using BookingHotel.Identity;
+using BookingHotel.Notifications;
 using BookingHotel.Payments;
+using BookingHotel.Promotions;
 using BookingHotel.PublicBookings.Dtos;
 using BookingHotel.PublicHotels;
 using BookingHotel.PublicHotels.Dtos;
 using BookingHotel.Rooms;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Application.Services;
@@ -54,6 +59,16 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
     private readonly IStayInventoryLockProvider _lockProvider;
     private readonly BookingConfirmationEmailBuilder _emailBuilder;
     private readonly IEmailSender _emailSender;
+    private readonly ICustomerNotificationPublisher? _notificationPublisher;
+    private readonly ICustomerEmailNotificationService? _emailNotificationService;
+    private readonly CustomerEmailTemplateBuilder? _emailTemplateBuilder;
+    private readonly IRepository<Folio, Guid>? _folioRepository;
+    private readonly IRepository<FolioLineItem, Guid>? _folioLineItemRepository;
+    private readonly IRepository<Promotion, Guid>? _promotionRepository;
+    private readonly PromotionDomainService? _promotionDomainService;
+    private readonly IRepository<PlatformPromotion, Guid>? _platformPromotionRepository;
+    private readonly IRepository<CustomerClaimedPromotion, Guid>? _claimedPromotionRepository;
+    private readonly int _pendingPaymentExpirationMinutes;
 
     public CustomerBookingAppService(
         IRepository<Tenant, Guid> tenantRepository,
@@ -77,7 +92,17 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
         BookingPaymentDomainService paymentDomainService,
         IStayInventoryLockProvider lockProvider,
         BookingConfirmationEmailBuilder emailBuilder,
-        IEmailSender emailSender)
+        IEmailSender emailSender,
+        IOptions<VnPayOptions>? vnPayOptions = null,
+        ICustomerNotificationPublisher? notificationPublisher = null,
+        ICustomerEmailNotificationService? emailNotificationService = null,
+        CustomerEmailTemplateBuilder? emailTemplateBuilder = null,
+        IRepository<Folio, Guid>? folioRepository = null,
+        IRepository<FolioLineItem, Guid>? folioLineItemRepository = null,
+        IRepository<Promotion, Guid>? promotionRepository = null,
+        PromotionDomainService? promotionDomainService = null,
+        IRepository<PlatformPromotion, Guid>? platformPromotionRepository = null,
+        IRepository<CustomerClaimedPromotion, Guid>? claimedPromotionRepository = null)
     {
         _tenantRepository = tenantRepository;
         _hotelRepository = hotelRepository;
@@ -101,10 +126,45 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
         _lockProvider = lockProvider;
         _emailBuilder = emailBuilder;
         _emailSender = emailSender;
+        _notificationPublisher = notificationPublisher;
+        _emailNotificationService = emailNotificationService;
+        _emailTemplateBuilder = emailTemplateBuilder;
+        _folioRepository = folioRepository;
+        _folioLineItemRepository = folioLineItemRepository;
+        _promotionRepository = promotionRepository;
+        _promotionDomainService = promotionDomainService;
+        _platformPromotionRepository = platformPromotionRepository;
+        _claimedPromotionRepository = claimedPromotionRepository;
+        _pendingPaymentExpirationMinutes = Math.Max(1, vnPayOptions?.Value?.PendingPaymentExpirationMinutes ?? 15);
+    }
+
+    private DateTime? ResolvePaymentExpiresAt(Booking booking)
+    {
+        return booking.BookingStatus == BookingStatus.PendingPayment
+            ? booking.CreationTime.AddMinutes(_pendingPaymentExpirationMinutes)
+            : null;
+    }
+
+    private void EnsureCustomerOnlyForBooking()
+    {
+        if (!CurrentUser.IsAuthenticated || CurrentUser.TenantId.HasValue)
+        {
+            throw new BusinessException("BookingHotel:CustomerOnlyBookingAllowed");
+        }
+
+        var roles = CurrentUser.Roles ?? Array.Empty<string>();
+        var isCustomerOnly = roles.Length > 0 && roles.All(r =>
+            string.Equals(r, BookingHotelRoleConsts.Customer, StringComparison.OrdinalIgnoreCase));
+
+        if (!isCustomerOnly)
+        {
+            throw new BusinessException("BookingHotel:CustomerOnlyBookingAllowed");
+        }
     }
 
     public async Task<CustomerBookingCheckoutContextDto> PrepareAsync(PrepareCustomerBookingInput input)
     {
+        EnsureCustomerOnlyForBooking();
         var totalGuests = Math.Max(1, input.Adults + input.Children);
         var stayWindow = _discoveryDomainService.NormalizeStayWindow(
             input.CheckInDate,
@@ -128,6 +188,27 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
             var expectedPayment = eval.SelectedQuote != null
                 ? _bookingDomainService.CalculateExpectedPaymentAmount(eval.SelectedQuote.TotalPayableAmount, paymentPolicy)
                 : 0m;
+
+            var availablePromotions = eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection
+                ? await GetAvailablePromotionsInternalAsync(
+                    eval.Hotel,
+                    eval.RoomType.Id,
+                    eval.SelectedQuote.RatePlanId,
+                    stayWindow.CheckInDate,
+                    stayWindow.CheckOutDate,
+                    stayWindow.Nights,
+                    eval.SelectedQuote.TotalPayableAmount,
+                    CurrentUser.GetId())
+                : new List<CustomerAvailablePromotionDto>();
+
+            var claimedPlatformPromotions = eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection
+                ? await GetClaimedPlatformPromotionsInternalAsync(
+                    stayWindow.CheckInDate,
+                    stayWindow.CheckOutDate,
+                    stayWindow.Nights,
+                    eval.SelectedQuote.TotalPayableAmount,
+                    CurrentUser.GetId())
+                : new List<CustomerClaimedCheckoutPromotionDto>();
 
             return new CustomerBookingCheckoutContextDto
             {
@@ -160,13 +241,140 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                 Quote = eval.SelectedQuote != null ? MapQuoteDto(eval.SelectedQuote) : null,
                 PaymentPolicy = paymentPolicy,
                 ExpectedPaymentAmount = expectedPayment,
-                PrefillBooker = prefill
+                PrefillBooker = prefill,
+                AvailablePromotions = availablePromotions,
+                ClaimedPlatformPromotions = claimedPlatformPromotions
+            };
+        }
+    }
+
+    public async Task<CustomerPromotionPreviewDto> PreviewPromotionAsync(PreviewCustomerPromotionInput input)
+    {
+        EnsureCustomerOnlyForBooking();
+
+        if (_promotionDomainService == null)
+        {
+            throw new BusinessException("BookingHotel:PromotionNotFound");
+        }
+
+        var normalizedHotelCode = (input.PromotionCode ?? string.Empty).Trim().ToUpperInvariant();
+        var normalizedPlatformCode = (input.PlatformPromotionCode ?? string.Empty).Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(normalizedHotelCode) && string.IsNullOrWhiteSpace(normalizedPlatformCode))
+        {
+            throw new BusinessException("BookingHotel:PromotionNotFound");
+        }
+
+        var currentUserId = CurrentUser.GetId();
+        var totalGuests = Math.Max(1, input.Adults + input.Children);
+        var stayWindow = _discoveryDomainService.NormalizeStayWindow(
+            input.CheckInDate,
+            input.CheckOutDate,
+            totalGuests,
+            Clock.Now.Date,
+            input.Rooms);
+
+        using (DataFilter.Disable<IMultiTenant>())
+        {
+            var eval = await EvaluateSelectionAsync(
+                input.HotelId,
+                input.RoomTypeId,
+                input.RatePlanId,
+                stayWindow);
+
+            if (eval.SelectedQuote == null || !eval.SelectedQuote.IsAvailableForSelection)
+            {
+                throw new BusinessException("BookingHotel:RoomNoLongerAvailable");
+            }
+
+            var originalTotalAmount = eval.SelectedQuote.TotalPayableAmount;
+            PromotionEvaluationResult? hotelResult = null;
+            var hotelDiscountAmount = 0m;
+
+            // Bước 1: Tính giảm giá Khách sạn trên giá phòng gốc (nếu có)
+            if (!string.IsNullOrWhiteSpace(normalizedHotelCode))
+            {
+                if (_promotionRepository == null)
+                {
+                    throw new BusinessException("BookingHotel:PromotionNotFound");
+                }
+
+                var promo = await _promotionRepository.FirstOrDefaultAsync(p =>
+                    p.HotelId == eval.Hotel.Id && p.Code == normalizedHotelCode);
+                var customerUsedCount = promo != null
+                    ? await CountActiveCustomerPromoUsagesAsync(promo.Id, currentUserId)
+                    : 0;
+                var hotelToday = HotelTimeZoneHelper.GetHotelNow(Clock.Now, eval.Hotel.TimeZoneId).Date;
+
+                hotelResult = _promotionDomainService.EvaluateAndCalculateDiscount(
+                    promo,
+                    eval.Hotel.Id,
+                    eval.RoomType.Id,
+                    eval.SelectedQuote.RatePlanId,
+                    stayWindow.CheckInDate,
+                    stayWindow.CheckOutDate,
+                    stayWindow.Nights,
+                    originalTotalAmount,
+                    hotelToday,
+                    customerUsedCount);
+
+                hotelDiscountAmount = hotelResult.DiscountAmount;
+            }
+
+            // Bước 2 & 3: Tính giảm giá Nền tảng nối tiếp trên AfterHotel (Q1: B & Q2: Custom)
+            var afterHotelAmount = originalTotalAmount - hotelDiscountAmount;
+            PlatformPromotionEvaluationResult? platformResult = null;
+            var platformDiscountAmount = 0m;
+
+            if (!string.IsNullOrWhiteSpace(normalizedPlatformCode))
+            {
+                platformResult = await EvaluatePlatformPromotionInternalAsync(
+                    normalizedPlatformCode,
+                    currentUserId,
+                    stayWindow.CheckInDate,
+                    stayWindow.CheckOutDate,
+                    stayWindow.Nights,
+                    originalTotalAmount,
+                    hotelDiscountAmount);
+
+                platformDiscountAmount = platformResult.PlatformDiscountAmount;
+            }
+
+            // Bước 4: Tổng thanh toán cuối cùng
+            var finalTotalAmount = afterHotelAmount - platformDiscountAmount;
+            var paymentPolicy = _bookingDomainService.ResolvePaymentPolicy(eval.SelectedQuote.PaymentPolicy);
+            var expectedPayment = _bookingDomainService.CalculateExpectedPaymentAmount(
+                finalTotalAmount,
+                paymentPolicy);
+
+            return new CustomerPromotionPreviewDto
+            {
+                PromotionId = hotelResult?.Promotion.Id,
+                Code = hotelResult?.Promotion.Code ?? string.Empty,
+                Name = hotelResult?.Promotion.Name ?? string.Empty,
+                DiscountType = hotelResult?.Promotion.DiscountType,
+                DiscountValue = hotelResult?.Promotion.DiscountValue ?? 0m,
+                MaxDiscountAmount = hotelResult?.Promotion.MaxDiscountAmount,
+                OriginalTotalAmount = originalTotalAmount,
+                DiscountAmount = hotelDiscountAmount,
+                AfterHotelAmount = afterHotelAmount,
+                PlatformPromotionId = platformResult?.Promotion.Id,
+                PlatformCode = platformResult?.Promotion.Code,
+                PlatformName = platformResult?.Promotion.Name,
+                PlatformDiscountType = platformResult?.Promotion.DiscountType,
+                PlatformDiscountValue = platformResult?.Promotion.DiscountValue ?? 0m,
+                PlatformMaxDiscountAmount = platformResult?.Promotion.MaxDiscountAmount,
+                PlatformDiscountAmount = platformDiscountAmount,
+                TotalDiscountAmount = hotelDiscountAmount + platformDiscountAmount,
+                FinalTotalAmount = finalTotalAmount,
+                ExpectedPaymentAmount = expectedPayment
             };
         }
     }
 
     public async Task<CustomerBookingDetailDto> CreateAsync(CreateCustomerBookingInput input)
     {
+        EnsureCustomerOnlyForBooking();
+
         if (!input.AcceptedBookingTerms || !input.AcceptedCancellationAndPaymentPolicy)
         {
             throw new BusinessException("BookingHotel:PolicyAcceptanceRequired");
@@ -208,9 +416,17 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                     Notes = input.SpecialRequests.Notes
                 });
 
-        var normalizedIdempotencyKey = string.IsNullOrWhiteSpace(input.IdempotencyKey)
-            ? null
-            : input.IdempotencyKey.Trim();
+        if (string.IsNullOrWhiteSpace(input.IdempotencyKey))
+        {
+            throw new BusinessException("BookingHotel:IdempotencyKeyRequired");
+        }
+
+        if (!input.ExpectedTotalAmount.HasValue || input.ExpectedTotalAmount.Value <= 0m)
+        {
+            throw new BusinessException("BookingHotel:ExpectedTotalAmountRequired");
+        }
+
+        var normalizedIdempotencyKey = input.IdempotencyKey.Trim();
 
         CustomerBookingDetailDto createdDetail;
         var wasAlreadyCreated = false;
@@ -256,18 +472,75 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                 }
 
                 var quote = eval.SelectedQuote;
-                if (input.ExpectedTotalAmount.HasValue &&
-                    Math.Abs(input.ExpectedTotalAmount.Value - quote.TotalPayableAmount) >= 1m)
+                var originalTotalAmount = quote.TotalPayableAmount;
+                var discountAmount = 0m;
+                var platformDiscountAmount = 0m;
+                var finalTotalAmount = originalTotalAmount;
+                Promotion? appliedPromotion = null;
+                PlatformPromotion? appliedPlatformPromotion = null;
+
+                // Bước 1: Áp dụng mã Khuyến mãi Khách sạn trên giá phòng gốc (nếu có)
+                if (!string.IsNullOrWhiteSpace(input.PromotionCode))
+                {
+                    if (_promotionRepository == null || _promotionDomainService == null)
+                    {
+                        throw new BusinessException("BookingHotel:PromotionNotFound");
+                    }
+
+                    var normalizedPromoCode = input.PromotionCode.Trim().ToUpperInvariant();
+                    var promo = await _promotionRepository.FirstOrDefaultAsync(p =>
+                        p.HotelId == eval.Hotel.Id && p.Code == normalizedPromoCode);
+                    var customerUsedCount = promo != null
+                        ? await CountActiveCustomerPromoUsagesAsync(promo.Id, currentUserId)
+                        : 0;
+                    var hotelToday = HotelTimeZoneHelper.GetHotelNow(Clock.Now, eval.Hotel.TimeZoneId).Date;
+
+                    var promoResult = _promotionDomainService.EvaluateAndCalculateDiscount(
+                        promo,
+                        eval.Hotel.Id,
+                        eval.RoomType.Id,
+                        quote.RatePlanId,
+                        stayWindow.CheckInDate,
+                        stayWindow.CheckOutDate,
+                        stayWindow.Nights,
+                        originalTotalAmount,
+                        hotelToday,
+                        customerUsedCount);
+
+                    appliedPromotion = promoResult.Promotion;
+                    discountAmount = promoResult.DiscountAmount;
+                    finalTotalAmount = promoResult.FinalTotalAmount;
+                }
+
+                // Bước 2–4: Áp dụng mã Ưu đãi Nền tảng nối tiếp trên phần còn lại (RM-041: Q1 B & Q2 Custom)
+                if (!string.IsNullOrWhiteSpace(input.PlatformPromotionCode))
+                {
+                    var normalizedPlatformCode = input.PlatformPromotionCode.Trim().ToUpperInvariant();
+                    var platformEval = await EvaluatePlatformPromotionInternalAsync(
+                        normalizedPlatformCode,
+                        currentUserId,
+                        stayWindow.CheckInDate,
+                        stayWindow.CheckOutDate,
+                        stayWindow.Nights,
+                        originalTotalAmount,
+                        discountAmount);
+
+                    appliedPlatformPromotion = platformEval.Promotion;
+                    platformDiscountAmount = platformEval.PlatformDiscountAmount;
+                    finalTotalAmount = platformEval.FinalTotalAmount;
+                }
+
+                if (Math.Abs(input.ExpectedTotalAmount.Value - finalTotalAmount) >= 1m)
                 {
                     throw new BusinessException("BookingHotel:PriceChangedDuringCheckout")
-                        .WithData("UpdatedTotalAmount", quote.TotalPayableAmount);
+                        .WithData("UpdatedTotalAmount", finalTotalAmount);
                 }
 
                 // 3. Payment policy & initial booking status
                 var paymentPolicy = _bookingDomainService.ResolvePaymentPolicy(quote.PaymentPolicy);
                 var initialStatus = _bookingDomainService.DetermineInitialBookingStatus(paymentPolicy);
                 var expectedPaymentAmount = _bookingDomainService.CalculateExpectedPaymentAmount(
-                    quote.TotalPayableAmount,
+                    finalTotalAmount,
                     paymentPolicy);
                 var depositAmount = paymentPolicy == BookingPaymentPolicy.PayDeposit ? expectedPaymentAmount : 0m;
 
@@ -306,7 +579,7 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                     input.Booker.Email.Trim(),
                     stayWindow.CheckInDate,
                     stayWindow.CheckOutDate,
-                    quote.TotalPayableAmount,
+                    finalTotalAmount,
                     depositAmount,
                     initialStatus,
                     PaymentStatus.Unpaid,
@@ -328,11 +601,33 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                     IsBookingForSomeoneElse = input.IsBookingForSomeoneElse,
                     PaymentPolicy = paymentPolicy,
                     ExpectedPaymentAmount = expectedPaymentAmount,
+                    PromotionId = appliedPromotion?.Id,
+                    PromotionCode = appliedPromotion?.Code,
+                    OriginalTotalAmount = originalTotalAmount,
+                    DiscountAmount = discountAmount,
+                    PlatformPromotionId = appliedPlatformPromotion?.Id,
+                    PlatformPromotionCode = appliedPlatformPromotion?.Code,
+                    PlatformDiscountAmount = platformDiscountAmount,
                     IdempotencyKey = normalizedIdempotencyKey,
                     PricingSnapshotJson = JsonSerializer.Serialize(snapshot)
                 };
 
                 await _bookingRepository.InsertAsync(booking, autoSave: false);
+
+                if (appliedPromotion != null && _promotionRepository != null)
+                {
+                    appliedPromotion.IncrementUsedCount(1);
+                    await _promotionRepository.UpdateAsync(appliedPromotion, autoSave: false);
+                }
+
+                if (appliedPlatformPromotion != null && _platformPromotionRepository != null)
+                {
+                    using (CurrentTenant.Change(null))
+                    {
+                        appliedPlatformPromotion.IncrementUsedCount(1);
+                        await _platformPromotionRepository.UpdateAsync(appliedPlatformPromotion, autoSave: false);
+                    }
+                }
 
                 var guestEntities = new List<BookingRoomGuest>(resolvedGuests.Count);
                 foreach (var rg in resolvedGuests)
@@ -359,22 +654,79 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
             }
         }
 
-        // Non-blocking confirmation email dispatch
+        // Non-blocking rich confirmation email via RM-023 Outbox (deduplicated with RM-022 booking-created key)
         if (!wasAlreadyCreated && !string.IsNullOrWhiteSpace(createdDetail.BookerEmail))
         {
-            try
+            var bookingDetailUrl = _emailTemplateBuilder?.BuildBookingDetailUrl(createdDetail.Id);
+            var (subject, htmlBody) = _emailBuilder.Build(createdDetail, bookingDetailUrl);
+            var createdEventType = createdDetail.BookingStatus == BookingStatus.PendingPayment
+                ? CustomerNotificationEventType.BookingPendingPaymentCreated
+                : CustomerNotificationEventType.BookingConfirmedCreated;
+
+            if (_emailNotificationService != null)
             {
-                var (subject, htmlBody) = _emailBuilder.Build(createdDetail);
-                await _emailSender.SendAsync(createdDetail.BookerEmail, subject, htmlBody, isBodyHtml: true);
+                await _emailNotificationService.EnqueuePrebuiltSafeAsync(new CustomerEmailPrebuiltRequest
+                {
+                    CustomerUserId = CurrentUser.GetId(),
+                    RecipientEmail = createdDetail.BookerEmail,
+                    BookingId = createdDetail.Id,
+                    BookingCode = createdDetail.BookingCode,
+                    HotelId = createdDetail.HotelId,
+                    EventType = createdEventType,
+                    Language = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName,
+                    Subject = subject,
+                    HtmlBody = htmlBody,
+                    DeduplicationKey = CustomerNotificationDomainService.BuildBookingCreatedDedupKey(createdDetail.Id)
+                });
             }
-            catch (Exception ex)
+            else
             {
-                Logger.LogWarning(
-                    ex,
-                    "Failed to send booking confirmation email for BookingCode={BookingCode} to {Email}. Booking remains persisted.",
-                    createdDetail.BookingCode,
-                    createdDetail.BookerEmail);
+                try
+                {
+                    await _emailSender.SendAsync(createdDetail.BookerEmail, subject, htmlBody, isBodyHtml: true);
+                }
+                catch (Exception ex)
+                {
+                    Logger.LogWarning(
+                        ex,
+                        "Failed to send booking confirmation email for BookingCode={BookingCode} to {Email}. Booking remains persisted.",
+                        createdDetail.BookingCode,
+                        createdDetail.BookerEmail);
+                }
             }
+        }
+
+        // Non-blocking customer in-app notification (#101 Confirmed / #102 PendingPayment)
+        if (!wasAlreadyCreated && _notificationPublisher != null)
+        {
+            var isPendingPayment = createdDetail.BookingStatus == BookingStatus.PendingPayment;
+            var eventType = isPendingPayment
+                ? CustomerNotificationEventType.BookingPendingPaymentCreated
+                : CustomerNotificationEventType.BookingConfirmedCreated;
+            var expStr = createdDetail.PaymentExpiresAt.HasValue
+                ? createdDetail.PaymentExpiresAt.Value.ToString("HH:mm dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture)
+                : "-";
+            await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+            {
+                CustomerUserId = CurrentUser.GetId(),
+                EventType = eventType,
+                BookingId = createdDetail.Id,
+                BookingCode = createdDetail.BookingCode,
+                HotelId = createdDetail.HotelId,
+                DeduplicationKey = CustomerNotificationDomainService.BuildBookingCreatedDedupKey(createdDetail.Id),
+                Parameters = new Dictionary<string, string>
+                {
+                    ["bookingCode"] = createdDetail.BookingCode,
+                    ["guestName"] = createdDetail.BookerFullName,
+                    ["roomsCount"] = createdDetail.RoomsCount.ToString(),
+                    ["hotelName"] = createdDetail.HotelName,
+                    ["roomTypeName"] = createdDetail.RoomTypeName,
+                    ["checkInDate"] = createdDetail.CheckInDate.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                    ["checkOutDate"] = createdDetail.CheckOutDate.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+                    ["amount"] = CustomerNotificationDomainService.FormatVnd(createdDetail.ExpectedPaymentAmount > 0 ? createdDetail.ExpectedPaymentAmount : createdDetail.TotalAmount),
+                    ["paymentExpiresAt"] = expStr
+                }
+            });
         }
 
         return createdDetail;
@@ -476,6 +828,11 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                     AdultsCount = Math.Max(1, b.AdultsCount),
                     ChildrenCount = Math.Max(0, b.ChildrenCount),
                     TotalAmount = b.TotalAmount,
+                    PromotionCode = b.PromotionCode,
+                    OriginalTotalAmount = b.OriginalTotalAmount > 0m ? b.OriginalTotalAmount : b.TotalAmount,
+                    DiscountAmount = b.DiscountAmount,
+                    PlatformPromotionCode = b.PlatformPromotionCode,
+                    PlatformDiscountAmount = b.PlatformDiscountAmount,
                     ExpectedPaymentAmount = b.ExpectedPaymentAmount > 0 ? b.ExpectedPaymentAmount : b.TotalAmount,
                     TotalPaidAmount = paymentSummary.TotalPaidAmount,
                     OutstandingAmount = paymentSummary.OutstandingAmount,
@@ -505,7 +862,8 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                         ? CheckOutPolicyDomainService.FormatHm(b.ApprovedLateCheckOutTime.Value)
                         : null,
                     LateCheckOutFee = b.LateCheckOutFee,
-                    CreationTime = b.CreationTime
+                    CreationTime = b.CreationTime,
+                    PaymentExpiresAt = ResolvePaymentExpiresAt(b)
                 };
             }).ToList();
 
@@ -565,7 +923,9 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                 var snap = TryDeserializeSnapshot(booking.PricingSnapshotJson);
                 var isRefundable = snap?.IsRefundable ?? false;
                 var cutoffHours = snap?.CancellationCutoffHours ?? 0;
-                if (booking.RatePlanId.HasValue)
+                // A7 (Spec 009 FR-009): Đơn đã đặt luôn giữ nguyên snapshot điều kiện hoàn/hủy tại thời điểm đặt;
+                // chỉ fallback về RatePlan hiện tại đối với đơn cũ không có PricingSnapshotJson.
+                if (snap == null && booking.RatePlanId.HasValue)
                 {
                     var rp = await _ratePlanRepository.FirstOrDefaultAsync(r => r.Id == booking.RatePlanId.Value);
                     if (rp != null)
@@ -584,6 +944,7 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                     hotelNow,
                     paymentSummary.TotalPaidAmount);
 
+                var previousStatus = booking.BookingStatus;
                 booking.BookingStatus = BookingStatus.Cancelled;
                 booking.CancellationReason = normalizedReason;
                 booking.CancellationRefundDueAmount = cancelEval.RefundDueAmount;
@@ -592,6 +953,37 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                     : BookingRefundStatus.None;
                 booking.RoomAssignmentStatus = RoomAssignmentStatus.Unassigned;
                 await _bookingRepository.UpdateAsync(booking);
+
+                // Q2 (RM-039): Hoàn 1 lượt dùng khuyến mãi Khách sạn khi hủy đơn
+                if (previousStatus != BookingStatus.Cancelled &&
+                    previousStatus != BookingStatus.Rejected &&
+                    booking.PromotionId.HasValue &&
+                    _promotionRepository != null)
+                {
+                    var usedPromo = await _promotionRepository.FindAsync(booking.PromotionId.Value);
+                    if (usedPromo != null)
+                    {
+                        usedPromo.DecrementUsedCount(1);
+                        await _promotionRepository.UpdateAsync(usedPromo);
+                    }
+                }
+
+                // RM-041 (F1): Hoàn 1 lượt dùng Ưu đãi Nền tảng (Host DB) khi hủy đơn
+                if (previousStatus != BookingStatus.Cancelled &&
+                    previousStatus != BookingStatus.Rejected &&
+                    booking.PlatformPromotionId.HasValue &&
+                    _platformPromotionRepository != null)
+                {
+                    using (CurrentTenant.Change(null))
+                    {
+                        var usedPlatformPromo = await _platformPromotionRepository.FindAsync(booking.PlatformPromotionId.Value);
+                        if (usedPlatformPromo != null)
+                        {
+                            usedPlatformPromo.DecrementUsedCount(1);
+                            await _platformPromotionRepository.UpdateAsync(usedPlatformPromo);
+                        }
+                    }
+                }
 
                 // Giải phóng toàn bộ phòng vật lý đã gán (nếu có) và cập nhật lại OccupancyStatus tức thời cho Room Rack & Timeline
                 var activeAssignments = await _roomAssignmentRepository.GetListAsync(a =>
@@ -653,7 +1045,51 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
             }
 
             var refreshed = await _bookingRepository.GetAsync(id);
-            return await BuildBookingDetailDtoAsync(refreshed);
+            var cancelledDetail = await BuildBookingDetailDtoAsync(refreshed);
+
+            if (_notificationPublisher != null && refreshed.GuestId.HasValue)
+            {
+                await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+                {
+                    CustomerUserId = refreshed.GuestId,
+                    EventType = CustomerNotificationEventType.BookingCancelledByCustomer,
+                    BookingId = refreshed.Id,
+                    BookingCode = refreshed.BookingCode,
+                    HotelTenantId = refreshed.TenantId,
+                    HotelId = refreshed.HotelId,
+                    DeduplicationKey = CustomerNotificationDomainService.BuildBookingStatusDedupKey(
+                        CustomerNotificationEventType.BookingCancelledByCustomer, refreshed.Id),
+                    Parameters = new Dictionary<string, string>
+                    {
+                        ["bookingCode"] = refreshed.BookingCode,
+                        ["hotelName"] = cancelledDetail.HotelName
+                    }
+                });
+
+                if (refreshed.CancellationRefundStatus == BookingRefundStatus.PendingRefund &&
+                    refreshed.CancellationRefundDueAmount > 0)
+                {
+                    await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+                    {
+                        CustomerUserId = refreshed.GuestId,
+                        EventType = CustomerNotificationEventType.RefundPendingRecorded,
+                        BookingId = refreshed.Id,
+                        BookingCode = refreshed.BookingCode,
+                        HotelTenantId = refreshed.TenantId,
+                        HotelId = refreshed.HotelId,
+                        DeduplicationKey = CustomerNotificationDomainService.BuildRefundDedupKey(
+                            CustomerNotificationEventType.RefundPendingRecorded, refreshed.Id, refreshed.CancellationRefundDueAmount),
+                        Parameters = new Dictionary<string, string>
+                        {
+                            ["bookingCode"] = refreshed.BookingCode,
+                            ["hotelName"] = cancelledDetail.HotelName,
+                            ["refundAmount"] = CustomerNotificationDomainService.FormatVnd(refreshed.CancellationRefundDueAmount)
+                        }
+                    });
+                }
+            }
+
+            return cancelledDetail;
         }
     }
 
@@ -693,10 +1129,7 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
 
         var activeBookings = await _bookingRepository.GetListAsync(b =>
             b.HotelId == hotel.Id &&
-            (b.BookingStatus == BookingStatus.PendingConfirmation ||
-             b.BookingStatus == BookingStatus.PendingPayment ||
-             b.BookingStatus == BookingStatus.Confirmed ||
-             b.BookingStatus == BookingStatus.CheckedIn) &&
+            BookingStatusExtensions.InventoryOccupyingStatuses.Contains(b.BookingStatus) &&
             b.CheckInDate < stayWindow.CheckOutDate &&
             b.CheckOutDate > stayWindow.CheckInDate);
 
@@ -945,10 +1378,37 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
             })
             .ToList();
 
+        // Sanitized service charges from Folio (non-voided ServiceCharge only, zero internal notes)
+        if (_folioRepository != null && _folioLineItemRepository != null)
+        {
+            var folio = await _folioRepository.FirstOrDefaultAsync(f => f.BookingId == booking.Id);
+            if (folio != null)
+            {
+                var serviceItems = await _folioLineItemRepository.GetListAsync(li =>
+                    li.FolioId == folio.Id &&
+                    li.ItemType == FolioLineItemType.ServiceCharge &&
+                    !li.IsVoided);
+                detail.ServiceCharges = serviceItems
+                    .OrderBy(li => li.ServiceDate)
+                    .ThenBy(li => li.CreationTime)
+                    .Select(li => new CustomerBookingServiceChargeDto
+                    {
+                        DescriptionVi = li.DescriptionVi,
+                        DescriptionEn = li.DescriptionEn,
+                        Category = li.ExtraServiceCategory,
+                        Quantity = li.Quantity,
+                        UnitPrice = li.UnitPrice,
+                        Amount = li.Amount,
+                        ServiceDate = li.ServiceDate
+                    })
+                    .ToList();
+            }
+        }
+
         return detail;
     }
 
-    private static CustomerBookingDetailDto BuildBookingDetailFromSnapshot(
+    private CustomerBookingDetailDto BuildBookingDetailFromSnapshot(
         Booking booking,
         BookingPricingSnapshot snap,
         IReadOnlyList<BookingRoomGuest> guests)
@@ -999,6 +1459,11 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
             AdultsCount = Math.Max(1, booking.AdultsCount),
             ChildrenCount = Math.Max(0, booking.ChildrenCount),
             TotalAmount = booking.TotalAmount,
+            PromotionCode = booking.PromotionCode,
+            OriginalTotalAmount = booking.OriginalTotalAmount > 0m ? booking.OriginalTotalAmount : booking.TotalAmount,
+            DiscountAmount = booking.DiscountAmount,
+            PlatformPromotionCode = booking.PlatformPromotionCode,
+            PlatformDiscountAmount = booking.PlatformDiscountAmount,
             ExpectedPaymentAmount = booking.ExpectedPaymentAmount > 0 ? booking.ExpectedPaymentAmount : booking.TotalAmount,
             PaymentPolicy = booking.PaymentPolicy,
             PaymentStatus = booking.PaymentStatus,
@@ -1018,7 +1483,8 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                 IsSameAsBooker = g.IsSameAsBooker
             }).ToList(),
             DailyPrices = snap.DailyPrices ?? new List<PublicDailyPriceDto>(),
-            CreationTime = booking.CreationTime
+            CreationTime = booking.CreationTime,
+            PaymentExpiresAt = ResolvePaymentExpiresAt(booking)
         };
     }
 
@@ -1077,6 +1543,351 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
     }
 
     private static string FormatTimeSpan(TimeSpan time) => $"{time.Hours:00}:{time.Minutes:00}";
+
+    private async Task<int> CountActiveCustomerPromoUsagesAsync(Guid promotionId, Guid customerUserId)
+    {
+        return await _bookingRepository.CountAsync(b =>
+            b.PromotionId == promotionId &&
+            b.GuestId == customerUserId &&
+            b.BookingStatus != BookingStatus.Cancelled &&
+            b.BookingStatus != BookingStatus.Rejected);
+    }
+
+    private async Task<List<CustomerAvailablePromotionDto>> GetAvailablePromotionsInternalAsync(
+        Hotel hotel,
+        Guid roomTypeId,
+        Guid? ratePlanId,
+        DateTime checkInDate,
+        DateTime checkOutDate,
+        int nights,
+        decimal originalTotalAmount,
+        Guid customerUserId)
+    {
+        if (_promotionRepository == null || _promotionDomainService == null)
+        {
+            return new List<CustomerAvailablePromotionDto>();
+        }
+
+        var hotelToday = HotelTimeZoneHelper.GetHotelNow(Clock.Now, hotel.TimeZoneId).Date;
+        var candidates = await _promotionRepository.GetListAsync(p =>
+            p.HotelId == hotel.Id &&
+            p.IsActive &&
+            p.EndDate >= hotelToday);
+
+        if (candidates.Count == 0)
+        {
+            return new List<CustomerAvailablePromotionDto>();
+        }
+
+        var candidateIds = candidates.Select(c => c.Id).ToList();
+        var customerBookings = await _bookingRepository.GetListAsync(b =>
+            b.GuestId == customerUserId &&
+            b.PromotionId.HasValue &&
+            candidateIds.Contains(b.PromotionId.Value) &&
+            b.BookingStatus != BookingStatus.Cancelled &&
+            b.BookingStatus != BookingStatus.Rejected);
+
+        var usageByPromo = customerBookings
+            .GroupBy(b => b.PromotionId!.Value)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var hasRoomTypeScoped = candidates.Any(c => c.ScopeType == PromotionScopeType.SpecificRoomTypes);
+        var hasRatePlanScoped = candidates.Any(c => c.ScopeType == PromotionScopeType.SpecificRatePlans);
+        var roomTypeNames = hasRoomTypeScoped
+            ? (await _roomTypeRepository.GetListAsync(rt => rt.HotelId == hotel.Id)).ToDictionary(rt => rt.Id, rt => rt.Name)
+            : new Dictionary<Guid, string>();
+        var ratePlanNames = hasRatePlanScoped
+            ? (await _ratePlanRepository.GetListAsync()).ToDictionary(rp => rp.Id, rp => rp.Name)
+            : new Dictionary<Guid, string>();
+
+        List<string> ResolveTargetNames(Promotion p)
+        {
+            var ids = _promotionDomainService.ParseTargetIds(p.TargetIdsJson);
+            if (p.ScopeType == PromotionScopeType.SpecificRoomTypes)
+            {
+                return ids.Where(roomTypeNames.ContainsKey).Select(id => roomTypeNames[id]).ToList();
+            }
+            if (p.ScopeType == PromotionScopeType.SpecificRatePlans)
+            {
+                return ids.Where(ratePlanNames.ContainsKey).Select(id => ratePlanNames[id]).ToList();
+            }
+            return new List<string>();
+        }
+
+        var result = new List<CustomerAvailablePromotionDto>();
+        foreach (var promo in candidates)
+        {
+            var usedByCustomer = usageByPromo.GetValueOrDefault(promo.Id, 0);
+            var targetNames = ResolveTargetNames(promo);
+            try
+            {
+                var eval = _promotionDomainService.EvaluateAndCalculateDiscount(
+                    promo,
+                    hotel.Id,
+                    roomTypeId,
+                    ratePlanId,
+                    checkInDate,
+                    checkOutDate,
+                    nights,
+                    originalTotalAmount,
+                    hotelToday,
+                    usedByCustomer);
+
+                result.Add(new CustomerAvailablePromotionDto
+                {
+                    Id = promo.Id,
+                    Code = promo.Code,
+                    Name = promo.Name,
+                    Description = promo.Description,
+                    DiscountType = promo.DiscountType,
+                    DiscountValue = promo.DiscountValue,
+                    MaxDiscountAmount = promo.MaxDiscountAmount,
+                    StartDate = promo.StartDate,
+                    EndDate = promo.EndDate,
+                    MinOrderAmount = promo.MinOrderAmount,
+                    MinNights = promo.MinNights,
+                    MaxUsageCount = promo.MaxUsageCount,
+                    UsedCount = promo.UsedCount,
+                    MaxUsagePerCustomer = promo.MaxUsagePerCustomer,
+                    ScopeType = promo.ScopeType,
+                    TargetNames = targetNames,
+                    EstimatedDiscountAmount = eval.DiscountAmount,
+                    FinalTotalAmount = eval.FinalTotalAmount,
+                    IsEligible = true,
+                    IneligibleReasonCode = null
+                });
+            }
+            catch (BusinessException ex)
+            {
+                result.Add(new CustomerAvailablePromotionDto
+                {
+                    Id = promo.Id,
+                    Code = promo.Code,
+                    Name = promo.Name,
+                    Description = promo.Description,
+                    DiscountType = promo.DiscountType,
+                    DiscountValue = promo.DiscountValue,
+                    MaxDiscountAmount = promo.MaxDiscountAmount,
+                    StartDate = promo.StartDate,
+                    EndDate = promo.EndDate,
+                    MinOrderAmount = promo.MinOrderAmount,
+                    MinNights = promo.MinNights,
+                    MaxUsageCount = promo.MaxUsageCount,
+                    UsedCount = promo.UsedCount,
+                    MaxUsagePerCustomer = promo.MaxUsagePerCustomer,
+                    ScopeType = promo.ScopeType,
+                    TargetNames = targetNames,
+                    EstimatedDiscountAmount = 0m,
+                    FinalTotalAmount = originalTotalAmount,
+                    IsEligible = false,
+                    IneligibleReasonCode = ex.Code
+                });
+            }
+        }
+
+        return result
+            .OrderByDescending(x => x.IsEligible)
+            .ThenByDescending(x => x.EstimatedDiscountAmount)
+            .ThenBy(x => x.StartDate)
+            .ThenBy(x => x.EndDate)
+            .ToList();
+    }
+
+    private async Task<int> CountActiveCustomerPlatformPromoUsagesAsync(Guid platformPromotionId, Guid customerUserId)
+    {
+        return await _bookingRepository.CountAsync(b =>
+            b.PlatformPromotionId == platformPromotionId &&
+            b.GuestId == customerUserId &&
+            b.BookingStatus != BookingStatus.Cancelled &&
+            b.BookingStatus != BookingStatus.Rejected);
+    }
+
+    private async Task<PlatformPromotionEvaluationResult> EvaluatePlatformPromotionInternalAsync(
+        string normalizedPlatformCode,
+        Guid currentUserId,
+        DateTime checkInDate,
+        DateTime checkOutDate,
+        int nights,
+        decimal originalTotalAmount,
+        decimal hotelDiscountAmount)
+    {
+        if (_platformPromotionRepository == null ||
+            _claimedPromotionRepository == null ||
+            _promotionDomainService == null)
+        {
+            throw new BusinessException("BookingHotel:PlatformPromotionNotFound");
+        }
+
+        PlatformPromotion? platformPromo;
+        bool isClaimed;
+        using (CurrentTenant.Change(null))
+        {
+            platformPromo = await _platformPromotionRepository.FirstOrDefaultAsync(p =>
+                p.Code == normalizedPlatformCode);
+
+            isClaimed = platformPromo != null && await _claimedPromotionRepository.AnyAsync(c =>
+                c.UserId == currentUserId && c.PlatformPromotionId == platformPromo.Id);
+        }
+
+        var customerUsedCount = platformPromo != null
+            ? await CountActiveCustomerPlatformPromoUsagesAsync(platformPromo.Id, currentUserId)
+            : 0;
+        var platformToday = HotelTimeZoneHelper.GetHotelDate(Clock.Now, HotelTimeZoneHelper.DefaultTimeZoneId);
+
+        return _promotionDomainService.EvaluatePlatformDiscount(
+            platformPromo,
+            isClaimed,
+            checkInDate,
+            checkOutDate,
+            nights,
+            originalTotalAmount,
+            hotelDiscountAmount,
+            platformToday,
+            customerUsedCount);
+    }
+
+    private async Task<List<CustomerClaimedCheckoutPromotionDto>> GetClaimedPlatformPromotionsInternalAsync(
+        DateTime checkInDate,
+        DateTime checkOutDate,
+        int nights,
+        decimal originalTotalAmount,
+        Guid currentUserId)
+    {
+        if (_platformPromotionRepository == null ||
+            _claimedPromotionRepository == null ||
+            _promotionDomainService == null)
+        {
+            return new List<CustomerClaimedCheckoutPromotionDto>();
+        }
+
+        var platformToday = HotelTimeZoneHelper.GetHotelDate(Clock.Now, HotelTimeZoneHelper.DefaultTimeZoneId);
+        List<CustomerClaimedPromotion> claims;
+        Dictionary<Guid, PlatformPromotion> promosById;
+
+        using (CurrentTenant.Change(null))
+        {
+            claims = (await _claimedPromotionRepository.GetListAsync(c => c.UserId == currentUserId))
+                .OrderByDescending(c => c.CreationTime)
+                .ToList();
+
+            if (claims.Count == 0)
+            {
+                return new List<CustomerClaimedCheckoutPromotionDto>();
+            }
+
+            var promoIds = claims.Select(c => c.PlatformPromotionId).Distinct().ToList();
+            var promos = await _platformPromotionRepository.GetListAsync(p =>
+                promoIds.Contains(p.Id) && p.IsActive && p.EndDate >= platformToday);
+            promosById = promos.ToDictionary(p => p.Id);
+        }
+
+        if (promosById.Count == 0)
+        {
+            return new List<CustomerClaimedCheckoutPromotionDto>();
+        }
+
+        var activeIds = promosById.Keys.ToList();
+        var usedBookings = await _bookingRepository.GetListAsync(b =>
+            b.GuestId == currentUserId &&
+            b.PlatformPromotionId.HasValue &&
+            activeIds.Contains(b.PlatformPromotionId.Value) &&
+            b.BookingStatus != BookingStatus.Cancelled &&
+            b.BookingStatus != BookingStatus.Rejected);
+
+        var usageByPromo = usedBookings
+            .GroupBy(b => b.PlatformPromotionId!.Value)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var result = new List<CustomerClaimedCheckoutPromotionDto>();
+        foreach (var claim in claims)
+        {
+            if (!promosById.TryGetValue(claim.PlatformPromotionId, out var promo))
+            {
+                continue;
+            }
+
+            if (promo.MaxUsageCount.HasValue && promo.UsedCount >= promo.MaxUsageCount.Value)
+            {
+                continue;
+            }
+
+            var usedByCustomer = usageByPromo.GetValueOrDefault(promo.Id, 0);
+            if (promo.MaxUsagePerCustomer.HasValue && usedByCustomer >= promo.MaxUsagePerCustomer.Value)
+            {
+                continue;
+            }
+
+            try
+            {
+                var eval = _promotionDomainService.EvaluatePlatformDiscount(
+                    promo,
+                    isClaimedInWallet: true,
+                    checkInDate,
+                    checkOutDate,
+                    nights,
+                    originalTotalAmount,
+                    hotelDiscountAmount: 0m,
+                    platformToday,
+                    usedByCustomer);
+
+                result.Add(new CustomerClaimedCheckoutPromotionDto
+                {
+                    Id = promo.Id,
+                    Code = promo.Code,
+                    Name = promo.Name,
+                    Description = promo.Description,
+                    DiscountType = promo.DiscountType,
+                    DiscountValue = promo.DiscountValue,
+                    MaxDiscountAmount = promo.MaxDiscountAmount,
+                    StartDate = promo.StartDate,
+                    EndDate = promo.EndDate,
+                    MinOrderAmount = promo.MinOrderAmount,
+                    MinNights = promo.MinNights,
+                    MaxUsageCount = promo.MaxUsageCount,
+                    UsedCount = promo.UsedCount,
+                    MaxUsagePerCustomer = promo.MaxUsagePerCustomer,
+                    CustomerUsedCount = usedByCustomer,
+                    ClaimedAt = claim.CreationTime,
+                    EstimatedDiscountAmount = eval.PlatformDiscountAmount,
+                    FinalTotalAmount = eval.FinalTotalAmount,
+                    IsEligible = true,
+                    IneligibleReasonCode = null
+                });
+            }
+            catch (BusinessException ex)
+            {
+                result.Add(new CustomerClaimedCheckoutPromotionDto
+                {
+                    Id = promo.Id,
+                    Code = promo.Code,
+                    Name = promo.Name,
+                    Description = promo.Description,
+                    DiscountType = promo.DiscountType,
+                    DiscountValue = promo.DiscountValue,
+                    MaxDiscountAmount = promo.MaxDiscountAmount,
+                    StartDate = promo.StartDate,
+                    EndDate = promo.EndDate,
+                    MinOrderAmount = promo.MinOrderAmount,
+                    MinNights = promo.MinNights,
+                    MaxUsageCount = promo.MaxUsageCount,
+                    UsedCount = promo.UsedCount,
+                    MaxUsagePerCustomer = promo.MaxUsagePerCustomer,
+                    CustomerUsedCount = usedByCustomer,
+                    ClaimedAt = claim.CreationTime,
+                    EstimatedDiscountAmount = 0m,
+                    FinalTotalAmount = originalTotalAmount,
+                    IsEligible = false,
+                    IneligibleReasonCode = ex.Code
+                });
+            }
+        }
+
+        return result
+            .OrderByDescending(x => x.IsEligible)
+            .ThenByDescending(x => x.EstimatedDiscountAmount)
+            .ThenByDescending(x => x.ClaimedAt)
+            .ToList();
+    }
 
     private sealed class SelectionEvaluationResult
     {

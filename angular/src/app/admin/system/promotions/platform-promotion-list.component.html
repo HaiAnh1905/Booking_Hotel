@@ -1,0 +1,606 @@
+<div class="bh-system-promotions-page">
+  <!-- Header Bar (Platform Dark Control) -->
+  <div class="page-header-bar">
+    <div>
+      <div class="header-badge-row">
+        <span class="host-scope-pill">
+          <i class="fa-solid fa-earth-asia"></i>
+          {{ '::SystemPromotions:HostBadge' | abpLocalization }}
+        </span>
+      </div>
+      <h2 class="page-title">
+        <i class="fa-solid fa-tags title-icon"></i>
+        {{ '::SystemPromotions:PageTitle' | abpLocalization }}
+      </h2>
+      <p class="page-subtitle">{{ '::SystemPromotions:PageSubtitle' | abpLocalization }}</p>
+    </div>
+
+    <button type="button" class="btn-create-promo" (click)="openCreateModal()">
+      <i class="fa-solid fa-plus"></i>
+      <span>{{ '::SystemPromotions:CreateButton' | abpLocalization }}</span>
+    </button>
+  </div>
+
+  <!-- 4 Real KPI Cards -->
+  <div class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-icon kpi-total">
+        <i class="fa-solid fa-tags"></i>
+      </div>
+      <div class="kpi-meta">
+        <span class="kpi-label">{{ '::SystemPromotions:KpiTotal' | abpLocalization }}</span>
+        <strong class="kpi-value">{{ summary().totalCount }}</strong>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon kpi-active">
+        <i class="fa-solid fa-bolt"></i>
+      </div>
+      <div class="kpi-meta">
+        <span class="kpi-label">{{ '::SystemPromotions:KpiActive' | abpLocalization }}</span>
+        <strong class="kpi-value text-success">{{ summary().activeCount }}</strong>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon kpi-scheduled">
+        <i class="fa-regular fa-clock"></i>
+      </div>
+      <div class="kpi-meta">
+        <span class="kpi-label">{{ '::SystemPromotions:KpiScheduled' | abpLocalization }}</span>
+        <strong class="kpi-value text-primary">{{ summary().scheduledCount }}</strong>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon kpi-inactive">
+        <i class="fa-solid fa-pause"></i>
+      </div>
+      <div class="kpi-meta">
+        <span class="kpi-label">{{ '::SystemPromotions:KpiInactiveOrExpired' | abpLocalization }}</span>
+        <strong class="kpi-value text-secondary">{{ summary().inactiveOrExpiredCount }}</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="content-card filter-card">
+    <div class="filter-row">
+      <div class="filter-search">
+        <i class="fa-solid fa-magnifying-glass search-icon"></i>
+        <input
+          type="text"
+          class="form-control search-input"
+          [placeholder]="'::SystemPromotions:SearchPlaceholder' | abpLocalization"
+          [ngModel]="searchKeyword()"
+          (ngModelChange)="searchKeyword.set($event)"
+          (keyup.enter)="onSearchSubmit()"
+        />
+      </div>
+
+      <div class="filter-select">
+        <bh-searchable-select
+          [options]="statusFilterOptions()"
+          [searchable]="false"
+          [clearable]="false"
+          [ngModel]="selectedStatus()"
+          (ngModelChange)="onStatusFilterChange($event)"
+        ></bh-searchable-select>
+      </div>
+
+      <div class="filter-select">
+        <bh-searchable-select
+          [options]="discountTypeFilterOptions()"
+          [searchable]="false"
+          [clearable]="false"
+          [ngModel]="selectedDiscountType()"
+          (ngModelChange)="onDiscountTypeFilterChange($event)"
+        ></bh-searchable-select>
+      </div>
+
+      <div class="filter-actions">
+        <button type="button" class="btn btn-dark btn-sm px-3" (click)="onSearchSubmit()">
+          <i class="fa-solid fa-magnifying-glass me-1"></i>
+          {{ '::Common:Search' | abpLocalization }}
+        </button>
+        @if (hasActiveFilters()) {
+          <button type="button" class="btn btn-outline-secondary btn-sm px-3" (click)="clearFilters()">
+            <i class="fa-solid fa-rotate-left me-1"></i>
+            {{ '::Promotions:ClearFilters' | abpLocalization }}
+          </button>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- Table Container -->
+  <div class="content-card table-card">
+    @if (isLoading()) {
+      <div class="py-5">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+    } @else if (promotions().length === 0) {
+      <div class="py-5">
+        <bh-empty-state
+          iconClass="fa-solid fa-tags text-secondary"
+          titleKey="::SystemPromotions:EmptyTitle"
+          [descriptionKey]="
+            hasActiveFilters()
+              ? '::SystemPromotions:EmptyFilteredDescription'
+              : '::SystemPromotions:EmptyDescription'
+          "
+          [actionButtonKey]="
+            hasActiveFilters() ? '::Promotions:ClearFilters' : '::SystemPromotions:CreateFirstButton'
+          "
+          (action)="hasActiveFilters() ? clearFilters() : openCreateModal()"
+        ></bh-empty-state>
+      </div>
+    } @else {
+      <div class="table-responsive">
+        <table class="table promo-table align-middle mb-0">
+          <thead>
+            <tr>
+              <th>{{ '::Promotions:ColCodeAndName' | abpLocalization }}</th>
+              <th>{{ '::Promotions:ColDiscount' | abpLocalization }}</th>
+              <th>{{ '::Promotions:ColValidity' | abpLocalization }}</th>
+              <th>{{ '::SystemPromotions:ColConditions' | abpLocalization }}</th>
+              <th>{{ '::Promotions:ColUsage' | abpLocalization }}</th>
+              <th>{{ '::Promotions:ColStatus' | abpLocalization }}</th>
+              <th class="text-end">{{ '::Promotions:ColActions' | abpLocalization }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of promotions(); track item.id) {
+              <tr>
+                <!-- Code & Name -->
+                <td>
+                  <div class="code-line">
+                    <span class="promo-code-badge">{{ item.code }}</span>
+                    <button
+                      type="button"
+                      class="btn-copy-code"
+                      [title]="'::Promotions:CopyCodeTooltip' | abpLocalization"
+                      (click)="copyCode(item.code)"
+                    >
+                      <i class="fa-regular fa-copy"></i>
+                    </button>
+                  </div>
+                  <div class="promo-name">{{ item.name }}</div>
+                  @if (item.description) {
+                    <div class="promo-desc" [title]="item.description">{{ item.description }}</div>
+                  }
+                </td>
+
+                <!-- Discount -->
+                <td>
+                  <div class="discount-main">
+                    @if (item.discountType === PromotionDiscountType.Percentage) {
+                      -{{ item.discountValue | number: '1.0-2' }}%
+                    } @else {
+                      -{{ formatVnd(item.discountValue) }} ₫
+                    }
+                  </div>
+                  @if (item.discountType === PromotionDiscountType.Percentage && item.maxDiscountAmount) {
+                    <div class="discount-sub">
+                      {{ '::Promotions:MaxDiscountCap' | abpLocalization: formatVnd(item.maxDiscountAmount) }}
+                    </div>
+                  }
+                </td>
+
+                <!-- Validity -->
+                <td>
+                  <div class="validity-range">
+                    <span>{{ item.startDate | bhDate: 'date' }}</span>
+                    <i class="fa-solid fa-arrow-right mx-1 text-muted small"></i>
+                    <span>{{ item.endDate | bhDate: 'date' }}</span>
+                  </div>
+                </td>
+
+                <!-- Scope (AllPlatform) & Conditions -->
+                <td>
+                  <div class="condition-chips">
+                    <span class="cond-chip platform-scope-chip">
+                      <i class="fa-solid fa-earth-asia me-1"></i>
+                      {{ '::SystemPromotions:ScopeAllPlatform' | abpLocalization }}
+                    </span>
+
+                    @if (item.minOrderAmount && item.minOrderAmount > 0) {
+                      <span class="cond-chip">
+                        {{ '::Promotions:MinOrderTag' | abpLocalization: formatVnd(item.minOrderAmount) }}
+                      </span>
+                    }
+                    @if (item.minNights && item.minNights > 0) {
+                      <span class="cond-chip">
+                        {{ '::Promotions:MinNightsTag' | abpLocalization: item.minNights.toString() }}
+                      </span>
+                    }
+                    @if (item.maxUsagePerCustomer && item.maxUsagePerCustomer > 0) {
+                      <span class="cond-chip">
+                        {{ '::Promotions:PerCustomerLimitTag' | abpLocalization: item.maxUsagePerCustomer.toString() }}
+                      </span>
+                    }
+                  </div>
+                </td>
+
+                <!-- Usage -->
+                <td>
+                  <div class="usage-text">
+                    <strong>{{ item.usedCount }}</strong>
+                    <span class="text-muted">
+                      /
+                      @if (item.maxUsageCount) {
+                        {{ item.maxUsageCount }}
+                      } @else {
+                        ∞
+                      }
+                    </span>
+                  </div>
+                  @if (!item.maxUsageCount) {
+                    <div class="usage-sub">{{ '::Promotions:UnlimitedUsage' | abpLocalization }}</div>
+                  }
+                </td>
+
+                <!-- Status -->
+                <td>
+                  <span class="status-pill" [ngClass]="getStatusBadgeClass(item.computedStatus)">
+                    {{ getStatusLabelKey(item.computedStatus) | abpLocalization }}
+                  </span>
+                </td>
+
+                <!-- Actions -->
+                <td class="text-end">
+                  <div class="action-group">
+                    <button
+                      type="button"
+                      class="btn-action btn-edit"
+                      [title]="'::Promotions:ActionEdit' | abpLocalization"
+                      (click)="openEditModal(item)"
+                    >
+                      <i class="fa-solid fa-pen"></i>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="btn-action"
+                      [ngClass]="item.isActive ? 'btn-pause' : 'btn-activate'"
+                      [disabled]="togglingId() === item.id"
+                      [title]="
+                        (item.isActive ? '::Promotions:ActionPause' : '::Promotions:ActionActivate')
+                          | abpLocalization
+                      "
+                      (click)="toggleActive(item)"
+                    >
+                      @if (togglingId() === item.id) {
+                        <span class="spinner-border spinner-border-sm"></span>
+                      } @else if (item.isActive) {
+                        <i class="fa-solid fa-pause"></i>
+                      } @else {
+                        <i class="fa-solid fa-play"></i>
+                      }
+                    </button>
+
+                    <button
+                      type="button"
+                      class="btn-action btn-delete"
+                      [disabled]="!item.canDelete"
+                      [title]="
+                        (item.canDelete
+                          ? '::Promotions:ActionDelete'
+                          : '::Promotions:DeleteDisabledInUseTooltip') | abpLocalization
+                      "
+                      (click)="openDeleteModal(item)"
+                    >
+                      <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination Bar -->
+      <div class="pagination-bar">
+        <div class="small text-muted">
+          {{
+            '::SystemPromotions:PaginationSummary'
+              | abpLocalization
+                : paginationRange().from.toString()
+                : paginationRange().to.toString()
+                : totalCount().toString()
+          }}
+        </div>
+
+        @if (totalPages() > 1) {
+          <div class="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-outline-secondary btn-sm"
+              [disabled]="pageIndex() === 0"
+              (click)="goToPage(pageIndex() - 1)"
+            >
+              <i class="fa-solid fa-chevron-left"></i>
+            </button>
+            <span class="small fw-semibold px-2">{{ pageIndex() + 1 }} / {{ totalPages() }}</span>
+            <button
+              type="button"
+              class="btn btn-outline-secondary btn-sm"
+              [disabled]="pageIndex() + 1 >= totalPages()"
+              (click)="goToPage(pageIndex() + 1)"
+            >
+              <i class="fa-solid fa-chevron-right"></i>
+            </button>
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  <!-- Create / Edit Platform Promotion Modal -->
+  <bh-modal
+    [isOpen]="isFormModalOpen()"
+    [config]="formModalConfig()"
+    [busy]="isSaving()"
+    (isOpenChange)="isFormModalOpen.set($event)"
+    (confirm)="savePromotion()"
+    (cancel)="closeFormModal()"
+  >
+    <form [formGroup]="form" class="promo-form">
+      @if (editingPromotion()?.isCodeAndTypeLocked) {
+        <div class="alert alert-warning d-flex align-items-center gap-2 py-2 px-3 small mb-3">
+          <i class="fa-solid fa-lock"></i>
+          <span>
+            {{
+              '::Promotions:UsedLockNotice'
+                | abpLocalization: (editingPromotion()?.usedCount ?? 0).toString()
+            }}
+          </span>
+        </div>
+      }
+
+      @if (formErrorMessage()) {
+        <div class="alert alert-danger d-flex align-items-center gap-2 py-2 px-3 small mb-3">
+          <i class="fa-solid fa-circle-exclamation"></i>
+          <span>{{ formErrorMessage() }}</span>
+        </div>
+      }
+
+      <!-- Section 1: Basic Info -->
+      <div class="form-section-title">{{ '::Promotions:SectionBasicInfo' | abpLocalization }}</div>
+      <div class="row g-3 mb-3">
+        <div class="col-md-5">
+          <label class="form-label small">
+            {{ '::Promotions:FieldCode' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <div class="input-group">
+            <input
+              type="text"
+              class="form-control text-uppercase fw-semibold"
+              formControlName="code"
+              maxlength="32"
+              [placeholder]="'::SystemPromotions:FieldCodePlaceholder' | abpLocalization"
+              (blur)="onCodeBlur()"
+            />
+            <button
+              type="button"
+              class="btn btn-outline-dark btn-sm"
+              [disabled]="!!editingPromotion()?.isCodeAndTypeLocked"
+              (click)="generateRandomCode()"
+            >
+              <i class="fa-solid fa-wand-magic-sparkles me-1"></i>
+              {{ '::Promotions:GenerateCodeButton' | abpLocalization }}
+            </button>
+          </div>
+          <div class="form-text">{{ '::Promotions:FieldCodeHint' | abpLocalization }}</div>
+        </div>
+
+        <div class="col-md-7">
+          <label class="form-label small">
+            {{ '::Promotions:FieldName' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <input
+            type="text"
+            class="form-control"
+            formControlName="name"
+            maxlength="150"
+            [placeholder]="'::SystemPromotions:FieldNamePlaceholder' | abpLocalization"
+          />
+        </div>
+
+        <div class="col-12">
+          <label class="form-label small">{{ '::Promotions:FieldDescription' | abpLocalization }}</label>
+          <textarea
+            rows="2"
+            class="form-control"
+            formControlName="description"
+            maxlength="1000"
+            [placeholder]="'::SystemPromotions:FieldDescriptionPlaceholder' | abpLocalization"
+          ></textarea>
+        </div>
+      </div>
+
+      <!-- Section 2: Discount Config -->
+      <div class="form-section-title">{{ '::Promotions:SectionDiscountConfig' | abpLocalization }}</div>
+      <div class="row g-3 mb-3">
+        <div class="col-md-4">
+          <label class="form-label small">
+            {{ '::Promotions:FieldDiscountType' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <bh-searchable-select
+            [options]="discountTypeFormOptions()"
+            [searchable]="false"
+            [clearable]="false"
+            formControlName="discountType"
+          ></bh-searchable-select>
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label small">
+            {{ '::Promotions:FieldDiscountValue' | abpLocalization }}
+            ({{ activeDiscountType() === PromotionDiscountType.Percentage ? '%' : 'VND' }})
+            <span class="text-danger">*</span>
+          </label>
+          <input
+            type="number"
+            class="form-control"
+            formControlName="discountValue"
+            [min]="activeDiscountType() === PromotionDiscountType.Percentage ? 1 : 1000"
+            [max]="activeDiscountType() === PromotionDiscountType.Percentage ? 100 : null"
+            [step]="activeDiscountType() === PromotionDiscountType.Percentage ? 1 : 10000"
+          />
+          <div class="form-text">
+            {{
+              (activeDiscountType() === PromotionDiscountType.Percentage
+                ? '::Promotions:FieldDiscountValuePercentHint'
+                : '::Promotions:FieldDiscountValueFixedHint') | abpLocalization
+            }}
+          </div>
+        </div>
+
+        @if (activeDiscountType() === PromotionDiscountType.Percentage) {
+          <div class="col-md-4">
+            <label class="form-label small">
+              {{ '::Promotions:FieldMaxDiscountAmount' | abpLocalization }}
+            </label>
+            <input
+              type="number"
+              class="form-control"
+              formControlName="maxDiscountAmount"
+              min="1000"
+              step="10000"
+              [placeholder]="'::Promotions:FieldMaxDiscountPlaceholder' | abpLocalization"
+            />
+          </div>
+        }
+      </div>
+
+      <!-- Section 3: Schedule & Limits -->
+      <div class="form-section-title">{{ '::Promotions:SectionScheduleAndLimits' | abpLocalization }}</div>
+      <div class="row g-3 mb-3">
+        <div class="col-md-6">
+          <label class="form-label small">
+            {{ '::Promotions:FieldStartDate' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <bh-date-input formControlName="startDate" [clearable]="false"></bh-date-input>
+        </div>
+
+        <div class="col-md-6">
+          <label class="form-label small">
+            {{ '::Promotions:FieldEndDate' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <bh-date-input
+            formControlName="endDate"
+            [min]="currentStartDate()"
+            [clearable]="false"
+          ></bh-date-input>
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label small">{{ '::Promotions:FieldMinOrderAmount' | abpLocalization }}</label>
+          <input
+            type="number"
+            class="form-control"
+            formControlName="minOrderAmount"
+            min="0"
+            step="50000"
+            [placeholder]="'::Promotions:FieldOptionalPlaceholder' | abpLocalization"
+          />
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label small">{{ '::Promotions:FieldMinNights' | abpLocalization }}</label>
+          <input
+            type="number"
+            class="form-control"
+            formControlName="minNights"
+            min="1"
+            max="30"
+            step="1"
+            [placeholder]="'::Promotions:FieldOptionalPlaceholder' | abpLocalization"
+          />
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label small">{{ '::Promotions:FieldMaxUsageCount' | abpLocalization }}</label>
+          <input
+            type="number"
+            class="form-control"
+            formControlName="maxUsageCount"
+            [min]="editingPromotion()?.usedCount || 1"
+            step="1"
+            [placeholder]="'::Promotions:FieldOptionalPlaceholder' | abpLocalization"
+          />
+        </div>
+
+        <div class="col-md-3">
+          <label class="form-label small">
+            {{ '::Promotions:FieldMaxUsagePerCustomer' | abpLocalization }}
+          </label>
+          <input
+            type="number"
+            class="form-control"
+            formControlName="maxUsagePerCustomer"
+            min="1"
+            step="1"
+            [placeholder]="'::Promotions:FieldOptionalPlaceholder' | abpLocalization"
+          />
+        </div>
+      </div>
+
+      <!-- Section 4: Fixed AllPlatform Scope & Status -->
+      <div class="form-section-title">{{ '::SystemPromotions:SectionScopeAndStatus' | abpLocalization }}</div>
+      <div class="row g-3 align-items-center">
+        <div class="col-md-7">
+          <div class="platform-scope-info-box">
+            <div class="d-flex align-items-center gap-2 mb-1">
+              <span class="cond-chip platform-scope-chip">
+                <i class="fa-solid fa-earth-asia me-1"></i>
+                {{ '::SystemPromotions:ScopeAllPlatform' | abpLocalization }}
+              </span>
+            </div>
+            <div class="small text-muted">
+              {{ '::SystemPromotions:ScopeAllPlatformHint' | abpLocalization }}
+            </div>
+            <div class="small text-muted mt-1">
+              <i class="fa-solid fa-layer-group me-1 text-primary"></i>
+              {{ '::SystemPromotions:StackingReadyNotice' | abpLocalization }}
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-5">
+          <div class="form-check form-switch">
+            <input
+              id="platformPromoIsActiveSwitch"
+              class="form-check-input"
+              type="checkbox"
+              formControlName="isActive"
+            />
+            <label class="form-check-label small" for="platformPromoIsActiveSwitch">
+              {{ '::Promotions:FieldIsActive' | abpLocalization }}
+            </label>
+            <div class="form-text mt-0">{{ '::Promotions:FieldIsActiveHint' | abpLocalization }}</div>
+          </div>
+        </div>
+      </div>
+    </form>
+  </bh-modal>
+
+  <!-- Delete Confirmation Modal -->
+  <bh-modal
+    [isOpen]="isDeleteModalOpen()"
+    [config]="deleteModalConfig"
+    [busy]="isDeleting()"
+    (isOpenChange)="isDeleteModalOpen.set($event)"
+    (confirm)="confirmDelete()"
+    (cancel)="closeDeleteModal()"
+  >
+    @if (deletingPromotion(); as target) {
+      <p class="mb-0 text-dark">
+        {{ '::SystemPromotions:DeleteModalMessage' | abpLocalization: target.name : target.code }}
+      </p>
+    }
+  </bh-modal>
+</div>

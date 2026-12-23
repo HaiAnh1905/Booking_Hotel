@@ -16,13 +16,13 @@
         <label class="form-label">
           {{ 'Manager:Rates:ColStartDate' | abpLocalization }} <span class="text-danger">*</span>
         </label>
-        <input type="date" class="form-control form-control-sm" formControlName="startDate" [min]="todayIso" />
+        <bh-date-input size="sm" formControlName="startDate" [min]="todayIso"></bh-date-input>
       </div>
       <div class="col-sm-6">
         <label class="form-label">
           {{ 'Manager:Rates:ColEndDate' | abpLocalization }} <span class="text-danger">*</span>
         </label>
-        <input type="date" class="form-control form-control-sm" formControlName="endDate" [min]="form.value.startDate || todayIso" />
+        <bh-date-input size="sm" formControlName="endDate" [min]="form.value.startDate || todayIso"></bh-date-input>
       </div>
     </div>
 
@@ -183,7 +183,7 @@
       </div>
       <div class="meta-item">
         <span class="meta-label">{{ 'Manager:Rates:PreviewDateRange' | abpLocalization }}</span>
-        <span class="meta-value">{{ p.startDate | date: 'dd/MM/yyyy' }} - {{ p.endDate | date: 'dd/MM/yyyy' }}</span>
+        <span class="meta-value">{{ p.startDate | bhDate }} - {{ p.endDate | bhDate }}</span>
       </div>
       <div class="meta-item">
         <span class="meta-label">{{ 'Manager:Rates:PreviewAffectedDays' | abpLocalization }}</span>
@@ -241,7 +241,7 @@
                 <td colspan="4" class="small">
                   <div class="d-flex flex-wrap gap-1">
                     @for (cd of item.conflictingDates; track cd) {
-                      <span class="badge bg-white text-dark border">{{ cd | date: 'dd/MM/yyyy' }}</span>
+                      <span class="badge bg-white text-dark border">{{ cd | bhDate }}</span>
                     }
                   </div>
                 </td>

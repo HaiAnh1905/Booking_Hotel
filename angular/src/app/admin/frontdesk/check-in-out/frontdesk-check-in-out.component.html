@@ -84,7 +84,7 @@
         <div class="meta-line"><i class="fa-solid fa-bed"></i> {{ item.roomTypeName || '—' }}</div>
         <div class="meta-line">
           <i class="fa-regular fa-calendar"></i>
-          {{ item.checkInDate | date:'dd/MM/yyyy' }} → {{ item.checkOutDate | date:'dd/MM/yyyy' }}
+          {{ item.checkInDate | bhDate }} → {{ item.checkOutDate | bhDate }}
         </div>
 
         <div class="card-footer-actions">
@@ -137,7 +137,7 @@
         <div class="meta-line"><i class="fa-solid fa-id-card"></i> {{ item.guestIdentityNumberMasked || '—' }}</div>
         <div class="meta-line">
           <i class="fa-regular fa-calendar"></i>
-          {{ item.checkInDate | date:'dd/MM/yyyy' }} → {{ item.checkOutDate | date:'dd/MM/yyyy' }}
+          {{ item.checkInDate | bhDate }} → {{ item.checkOutDate | bhDate }}
         </div>
         <div class="meta-line" *ngIf="item.actualCheckInTime">
           <i class="fa-regular fa-clock"></i>
@@ -349,7 +349,7 @@
 
       <div *ngIf="isDateDifferentFromToday(b.checkInDate)" class="alert-warning-box">
         <i class="fa-solid fa-triangle-exclamation"></i>
-        {{ 'Frontdesk:EarlyCheckInWarning' | abpLocalization: ((b.checkInDate | date:'dd/MM/yyyy') || '') }}
+        {{ 'Frontdesk:EarlyCheckInWarning' | abpLocalization: ((b.checkInDate | bhDate) || '') }}
       </div>
 
       <div class="form-group" *ngIf="!isMultiRoomCheckIn()">
@@ -448,6 +448,7 @@
     [target]="checkOutTarget()"
     (closed)="isCheckOutModalOpen.set(false)"
     (checkedOut)="onCheckedOut()"
+    (paymentCollected)="loadData()"
     (collectPaymentRequested)="onCollectPaymentFromCheckout($event)">
   </bh-frontdesk-checkout-modal>
 

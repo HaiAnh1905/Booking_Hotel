@@ -56,6 +56,8 @@ export interface RoomTypeDto {
   sizeSquareMeters: number;
   amenities: string[];
   totalRoomCount: number;
+  linkedRatePlansCount: number;
+  activeRatePlansCount: number;
 }
 
 export interface CreateUpdateRoomTypeDto {
@@ -181,6 +183,7 @@ export interface RoomClosureDto {
   estimatedRecoveryTime?: string;
   status: RoomClosureStatus;
   recoveryConfirmedBy?: string;
+  recoveryConfirmedByName?: string;
   recoveryConfirmedTime?: string;
   creationTime: string;
   creatorName?: string;
@@ -199,6 +202,7 @@ export interface AffectedBookingResolutionDto {
   alternativeRoomId?: string;
   alternativeRoomNumber?: string;
   resolvedBy?: string;
+  resolvedByName?: string;
   resolvedTime?: string;
   notes?: string;
   isCustomerNotified: boolean;
@@ -322,7 +326,7 @@ export class ManagerRoomService {
     operationalStatus?: RoomOperationalStatus | null,
     search?: string | null
   ): Observable<RoomDto[]> {
-    const params: any = { hotelId };
+    const params: Record<string, string | number | boolean> = { hotelId };
     if (floor !== null && floor !== undefined) params.floor = floor;
     if (roomTypeId) params.roomTypeId = roomTypeId;
     if (occupancyStatus !== null && occupancyStatus !== undefined) params.occupancyStatus = occupancyStatus;
@@ -422,7 +426,7 @@ export class ManagerRoomService {
     fromDate?: string | null,
     toDate?: string | null
   ): Observable<RoomClosureDto[]> {
-    const params: any = { hotelId };
+    const params: Record<string, string | number | boolean> = { hotelId };
     if (closureType !== null && closureType !== undefined) params.closureType = closureType;
     if (fromDate) params.fromDate = fromDate;
     if (toDate) params.toDate = toDate;

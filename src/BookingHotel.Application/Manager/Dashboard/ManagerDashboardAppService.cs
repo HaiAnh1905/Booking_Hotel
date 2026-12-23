@@ -6,6 +6,7 @@ using BookingHotel.Bookings;
 using BookingHotel.Complaints;
 using BookingHotel.Hotels;
 using BookingHotel.Identity;
+using BookingHotel.Payments;
 using BookingHotel.Permissions;
 using BookingHotel.Rooms;
 using Microsoft.AspNetCore.Authorization;
@@ -48,19 +49,24 @@ public class ManagerDashboardAppService : ManagerAppServiceBase, IManagerDashboa
         var hotel = await _hotelRepository.FindAsync(hotelId);
         var rooms = await _roomRepository.GetListAsync(r => r.HotelId == hotelId);
 
+        // Đồng bộ 100% mô hình 2 chiều RM-010 (OccupancyStatus + OperationalStatus) khớp với ManagerRoomAppService
         var totalRooms = rooms.Count;
-        var availableRooms = rooms.Count(r => r.OperationalStatus == RoomOperationalStatus.Available);
-        var occupiedRooms = rooms.Count(r => r.OperationalStatus == RoomOperationalStatus.Occupied);
-        var reservedRooms = rooms.Count(r => r.OperationalStatus == RoomOperationalStatus.Reserved);
-        var maintenanceRooms = rooms.Count(r => r.OperationalStatus == RoomOperationalStatus.Maintenance);
-        var outOfServiceRooms = rooms.Count(r => r.OperationalStatus == RoomOperationalStatus.OutOfService);
+        var occupiedRooms = rooms.Count(r => r.OccupancyStatus == RoomOccupancyStatus.Occupied);
+        var reservedRooms = rooms.Count(r => r.OccupancyStatus == RoomOccupancyStatus.Reserved);
+        var availableRooms = rooms.Count(r =>
+            r.OccupancyStatus == RoomOccupancyStatus.Vacant &&
+            r.OperationalStatus == RoomOperationalStatus.Active &&
+            r.IsActive);
+        var maintenanceRooms = rooms.Count(r => r.OperationalStatus == RoomOperationalStatus.UnderMaintenance);
+        var outOfServiceRooms = rooms.Count(r => r.OperationalStatus == RoomOperationalStatus.OutOfService || !r.IsActive);
 
         var availableInventory = Math.Max(0, totalRooms - outOfServiceRooms);
         var occupancyRate = availableInventory > 0
             ? Math.Round((double)occupiedRooms / availableInventory * 100, 1)
             : 0.0;
 
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
+        var tomorrow = today.AddDays(1);
         var startOfWeek = today.AddDays(-7);
         var startOfMonth = today.AddDays(-30);
 
@@ -71,15 +77,54 @@ public class ManagerDashboardAppService : ManagerAppServiceBase, IManagerDashboa
         var todayDepartures = bookings.Count(b => b.CheckOutDate.Date == today &&
             (b.BookingStatus == BookingStatus.CheckedIn || b.BookingStatus == BookingStatus.Completed));
 
-        var todayBookings = bookings.Where(b => b.CreationTime.Date == today || b.CheckInDate.Date == today).ToList();
-        var todayRoomRevenue = todayBookings.Sum(b => b.TotalAmount);
-        var todayCollectedRevenue = todayBookings.Sum(b => b.DepositAmount);
+        // Chỉ tính doanh thu từ các đơn hợp lệ (không tính Cancelled / Rejected / NoShow)
+        var validBookings = bookings
+            .Where(b =>
+                b.BookingStatus == BookingStatus.Confirmed ||
+                b.BookingStatus == BookingStatus.CheckedIn ||
+                b.BookingStatus == BookingStatus.Completed)
+            .ToList();
 
-        var weekBookings = bookings.Where(b => b.CreationTime.Date >= startOfWeek).ToList();
-        var weekRoomRevenue = weekBookings.Sum(b => b.TotalAmount);
+        // Doanh thu tiền phòng thuần hôm nay: phân bổ theo từng đêm của các lưu trú đang diễn ra hôm nay
+        var todayRoomRevenue = validBookings
+            .Where(b => b.CheckInDate.Date <= today && b.CheckOutDate.Date > today)
+            .Sum(b =>
+            {
+                var nights = Math.Max(1, (b.CheckOutDate.Date - b.CheckInDate.Date).Days);
+                return Math.Round(b.TotalAmount / nights, 0, MidpointRounding.AwayFromZero);
+            });
 
-        var monthBookings = bookings.Where(b => b.CreationTime.Date >= startOfMonth).ToList();
-        var monthRoomRevenue = monthBookings.Sum(b => b.TotalAmount);
+        // Doanh thu thực thu hôm nay: đọc giao dịch thanh toán thực (Success - Refunded) trong ngày theo múi giờ khách sạn
+        var todayCollectedRevenue = 0m;
+        var paymentRepo = LazyServiceProvider?.LazyGetService<IRepository<PaymentTransaction, Guid>>();
+        if (paymentRepo != null)
+        {
+            var hotelPayments = await paymentRepo.GetListAsync(t =>
+                t.HotelId == hotelId &&
+                (t.Status == PaymentTransactionStatus.Succeeded || t.Status == PaymentTransactionStatus.Refunded));
+
+            foreach (var tx in hotelPayments)
+            {
+                var txLocalDate = ToHotelLocalDate(tx.PaidAt ?? tx.CreationTime, hotel);
+                if (txLocalDate != today)
+                {
+                    continue;
+                }
+
+                todayCollectedRevenue += tx.Status == PaymentTransactionStatus.Refunded
+                    ? -tx.Amount
+                    : tx.Amount;
+            }
+        }
+
+        // Tổng doanh thu hóa đơn 7 ngày & 30 ngày: đồng bộ logic với ManagerReportAppService
+        var weekRoomRevenue = validBookings
+            .Where(b => b.CheckInDate.Date < tomorrow && b.CheckOutDate.Date > startOfWeek)
+            .Sum(b => b.TotalAmount);
+
+        var monthRoomRevenue = validBookings
+            .Where(b => b.CheckInDate.Date < tomorrow && b.CheckOutDate.Date > startOfMonth)
+            .Sum(b => b.TotalAmount);
 
         var actionItems = await GetActionItemsAsync(hotelId);
         var actionItemsCount = actionItems.PendingConfirmationBookings +
@@ -104,7 +149,7 @@ public class ManagerDashboardAppService : ManagerAppServiceBase, IManagerDashboa
             TodayDeparturesCount = todayDepartures,
             ActionItemsCount = actionItemsCount,
             TodayRoomRevenue = todayRoomRevenue,
-            TodayCollectedRevenue = todayCollectedRevenue,
+            TodayCollectedRevenue = Math.Max(0m, todayCollectedRevenue),
             WeekRoomRevenue = weekRoomRevenue,
             MonthRoomRevenue = monthRoomRevenue
         };
@@ -114,7 +159,12 @@ public class ManagerDashboardAppService : ManagerAppServiceBase, IManagerDashboa
     {
         await CheckHotelManagerAccessAsync(hotelId);
 
-        var today = Clock.Now.Date;
+        var hotel = await _hotelRepository.FindAsync(hotelId);
+        var today = GetHotelToday(hotel);
+        var defaultCheckInTime = hotel != null
+            ? $"{hotel.StandardCheckInTime.Hours:00}:{hotel.StandardCheckInTime.Minutes:00}"
+            : "14:00";
+
         var bookings = await _bookingRepository.GetListAsync(b =>
             b.HotelId == hotelId &&
             b.CheckInDate.Date == today &&
@@ -122,19 +172,37 @@ public class ManagerDashboardAppService : ManagerAppServiceBase, IManagerDashboa
 
         var pagedBookings = bookings.Take(maxResultCount).ToList();
         var bookingIds = pagedBookings.Select(b => b.Id).ToList();
-        var assignments = await _roomAssignmentRepository.GetListAsync(a => bookingIds.Contains(a.BookingId) && a.IsActive);
+        var assignments = bookingIds.Count > 0
+            ? await _roomAssignmentRepository.GetListAsync(a => bookingIds.Contains(a.BookingId) && a.IsActive)
+            : new List<RoomAssignment>();
         var assignedRoomIds = assignments.Select(a => a.RoomId).Distinct().ToList();
-        var rooms = await _roomRepository.GetListAsync(r => assignedRoomIds.Contains(r.Id));
+        var rooms = assignedRoomIds.Count > 0
+            ? await _roomRepository.GetListAsync(r => assignedRoomIds.Contains(r.Id))
+            : new List<Room>();
 
-        var roomTypeIds = assignments.Select(a => a.RoomTypeId).Distinct().ToList();
-        var roomTypes = await _roomTypeRepository.GetListAsync(rt => roomTypeIds.Contains(rt.Id));
+        var roomTypeIds = pagedBookings
+            .Where(b => b.RoomTypeId.HasValue)
+            .Select(b => b.RoomTypeId!.Value)
+            .Concat(assignments.Select(a => a.RoomTypeId))
+            .Distinct()
+            .ToList();
+        var roomTypes = roomTypeIds.Count > 0
+            ? await _roomTypeRepository.GetListAsync(rt => roomTypeIds.Contains(rt.Id))
+            : new List<RoomType>();
 
         var result = new List<TodayArrivalDto>();
         foreach (var b in pagedBookings)
         {
-            var assignment = assignments.FirstOrDefault(a => a.BookingId == b.Id);
-            var room = assignment != null ? rooms.FirstOrDefault(r => r.Id == assignment.RoomId) : null;
-            var roomType = assignment != null ? roomTypes.FirstOrDefault(rt => rt.Id == assignment.RoomTypeId) : null;
+            var bookingAssignments = assignments.Where(a => a.BookingId == b.Id).ToList();
+            var assignedNumbers = bookingAssignments
+                .Select(a => rooms.FirstOrDefault(r => r.Id == a.RoomId)?.RoomNumber)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct()
+                .ToList();
+            var roomType = roomTypes.FirstOrDefault(rt => rt.Id == b.RoomTypeId)
+                ?? (bookingAssignments.Count > 0
+                    ? roomTypes.FirstOrDefault(rt => rt.Id == bookingAssignments[0].RoomTypeId)
+                    : null);
 
             result.Add(new TodayArrivalDto
             {
@@ -142,10 +210,10 @@ public class ManagerDashboardAppService : ManagerAppServiceBase, IManagerDashboa
                 BookingCode = b.BookingCode,
                 GuestFullName = b.GuestFullName,
                 GuestPhone = b.GuestPhone,
-                RoomTypeName = roomType?.Name ?? "Standard",
-                AssignedRoomNumber = room?.RoomNumber,
+                RoomTypeName = roomType?.Name ?? string.Empty,
+                AssignedRoomNumber = assignedNumbers.Count > 0 ? string.Join(", ", assignedNumbers) : null,
                 PaymentStatus = (int)b.PaymentStatus,
-                EstimatedArrivalTime = "14:00",
+                EstimatedArrivalTime = defaultCheckInTime,
                 SpecialRequests = b.SpecialRequests
             });
         }
@@ -157,7 +225,8 @@ public class ManagerDashboardAppService : ManagerAppServiceBase, IManagerDashboa
     {
         await CheckHotelManagerAccessAsync(hotelId);
 
-        var today = Clock.Now.Date;
+        var hotel = await _hotelRepository.FindAsync(hotelId);
+        var today = GetHotelToday(hotel);
 
         var pendingConfirmation = await _bookingRepository.CountAsync(b =>
             b.HotelId == hotelId &&
@@ -171,7 +240,8 @@ public class ManagerDashboardAppService : ManagerAppServiceBase, IManagerDashboa
 
         var overdueHousekeeping = await _roomRepository.CountAsync(r =>
             r.HotelId == hotelId &&
-            r.OperationalStatus == RoomOperationalStatus.Available &&
+            r.IsActive &&
+            r.OperationalStatus == RoomOperationalStatus.Active &&
             r.HousekeepingStatus == HousekeepingStatus.Dirty);
 
         var slaThreshold = Clock.Now.AddHours(12);
@@ -187,5 +257,25 @@ public class ManagerDashboardAppService : ManagerAppServiceBase, IManagerDashboa
             OverdueHousekeepingRooms = (int)overdueHousekeeping,
             OpenComplaintsNearSla = (int)openComplaintsNearSla
         };
+    }
+
+    private DateTime GetHotelToday(Hotel? hotel)
+        => ToHotelLocalDate(Clock.Now, hotel);
+
+    private static DateTime ToHotelLocalDate(DateTime dateTime, Hotel? hotel)
+    {
+        var tzId = string.IsNullOrWhiteSpace(hotel?.TimeZoneId) ? "Asia/Ho_Chi_Minh" : hotel!.TimeZoneId;
+        try
+        {
+            var tz = TimeZoneInfo.FindSystemTimeZoneById(tzId);
+            var utc = dateTime.Kind == DateTimeKind.Utc
+                ? dateTime
+                : DateTime.SpecifyKind(dateTime, DateTimeKind.Utc);
+            return TimeZoneInfo.ConvertTimeFromUtc(utc, tz).Date;
+        }
+        catch
+        {
+            return dateTime.Date;
+        }
     }
 }

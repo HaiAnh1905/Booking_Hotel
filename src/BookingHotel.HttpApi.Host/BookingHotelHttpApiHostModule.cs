@@ -6,11 +6,14 @@ using System.Security.Claims;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.IdentityModel.Tokens.Jwt;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Cors;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -18,10 +21,17 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.AspNetCore.Extensions.DependencyInjection;
 using OpenIddict.Validation.AspNetCore;
 using OpenIddict.Server.AspNetCore;
+using BookingHotel.Auth;
+using BookingHotel.Bookings;
 using BookingHotel.EntityFrameworkCore;
+using BookingHotel.HttpApi.Auth;
+using BookingHotel.HttpApi.Realtime;
 using BookingHotel.MultiTenancy;
 using BookingHotel.HealthChecks;
 using BookingHotel.Manager.Feedback;
+using BookingHotel.Notifications;
+using BookingHotel.Payments;
+using BookingHotel.Realtime;
 using Microsoft.OpenApi;
 using Volo.Abp;
 using Volo.Abp.Studio;
@@ -133,7 +143,15 @@ public class BookingHotelHttpApiHostModule : AbpModule
         ConfigureSwagger(context, configuration);
         ConfigureVirtualFileSystem(context);
         ConfigureCors(context, configuration);
+        ConfigureRateLimiting(context);
+        context.Services.AddSignalR();
+        context.Services.AddTransient<IRefreshTokenCookieService, HttpContextRefreshTokenCookieService>();
+        context.Services.AddTransient<IRealtimeEventPublisher, SignalRRealtimeEventPublisher>();
         context.Services.AddHostedService<ComplaintSlaCheckWorker>();
+        context.Services.AddHostedService<PendingPaymentExpirationWorker>();
+        context.Services.AddHostedService<CustomerEmailDeliveryWorker>();
+        context.Services.AddHostedService<CustomerEmailReminderWorker>();
+        context.Services.AddHostedService<AutoNoShowWorker>();
     }
 
     private void ConfigureStudio(IHostEnvironment hostingEnvironment)
@@ -179,6 +197,17 @@ public class BookingHotelHttpApiHostModule : AbpModule
                 };
                 options.Events = new JwtBearerEvents
                 {
+                    OnMessageReceived = ctx =>
+                    {
+                        var accessToken = ctx.Request.Query["access_token"];
+                        var path = ctx.HttpContext.Request.Path;
+                        if (!string.IsNullOrEmpty(accessToken) &&
+                            path.StartsWithSegments("/signalr-hubs/realtime", StringComparison.OrdinalIgnoreCase))
+                        {
+                            ctx.Token = accessToken;
+                        }
+                        return System.Threading.Tasks.Task.CompletedTask;
+                    },
                     OnAuthenticationFailed = ctx =>
                     {
                         Console.WriteLine("[CustomJwtBearer Failed]: " + ctx.Exception.ToString());
@@ -205,6 +234,20 @@ public class BookingHotelHttpApiHostModule : AbpModule
                             return "CustomJwtBearer";
                         }
                     }
+
+                    if (ctx.Request.Path.StartsWithSegments("/signalr-hubs/realtime", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var queryToken = ctx.Request.Query["access_token"].ToString();
+                        if (!string.IsNullOrEmpty(queryToken))
+                        {
+                            var handler = new JwtSecurityTokenHandler();
+                            if (handler.CanReadToken(queryToken))
+                            {
+                                return "CustomJwtBearer";
+                            }
+                        }
+                    }
+
                     return OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme;
                 };
             });
@@ -276,6 +319,13 @@ public class BookingHotelHttpApiHostModule : AbpModule
         {
             options.ConventionalControllers.Create(typeof(BookingHotelApplicationModule).Assembly);
         });
+
+        // RM-027: AuthAppService nhận HttpOnly Refresh Cookie qua CORS (withCredentials: true) từ Angular SPA;
+        // miễn trừ AbpAutoValidateAntiforgeryTokenAuthorizationFilter riêng cho AuthAppService để tránh lỗi 400 khi trình duyệt gửi kèm cookie.
+        Configure<Volo.Abp.AspNetCore.Mvc.AntiForgery.AbpAntiForgeryOptions>(options =>
+        {
+            options.AutoValidateFilter = type => type != typeof(BookingHotel.Auth.AuthAppService);
+        });
     }
 
     private static void ConfigureSwagger(ServiceConfigurationContext context, IConfiguration configuration)
@@ -320,6 +370,52 @@ public class BookingHotelHttpApiHostModule : AbpModule
         context.Services.AddBookingHotelHealthChecks();
     }
 
+    private static void ConfigureRateLimiting(ServiceConfigurationContext context)
+    {
+        context.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (rejectedContext, cancellationToken) =>
+            {
+                if (rejectedContext.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
+                    rejectedContext.HttpContext.Response.Headers.RetryAfter =
+                        ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+                }
+
+                rejectedContext.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+                await rejectedContext.HttpContext.Response.WriteAsync(
+                    "{\"error\":{\"code\":\"BookingHotel:TooManyRequests\",\"message\":\"Too many authentication requests. Please try again later.\"}}",
+                    cancellationToken);
+            };
+
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+            {
+                var path = httpContext.Request.Path;
+                var isAuthEndpoint =
+                    path.StartsWithSegments("/api/app/auth", StringComparison.OrdinalIgnoreCase) ||
+                    path.StartsWithSegments("/connect/token", StringComparison.OrdinalIgnoreCase);
+
+                if (!isAuthEndpoint)
+                {
+                    return RateLimitPartition.GetNoLimiter("non-auth");
+                }
+
+                var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                return RateLimitPartition.GetFixedWindowLimiter(
+                    partitionKey: $"auth:{clientIp}",
+                    factory: _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = 15,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    });
+            });
+        });
+    }
+
 
     public override void OnApplicationInitialization(ApplicationInitializationContext context)
     {
@@ -345,6 +441,7 @@ public class BookingHotelHttpApiHostModule : AbpModule
         app.UseAbpStudioLink();
         app.UseAbpSecurityHeaders();
         app.UseCors();
+        app.UseRateLimiter();
         app.UseAuthentication();
         app.UseAbpOpenIddictValidation();
 
@@ -367,6 +464,9 @@ public class BookingHotelHttpApiHostModule : AbpModule
         });
         app.UseAuditing();
         app.UseAbpSerilogEnrichers();
-        app.UseConfiguredEndpoints();
+        app.UseConfiguredEndpoints(endpoints =>
+        {
+            endpoints.MapHub<BookingHotelRealtimeHub>("/signalr-hubs/realtime");
+        });
     }
 }

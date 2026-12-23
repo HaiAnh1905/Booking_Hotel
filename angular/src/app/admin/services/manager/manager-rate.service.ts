@@ -50,6 +50,8 @@ export interface RoomRatePlanItemDto {
   effectivePrice: number;
   isTodayOverridden: boolean;
   isActive: boolean;
+  minNights?: number | null;
+  maxNights?: number | null;
   overrideCount: number;
 }
 
@@ -331,4 +333,128 @@ export class ManagerRateService {
       params,
     });
   }
+
+  // ==================== RM-030: Room Type × Rate Plan Mapping Matrix ====================
+
+  getMappingMatrix(hotelId: string): Observable<RatePlanMappingMatrixDto> {
+    return this.rest.request<void, RatePlanMappingMatrixDto>({
+      method: 'GET',
+      url: `${this.baseUrl}/mappings`,
+      params: { hotelId },
+    });
+  }
+
+  upsertMappingCell(input: UpsertRatePlanMappingCellDto): Observable<RatePlanMappingCellDto> {
+    return this.rest.request<UpsertRatePlanMappingCellDto, RatePlanMappingCellDto>({
+      method: 'PUT',
+      url: `${this.baseUrl}/mappings/cell`,
+      body: input,
+    });
+  }
+
+  deleteMappingCell(hotelId: string, roomTypeId: string, ratePlanId: string): Observable<void> {
+    return this.rest.request<void, void>({
+      method: 'DELETE',
+      url: `${this.baseUrl}/mappings/cell`,
+      params: { hotelId, roomTypeId, ratePlanId },
+    });
+  }
+
+  bulkUpsertMappings(input: BulkUpsertRatePlanMappingsDto): Observable<BulkUpsertRatePlanMappingsResultDto> {
+    return this.rest.request<BulkUpsertRatePlanMappingsDto, BulkUpsertRatePlanMappingsResultDto>({
+      method: 'POST',
+      url: `${this.baseUrl}/mappings/bulk-upsert`,
+      body: input,
+    });
+  }
+
+  bulkToggleMappings(input: BulkToggleRatePlanMappingsDto): Observable<number> {
+    return this.rest.request<BulkToggleRatePlanMappingsDto, number>({
+      method: 'POST',
+      url: `${this.baseUrl}/mappings/bulk-toggle`,
+      body: input,
+    });
+  }
+}
+
+export interface RatePlanMappingMatrixDto {
+  hotelId: string;
+  hotelName: string;
+  hotelCode: string;
+  totalPairs: number;
+  activeCount: number;
+  inactiveCount: number;
+  unlinkedCount: number;
+  roomTypes: RatePlanMappingRoomTypeRowDto[];
+  ratePlans: RatePlanMappingPlanColDto[];
+  cells: RatePlanMappingCellDto[];
+}
+
+export interface RatePlanMappingRoomTypeRowDto {
+  roomTypeId: string;
+  name: string;
+  basePrice: number;
+  maxGuests: number;
+  activeRoomsCount: number;
+}
+
+export interface RatePlanMappingPlanColDto {
+  ratePlanId: string;
+  code: string;
+  name: string;
+  description: string;
+  isRefundable: boolean;
+  includesBreakfast: boolean;
+  cancellationCutoffHours: number;
+  defaultPriceAdjustmentPercent: number;
+}
+
+export interface RatePlanMappingCellDto {
+  hotelRatePlanId?: string | null;
+  roomTypeId: string;
+  ratePlanId: string;
+  isLinked: boolean;
+  isActive: boolean;
+  isCustomPrice: boolean;
+  customBasePrice?: number | null;
+  autoCalculatedBasePrice: number;
+  effectiveBasePrice: number;
+  minNights?: number | null;
+  maxNights?: number | null;
+}
+
+export interface UpsertRatePlanMappingCellDto {
+  hotelId: string;
+  roomTypeId: string;
+  ratePlanId: string;
+  isActive: boolean;
+  useAutoPrice: boolean;
+  customBasePrice?: number | null;
+  minNights?: number | null;
+  maxNights?: number | null;
+}
+
+export interface BulkUpsertRatePlanMappingsDto {
+  hotelId: string;
+  roomTypeIds: string[];
+  ratePlanIds: string[];
+  isActive: boolean;
+  useAutoPrice: boolean;
+  customBasePrice?: number | null;
+  minNights?: number | null;
+  maxNights?: number | null;
+  overwriteExisting: boolean;
+}
+
+export interface BulkUpsertRatePlanMappingsResultDto {
+  createdCount: number;
+  updatedCount: number;
+  skippedCount: number;
+}
+
+export interface BulkToggleRatePlanMappingsDto {
+  hotelId: string;
+  roomTypeId?: string;
+  ratePlanId?: string;
+  isActive: boolean;
 }

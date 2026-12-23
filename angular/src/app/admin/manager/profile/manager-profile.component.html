@@ -1,0 +1,539 @@
+<div class="mp-page">
+  <!-- Page Header -->
+  <header class="mp-page-header">
+    <div>
+      <h1>{{ 'ManagerProfile:PageTitle' | abpLocalization }}</h1>
+      <p>{{ 'ManagerProfile:PageSubtitle' | abpLocalization }}</p>
+    </div>
+  </header>
+
+  @if (isLoading()) {
+    <div class="mp-loading-box">
+      <bh-loading-spinner></bh-loading-spinner>
+    </div>
+  } @else if (profile(); as p) {
+    <div class="mp-console-grid">
+      <!-- LEFT COLUMN: Identity, Roles, KPIs, Assigned Hotels -->
+      <aside class="mp-left-col">
+        <!-- Identity Card (Operational Manager Console — Black/Cyan) -->
+        <section class="mp-identity-card">
+          <div class="mp-identity-banner"></div>
+          <div class="mp-identity-body">
+            <div class="mp-avatar-wrap">
+              @if (resolvedAvatarUrl(); as avatarSrc) {
+                <img [src]="avatarSrc" [alt]="p.fullName" class="mp-avatar-img" />
+              } @else {
+                <div class="mp-avatar-initials">{{ avatarInitials() }}</div>
+              }
+              <label
+                class="mp-avatar-cam-btn"
+                [class.is-busy]="isUploadingAvatar()"
+                [title]="'Profile:AvatarUploadBtn' | abpLocalization"
+              >
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  class="d-none"
+                  [disabled]="isUploadingAvatar()"
+                  (change)="onAvatarFileSelected($event)"
+                />
+                <i
+                  class="fa-solid"
+                  [ngClass]="isUploadingAvatar() ? 'fa-spinner fa-spin' : 'fa-camera'"
+                ></i>
+              </label>
+            </div>
+
+            <h2 class="mp-full-name">{{ p.fullName }}</h2>
+            <div class="mp-username">&#64;{{ p.userName }}</div>
+
+            <div class="mp-role-badges">
+              @for (role of p.roles; track role) {
+                <span class="mp-role-pill">
+                  <i class="fa-solid fa-user-shield"></i> {{ role }}
+                </span>
+              }
+              <span class="mp-status-pill" [class.is-active]="p.isActive" [class.is-inactive]="!p.isActive">
+                <span class="dot"></span>
+                {{ (p.isActive ? 'Profile:StatusActive' : 'Profile:StatusInactive') | abpLocalization }}
+              </span>
+            </div>
+
+            <div class="mp-quick-meta">
+              <div class="mp-meta-line">
+                <i class="fa-solid fa-building"></i>
+                <span>{{ p.tenantName || ('ManagerProfile:HostTenant' | abpLocalization) }}</span>
+              </div>
+              <div class="mp-meta-line">
+                <i class="fa-regular fa-envelope"></i>
+                <span>{{ p.email }}</span>
+              </div>
+              <div class="mp-meta-line">
+                <i class="fa-solid fa-phone"></i>
+                <span>{{ p.phoneNumber || ('Profile:NotUpdated' | abpLocalization) }}</span>
+              </div>
+              <div class="mp-meta-line">
+                <i class="fa-regular fa-calendar"></i>
+                <span>{{ 'Profile:MemberSince' | abpLocalization: (p.creationTime | bhDate) }}</span>
+              </div>
+            </div>
+
+            @if (p.avatarUrl) {
+              <button
+                type="button"
+                class="mp-remove-avatar-link"
+                [disabled]="isDeletingAvatar()"
+                (click)="removeAvatar()"
+              >
+                <i class="fa-regular fa-trash-can me-1"></i>
+                {{ 'Profile:AvatarRemoveBtn' | abpLocalization }}
+              </button>
+            }
+          </div>
+        </section>
+
+        <!-- 3 Real Operational KPIs -->
+        <section class="mp-kpi-grid">
+          <div class="mp-kpi-card">
+            <span class="mp-kpi-val">{{ p.stats.assignedHotelsCount }}</span>
+            <span class="mp-kpi-lbl">{{ 'ManagerProfile:StatAssignedHotels' | abpLocalization }}</span>
+          </div>
+          <div class="mp-kpi-card">
+            <span class="mp-kpi-val">{{ p.stats.reviewedApprovalsCount }}</span>
+            <span class="mp-kpi-lbl">{{ 'ManagerProfile:StatReviewedApprovals' | abpLocalization }}</span>
+          </div>
+          <div class="mp-kpi-card">
+            <span class="mp-kpi-val">{{ p.stats.handledClosuresCount }}</span>
+            <span class="mp-kpi-lbl">{{ 'ManagerProfile:StatHandledClosures' | abpLocalization }}</span>
+          </div>
+        </section>
+
+        <!-- Assigned Hotels Card -->
+        <section class="mp-card">
+          <div class="mp-card-header">
+            <h3>
+              <i class="fa-solid fa-hotel me-2"></i>
+              {{ 'ManagerProfile:AssignedHotelsTitle' | abpLocalization }}
+            </h3>
+            <span class="mp-count-chip">{{ p.assignedHotels.length }}</span>
+          </div>
+
+          @if (p.assignedHotels.length === 0) {
+            <div class="mp-empty-inline">
+              {{ 'ManagerProfile:AssignedHotelsEmpty' | abpLocalization }}
+            </div>
+          } @else {
+            <div class="mp-hotels-list">
+              @for (h of p.assignedHotels; track h.hotelId) {
+                <div
+                  class="mp-hotel-item"
+                  [class.is-current]="propertyService.currentHotelId() === h.hotelId"
+                >
+                  <div class="mp-hotel-info">
+                    <div class="mp-hotel-title-row">
+                      <strong>{{ h.name }}</strong>
+                      <span class="mp-hotel-code">{{ h.code }}</span>
+                    </div>
+                    <div class="mp-hotel-sub">
+                      {{ h.city || h.address || '—' }}
+                    </div>
+                    <div class="mp-hotel-tags">
+                      @if (h.isPrimary) {
+                        <span class="mp-tag is-primary">{{ 'ManagerProfile:PrimaryHotelBadge' | abpLocalization }}</span>
+                      }
+                      <span class="mp-tag" [class.is-ok]="h.isActive" [class.is-off]="!h.isActive">
+                        {{ (h.isActive ? 'ManagerProfile:HotelStatusActive' : 'ManagerProfile:HotelStatusInactive') | abpLocalization }}
+                      </span>
+                    </div>
+                  </div>
+
+                  @if (propertyService.currentHotelId() === h.hotelId) {
+                    <span class="mp-current-hotel-badge">
+                      <i class="fa-solid fa-check me-1"></i>
+                      {{ 'ManagerProfile:CurrentHotelBadge' | abpLocalization }}
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="mp-btn-switch"
+                      (click)="switchAssignedHotel(h)"
+                    >
+                      {{ 'ManagerProfile:SwitchHotelBtn' | abpLocalization }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </section>
+      </aside>
+
+      <!-- RIGHT COLUMN: Tabs (Personal Info & Security) -->
+      <main class="mp-right-col">
+        <nav class="mp-tabs">
+          <button
+            type="button"
+            class="mp-tab-btn"
+            [class.active]="activeTab() === 'personal'"
+            (click)="switchTab('personal')"
+          >
+            <i class="fa-solid fa-user-pen"></i>
+            <span>{{ 'ManagerProfile:TabPersonal' | abpLocalization }}</span>
+          </button>
+          <button
+            type="button"
+            class="mp-tab-btn"
+            [class.active]="activeTab() === 'security'"
+            (click)="switchTab('security')"
+          >
+            <i class="fa-solid fa-shield-halved"></i>
+            <span>{{ 'ManagerProfile:TabSecurity' | abpLocalization }}</span>
+          </button>
+        </nav>
+
+        <!-- TAB 1: PERSONAL INFORMATION -->
+        @if (activeTab() === 'personal') {
+          <section class="mp-card">
+            <div class="mp-card-header">
+              <div>
+                <h3>{{ 'ManagerProfile:TabPersonal' | abpLocalization }}</h3>
+                @if (p.lastProfileUpdatedAt) {
+                  <span class="mp-sub-note">
+                    {{ 'ManagerProfile:LastProfileUpdated' | abpLocalization: (p.lastProfileUpdatedAt | bhDate: 'datetime') }}
+                  </span>
+                }
+              </div>
+            </div>
+
+            <div class="mp-form-grid">
+              <div class="mp-field">
+                <label class="mp-label">{{ 'Profile:LastName' | abpLocalization }}</label>
+                <input
+                  type="text"
+                  class="form-control"
+                  [ngModel]="lastName()"
+                  (ngModelChange)="lastName.set($event)"
+                  maxlength="64"
+                />
+              </div>
+
+              <div class="mp-field">
+                <label class="mp-label">
+                  {{ 'Profile:FirstName' | abpLocalization }} <span class="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  class="form-control"
+                  [ngModel]="firstName()"
+                  (ngModelChange)="firstName.set($event)"
+                  maxlength="64"
+                />
+              </div>
+
+              <div class="mp-field">
+                <label class="mp-label">{{ 'Profile:PhoneNumber' | abpLocalization }}</label>
+                <input
+                  type="tel"
+                  class="form-control"
+                  [ngModel]="phoneNumber()"
+                  (ngModelChange)="phoneNumber.set($event)"
+                  placeholder="0901234567"
+                  maxlength="32"
+                />
+              </div>
+
+              <div class="mp-field">
+                <label class="mp-label">{{ 'Profile:DateOfBirth' | abpLocalization }}</label>
+                <bh-date-input
+                  [ngModel]="dateOfBirth()"
+                  (ngModelChange)="dateOfBirth.set($event || '')"
+                  [min]="minDobIso"
+                  [max]="maxDobIso"
+                ></bh-date-input>
+                @if (dobErrorKey(); as errKey) {
+                  <small class="text-danger mt-1 fw-semibold">
+                    <i class="fa-solid fa-circle-exclamation me-1"></i>
+                    {{ errKey | abpLocalization: '18' }}
+                  </small>
+                }
+              </div>
+
+              <div class="mp-field">
+                <label class="mp-label">{{ 'Profile:Gender' | abpLocalization }}</label>
+                <bh-searchable-select
+                  [options]="genderOptions()"
+                  [ngModel]="gender()"
+                  (ngModelChange)="gender.set($event || '')"
+                ></bh-searchable-select>
+              </div>
+
+              <div class="mp-field mp-field-full">
+                <label class="mp-label">{{ 'Profile:Address' | abpLocalization }}</label>
+                <input
+                  type="text"
+                  class="form-control"
+                  [ngModel]="address()"
+                  (ngModelChange)="address.set($event)"
+                  maxlength="512"
+                />
+              </div>
+            </div>
+
+            <div class="mp-form-actions">
+              <button
+                type="button"
+                class="mp-btn-primary"
+                [disabled]="isSaving() || !!dobErrorKey()"
+                (click)="saveProfile()"
+              >
+                <i
+                  class="fa-solid me-2"
+                  [ngClass]="isSaving() ? 'fa-spinner fa-spin' : 'fa-floppy-disk'"
+                ></i>
+                {{ 'Profile:SaveChangesBtn' | abpLocalization }}
+              </button>
+            </div>
+          </section>
+
+          <!-- Read-Only System & Organization Info -->
+          <section class="mp-card">
+            <div class="mp-card-header">
+              <h3>
+                <i class="fa-solid fa-lock me-2 text-muted"></i>
+                {{ 'ManagerProfile:OrganizationReadOnlyTitle' | abpLocalization }}
+              </h3>
+            </div>
+
+            <div class="mp-form-grid">
+              <div class="mp-field">
+                <label class="mp-label text-muted">{{ 'Profile:Email' | abpLocalization }}</label>
+                <input type="text" class="form-control bg-light text-muted" [value]="p.email" readonly disabled />
+                <small class="text-muted mt-1">{{ 'ManagerProfile:WorkEmailReadOnlyHint' | abpLocalization }}</small>
+              </div>
+
+              <div class="mp-field">
+                <label class="mp-label text-muted">{{ 'ManagerProfile:UserNameLabel' | abpLocalization }}</label>
+                <input type="text" class="form-control bg-light text-muted" [value]="p.userName" readonly disabled />
+              </div>
+
+              <div class="mp-field">
+                <label class="mp-label text-muted">{{ 'ManagerProfile:TenantLabel' | abpLocalization }}</label>
+                <input
+                  type="text"
+                  class="form-control bg-light text-muted"
+                  [value]="p.tenantName || ('ManagerProfile:HostTenant' | abpLocalization)"
+                  readonly
+                  disabled
+                />
+              </div>
+
+              <div class="mp-field">
+                <label class="mp-label text-muted">{{ 'ManagerProfile:StaffIdLabel' | abpLocalization }}</label>
+                <input type="text" class="form-control bg-light text-muted" [value]="p.userId" readonly disabled />
+              </div>
+            </div>
+          </section>
+        }
+
+        <!-- TAB 2: SECURITY & SESSIONS -->
+        @if (activeTab() === 'security') {
+          <section class="mp-card">
+            <div class="mp-card-header">
+              <div>
+                <h3>{{ 'Profile:SecurityPasswordTitle' | abpLocalization }}</h3>
+                @if (p.lastPasswordChangedAt) {
+                  <span class="mp-sub-note">
+                    {{ 'ManagerProfile:LastPasswordChanged' | abpLocalization: (p.lastPasswordChangedAt | bhDate: 'datetime') }}
+                  </span>
+                }
+              </div>
+            </div>
+
+            <div class="mp-form-grid">
+              @if (p.hasPassword) {
+                <div class="mp-field mp-field-full">
+                  <label class="mp-label">
+                    {{ 'Profile:CurrentPassword' | abpLocalization }} <span class="text-danger">*</span>
+                  </label>
+                  <div class="mp-pw-wrap">
+                    <input
+                      [type]="showCurrentPassword() ? 'text' : 'password'"
+                      class="form-control"
+                      [ngModel]="currentPassword()"
+                      (ngModelChange)="currentPassword.set($event)"
+                      autocomplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      class="mp-pw-toggle"
+                      (click)="showCurrentPassword.update(v => !v)"
+                    >
+                      <i class="fa-regular" [ngClass]="showCurrentPassword() ? 'fa-eye-slash' : 'fa-eye'"></i>
+                    </button>
+                  </div>
+                </div>
+              }
+
+              <div class="mp-field">
+                <label class="mp-label">
+                  {{ 'Profile:NewPassword' | abpLocalization }} <span class="text-danger">*</span>
+                </label>
+                <div class="mp-pw-wrap">
+                  <input
+                    [type]="showNewPassword() ? 'text' : 'password'"
+                    class="form-control"
+                    [ngModel]="newPassword()"
+                    (ngModelChange)="newPassword.set($event)"
+                    autocomplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    class="mp-pw-toggle"
+                    (click)="showNewPassword.update(v => !v)"
+                  >
+                    <i class="fa-regular" [ngClass]="showNewPassword() ? 'fa-eye-slash' : 'fa-eye'"></i>
+                  </button>
+                </div>
+              </div>
+
+              <div class="mp-field">
+                <label class="mp-label">
+                  {{ 'Profile:ConfirmPassword' | abpLocalization }} <span class="text-danger">*</span>
+                </label>
+                <div class="mp-pw-wrap">
+                  <input
+                    [type]="showConfirmPassword() ? 'text' : 'password'"
+                    class="form-control"
+                    [ngModel]="confirmPassword()"
+                    (ngModelChange)="confirmPassword.set($event)"
+                    autocomplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    class="mp-pw-toggle"
+                    (click)="showConfirmPassword.update(v => !v)"
+                  >
+                    <i class="fa-regular" [ngClass]="showConfirmPassword() ? 'fa-eye-slash' : 'fa-eye'"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            @if (newPassword().length > 0) {
+              <div class="mp-pw-rules">
+                <span [class.ok]="passwordChecks().minLength">
+                  <i class="fa-solid" [ngClass]="passwordChecks().minLength ? 'fa-check' : 'fa-circle'"></i>
+                  {{ 'Auth:PasswordRuleMinLength' | abpLocalization }}
+                </span>
+                <span [class.ok]="passwordChecks().hasUpper">
+                  <i class="fa-solid" [ngClass]="passwordChecks().hasUpper ? 'fa-check' : 'fa-circle'"></i>
+                  {{ 'Auth:PasswordRuleUpperCase' | abpLocalization }}
+                </span>
+                <span [class.ok]="passwordChecks().hasLower">
+                  <i class="fa-solid" [ngClass]="passwordChecks().hasLower ? 'fa-check' : 'fa-circle'"></i>
+                  {{ 'Auth:PasswordRuleLowerCase' | abpLocalization }}
+                </span>
+                <span [class.ok]="passwordChecks().hasDigit">
+                  <i class="fa-solid" [ngClass]="passwordChecks().hasDigit ? 'fa-check' : 'fa-circle'"></i>
+                  {{ 'Auth:PasswordRuleDigit' | abpLocalization }}
+                </span>
+                <span [class.ok]="passwordChecks().hasSpecial">
+                  <i class="fa-solid" [ngClass]="passwordChecks().hasSpecial ? 'fa-check' : 'fa-circle'"></i>
+                  {{ 'Auth:PasswordRuleSpecial' | abpLocalization }}
+                </span>
+              </div>
+            }
+
+            <div class="mp-form-actions">
+              <button
+                type="button"
+                class="mp-btn-primary"
+                [disabled]="isChangingPassword()"
+                (click)="submitChangePassword()"
+              >
+                <i
+                  class="fa-solid me-2"
+                  [ngClass]="isChangingPassword() ? 'fa-spinner fa-spin' : 'fa-key'"
+                ></i>
+                {{ 'Profile:ChangePasswordBtn' | abpLocalization }}
+              </button>
+            </div>
+          </section>
+
+          <!-- Active Sessions -->
+          <section class="mp-card">
+            <div class="mp-card-header">
+              <div>
+                <h3>{{ 'Profile:ActiveSessionsTitle' | abpLocalization }}</h3>
+                <span class="mp-sub-note">{{ 'Profile:ActiveSessionsSubtitle' | abpLocalization }}</span>
+              </div>
+              <button
+                type="button"
+                class="mp-btn-danger-outline"
+                (click)="isLogoutAllModalOpen.set(true)"
+              >
+                <i class="fa-solid fa-right-from-bracket me-1"></i>
+                {{ 'Profile:LogoutAllBtn' | abpLocalization }}
+              </button>
+            </div>
+
+            @if (isLoadingSessions()) {
+              <div class="py-4 text-center"><bh-loading-spinner></bh-loading-spinner></div>
+            } @else if (sessions().length === 0) {
+              <div class="mp-empty-inline">{{ 'Profile:NoActiveSessions' | abpLocalization }}</div>
+            } @else {
+              <div class="mp-sessions-list">
+                @for (s of sessions(); track s.tokenFamilyId) {
+                  <div class="mp-session-row" [class.is-current]="s.isCurrentSession">
+                    <div class="mp-session-left">
+                      <div class="mp-session-icon">
+                        <i
+                          class="fa-solid"
+                          [ngClass]="isMobileDevice(s.deviceName) ? 'fa-mobile-screen' : 'fa-laptop'"
+                        ></i>
+                      </div>
+                      <div>
+                        <div class="mp-session-title">
+                          <strong>{{ s.deviceName }}</strong>
+                          @if (s.isCurrentSession) {
+                            <span class="mp-current-pill">{{ 'Profile:CurrentSessionBadge' | abpLocalization }}</span>
+                          }
+                        </div>
+                        <div class="mp-session-meta">
+                          <span>{{ 'Profile:SessionIpLabel' | abpLocalization }}: {{ s.ipAddress || '—' }}</span>
+                          <span>•</span>
+                          <span>{{ 'Profile:SessionSignedInAt' | abpLocalization }}: {{ s.createdAt | bhDate: 'datetime' }}</span>
+                          <span>•</span>
+                          <span>{{ 'Profile:SessionExpiresAt' | abpLocalization }}: {{ s.expiresAt | bhDate }}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    @if (!s.isCurrentSession) {
+                      <button
+                        type="button"
+                        class="mp-btn-switch"
+                        [disabled]="revokingSessionId() === s.tokenFamilyId"
+                        (click)="revokeSession(s)"
+                      >
+                        {{ 'Profile:RevokeSessionBtn' | abpLocalization }}
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            }
+          </section>
+        }
+      </main>
+    </div>
+  }
+
+  <bh-modal
+    [isOpen]="isLogoutAllModalOpen()"
+    [config]="logoutAllModalConfig"
+    [busy]="isLoggingOutAll()"
+    (confirm)="confirmLogoutAllDevices()"
+    (cancel)="isLogoutAllModalOpen.set(false)"
+  ></bh-modal>
+</div>

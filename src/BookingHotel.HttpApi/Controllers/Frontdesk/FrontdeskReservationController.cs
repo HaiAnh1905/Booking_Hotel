@@ -86,6 +86,36 @@ public class FrontdeskReservationController : BookingHotelController, IFrontdesk
         return _service.CancelAsync(id, input);
     }
 
+    [HttpPost("{id}/mark-no-show")]
+    public Task<FrontdeskReservationDetailDto> MarkNoShowAsync(Guid id, [FromBody] MarkFrontdeskNoShowDto input)
+    {
+        return _service.MarkNoShowAsync(id, input);
+    }
+
+    [HttpGet("{id}/noshow-preview")]
+    public Task<FrontdeskNoShowPreviewDto> PreviewNoShowAsync(Guid id, [FromQuery] Guid hotelId)
+    {
+        return _service.PreviewNoShowAsync(id, hotelId);
+    }
+
+    [HttpPost("{id}/late-arrival-hold")]
+    public Task<FrontdeskReservationDetailDto> SetLateArrivalHoldAsync(Guid id, [FromBody] SetLateArrivalHoldInput input)
+    {
+        return _service.SetLateArrivalHoldAsync(id, input);
+    }
+
+    [HttpGet("{id}/reinstate-preview")]
+    public Task<ReinstateNoShowPreviewDto> PreviewReinstateNoShowAsync(Guid id, [FromQuery] Guid hotelId)
+    {
+        return _service.PreviewReinstateNoShowAsync(id, hotelId);
+    }
+
+    [HttpPost("{id}/reinstate-noshow")]
+    public Task<ReinstateNoShowResultDto> ReinstateNoShowAsync(Guid id, [FromBody] ReinstateNoShowInput input)
+    {
+        return _service.ReinstateNoShowAsync(id, input);
+    }
+
     [HttpPost("{id:guid}/confirm-cancellation-refund")]
     public Task<FrontdeskReservationDetailDto> ConfirmCancellationRefundAsync(
         Guid id,

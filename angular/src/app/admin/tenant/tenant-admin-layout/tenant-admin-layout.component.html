@@ -73,6 +73,13 @@
       </div>
 
       <div class="topbar-right">
+        <bh-realtime-status-dot />
+        <bh-role-notification-bell
+          [targetRole]="StaffNotificationTargetRole.TenantAdmin"
+          listRoute="/tenant/notifications"
+          themeVariant="management">
+        </bh-role-notification-bell>
+
         <bh-language-switcher></bh-language-switcher>
 
         <div class="user-dropdown-container">

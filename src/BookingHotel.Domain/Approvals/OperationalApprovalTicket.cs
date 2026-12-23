@@ -23,6 +23,8 @@ public class OperationalApprovalTicket : FullAuditedEntity<Guid>, IMultiTenant
 
     public virtual Guid? FolioId { get; set; }
 
+    public virtual Guid? FolioLineItemId { get; set; }
+
     public virtual string? RoomNumber { get; set; }
 
     public virtual decimal? Amount { get; set; }

@@ -45,22 +45,28 @@
         </bh-searchable-select>
       </div>
 
-      <div class="filter-cell">
-        <label class="form-label">{{ 'Frontdesk:FilterFromDate' | abpLocalization }}</label>
-        <input
-          type="date"
-          class="form-control"
+      <div class="filter-cell date-filter-card date-from-card">
+        <label class="form-label date-label">
+          <i class="fa-regular fa-calendar-plus" aria-hidden="true"></i>
+          <span>{{ 'Frontdesk:FilterFromDate' | abpLocalization }}</span>
+        </label>
+        <bh-date-input
           [ngModel]="fromDate()"
-          (ngModelChange)="fromDate.set($event); applyFilters()" />
+          [max]="toDate() || null"
+          (ngModelChange)="fromDate.set($event); applyFilters()">
+        </bh-date-input>
       </div>
 
-      <div class="filter-cell">
-        <label class="form-label">{{ 'Frontdesk:FilterToDate' | abpLocalization }}</label>
-        <input
-          type="date"
-          class="form-control"
+      <div class="filter-cell date-filter-card date-to-card">
+        <label class="form-label date-label">
+          <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+          <span>{{ 'Frontdesk:FilterToDate' | abpLocalization }}</span>
+        </label>
+        <bh-date-input
           [ngModel]="toDate()"
-          (ngModelChange)="toDate.set($event); applyFilters()" />
+          [min]="fromDate() || null"
+          (ngModelChange)="toDate.set($event); applyFilters()">
+        </bh-date-input>
       </div>
 
       <div class="filter-actions">
@@ -145,7 +151,7 @@
         </ng-container>
 
         <ng-container *ngIf="column.field === 'dates'">
-          <div class="cell-primary dates-nowrap">{{ item.checkInDate | date:'dd/MM' }} → {{ item.checkOutDate | date:'dd/MM/yyyy' }}</div>
+          <div class="cell-primary dates-nowrap">{{ item.checkInDate | date:'dd/MM' }} → {{ item.checkOutDate | bhDate }}</div>
         </ng-container>
 
         <ng-container *ngIf="column.field === 'status'">
@@ -230,7 +236,7 @@
       <div class="detail-top-banner">
         <div>
           <span class="detail-code">{{ d.bookingCode }}</span>
-          <div class="detail-dates">{{ d.checkInDate | date:'dd/MM/yyyy' }} → {{ d.checkOutDate | date:'dd/MM/yyyy' }}</div>
+          <div class="detail-dates">{{ d.checkInDate | bhDate }} → {{ d.checkOutDate | bhDate }}</div>
         </div>
         <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px;">
           <bh-status-badge [variant]="getStatusVariant(d.bookingStatus)">
@@ -346,6 +352,30 @@
         </button>
 
         <button
+          *ngIf="d.bookingStatus === BookingStatus.Confirmed"
+          type="button"
+          class="btn-frontdesk-outline"
+          (click)="openLateArrivalModal()">
+          <i class="fa-solid fa-moon"></i> {{ 'NoShow:LateArrivalBtn' | abpLocalization }}
+        </button>
+
+        <button
+          *ngIf="canMarkNoShowNow(d)"
+          type="button"
+          class="btn-frontdesk-outline text-danger border-danger"
+          (click)="openNoShowModal()">
+          <i class="fa-solid fa-user-slash"></i> {{ 'NoShow:MarkNoShowBtn' | abpLocalization }}
+        </button>
+
+        <button
+          *ngIf="d.bookingStatus === BookingStatus.NoShow"
+          type="button"
+          class="btn-frontdesk-primary"
+          (click)="openReinstateModal()">
+          <i class="fa-solid fa-rotate-left"></i> {{ 'NoShow:ReinstateBtn' | abpLocalization }}
+        </button>
+
+        <button
           *ngIf="d.bookingStatus === BookingStatus.PendingPayment || d.bookingStatus === BookingStatus.PendingConfirmation || d.bookingStatus === BookingStatus.Confirmed"
           type="button"
           class="btn-danger-outline"
@@ -433,8 +463,8 @@
             </button>
           </div>
         </div>
-        <div class="info-row" *ngIf="d.actualCheckInTime"><span>{{ 'Frontdesk:ActualCheckIn' | abpLocalization }}</span><strong>{{ d.actualCheckInTime | date:'dd/MM/yyyy HH:mm' }}</strong></div>
-        <div class="info-row" *ngIf="d.actualCheckOutTime"><span>{{ 'Frontdesk:ActualCheckOut' | abpLocalization }}</span><strong>{{ d.actualCheckOutTime | date:'dd/MM/yyyy HH:mm' }}</strong></div>
+        <div class="info-row" *ngIf="d.actualCheckInTime"><span>{{ 'Frontdesk:ActualCheckIn' | abpLocalization }}</span><strong>{{ d.actualCheckInTime | bhDate:'datetime' }}</strong></div>
+        <div class="info-row" *ngIf="d.actualCheckOutTime"><span>{{ 'Frontdesk:ActualCheckOut' | abpLocalization }}</span><strong>{{ d.actualCheckOutTime | bhDate:'datetime' }}</strong></div>
         <div class="info-row" *ngIf="d.specialRequests"><span>{{ 'Frontdesk:SpecialRequests' | abpLocalization }}</span><strong>{{ d.specialRequests }}</strong></div>
         <div class="info-row" *ngIf="d.frontdeskNotes"><span>{{ 'Frontdesk:FrontdeskNotes' | abpLocalization }}</span><strong>{{ d.frontdeskNotes }}</strong></div>
         <div class="info-row" *ngIf="d.cancellationReason"><span>{{ 'Frontdesk:CancellationReason' | abpLocalization }}</span><strong class="text-danger">{{ d.cancellationReason }}</strong></div>
@@ -507,12 +537,12 @@
             <strong class="text-primary">+{{ add.additionalAmount | number:'1.0-0' }} ₫</strong>
           </div>
           <div class="text-muted" style="font-size: 0.78rem;">
-            {{ add.checkInDate | date:'dd/MM/yyyy' }} → {{ add.checkOutDate | date:'dd/MM/yyyy' }} ({{ add.nights }} đêm)
+            {{ add.checkInDate | bhDate }} → {{ add.checkOutDate | bhDate }} ({{ add.nights }} đêm)
             <span *ngIf="add.assignedRoomNumbersSnapshot"> · {{ add.assignedRoomNumbersSnapshot }}</span>
             <span *ngIf="add.linkedBookingCode"> · {{ add.linkedBookingCode }}</span>
           </div>
           <div class="text-muted" style="font-size: 0.76rem;" *ngIf="add.processedByUserName || add.notes">
-            <span *ngIf="add.processedByUserName">{{ add.processedByUserName }} · {{ add.creationTime | date:'dd/MM/yyyy HH:mm' }}</span>
+            <span *ngIf="add.processedByUserName">{{ add.processedByUserName }} · {{ add.creationTime | bhDate:'datetime' }}</span>
             <span *ngIf="add.notes"> — {{ add.notes }}</span>
           </div>
         </div>
@@ -554,7 +584,7 @@
         </div>
         <div class="info-row" *ngIf="d.actualCheckInTime">
           <span>{{ 'Frontdesk:ActualCheckIn' | abpLocalization }}</span>
-          <strong>{{ d.actualCheckInTime | date:'dd/MM/yyyy HH:mm' }}</strong>
+          <strong>{{ d.actualCheckInTime | bhDate:'datetime' }}</strong>
         </div>
         <div class="info-row">
           <span>{{ 'Frontdesk:EarlyCheckInFeeLabel' | abpLocalization }}</span>
@@ -588,7 +618,7 @@
         </h3>
         <div class="info-row" *ngIf="d.originalCheckOutDate">
           <span>{{ 'Manager:Booking:OriginalCheckOutDate' | abpLocalization }}</span>
-          <strong>{{ d.originalCheckOutDate | date:'dd/MM/yyyy' }}</strong>
+          <strong>{{ d.originalCheckOutDate | bhDate }}</strong>
         </div>
         <div class="info-row">
           <span>{{ 'Frontdesk:EarlyCheckOutReleasedNights' | abpLocalization }}</span>
@@ -642,7 +672,7 @@
         </div>
         <div class="info-row" *ngIf="d.outstandingCheckoutTime">
           <span>{{ 'Frontdesk:CheckoutOutstandingApprovedAt' | abpLocalization }}</span>
-          <strong>{{ d.outstandingCheckoutTime | date:'dd/MM/yyyy HH:mm' }}</strong>
+          <strong>{{ d.outstandingCheckoutTime | bhDate:'datetime' }}</strong>
         </div>
         <div class="info-row">
           <span>{{ 'Approvals:Reason' | abpLocalization }}</span>
@@ -656,7 +686,7 @@
         <div class="info-row" *ngFor="let ext of d.stayExtensions" style="flex-direction: column; align-items: stretch; gap: 4px; padding: 8px 0; border-bottom: 1px solid #f1f5f9;">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <strong>
-              {{ ext.previousCheckOutDate | date:'dd/MM/yyyy' }} → {{ ext.newCheckOutDate | date:'dd/MM/yyyy' }}
+              {{ ext.previousCheckOutDate | bhDate }} → {{ ext.newCheckOutDate | bhDate }}
               <span class="room-chip" style="margin-left: 6px;">{{ 'Frontdesk:ExtendStayHistoryNights' | abpLocalization: (ext.addedNights + '') }}</span>
             </strong>
             <strong class="text-success">+{{ ext.additionalAmount | number }} ₫</strong>
@@ -669,7 +699,7 @@
             <span>{{ ext.newTotalAmount | number }} ₫</span>
           </div>
           <div style="font-size: 0.78rem; color: #64748b;">
-            <span>{{ ext.creationTime | date:'dd/MM/yyyy HH:mm' }}</span>
+            <span>{{ ext.creationTime | bhDate:'datetime' }}</span>
             <span *ngIf="ext.processedByUserName"> · {{ ext.processedByUserName }}</span>
           </div>
           <div *ngIf="ext.notes" style="font-size: 0.78rem; color: #475569; font-style: italic;">{{ ext.notes }}</div>
@@ -689,7 +719,7 @@
             <span>{{ getTxStatusKey(tx.status) | abpLocalization }}</span>
           </div>
           <div *ngIf="tx.paidAt || tx.processedByUserName" style="font-size: 0.78rem; color: #64748b;">
-            <span *ngIf="tx.paidAt">{{ tx.paidAt | date:'dd/MM/yyyy HH:mm' }}</span>
+            <span *ngIf="tx.paidAt">{{ tx.paidAt | bhDate:'datetime' }}</span>
             <span *ngIf="tx.processedByUserName"> · {{ tx.processedByUserName }}</span>
           </div>
         </div>
@@ -704,7 +734,7 @@
               {{ ('Manager:Booking:AuditAction_' + log.actionType) | abpLocalization }}
             </span>
             <span style="font-size: 0.76rem; color: #64748b;">
-              {{ log.actionTime | date:'dd/MM/yyyy HH:mm:ss' }} · {{ log.actorUserName }}
+              {{ log.actionTime | bhDate:'datetime' }} · {{ log.actorUserName }}
             </span>
           </div>
           <div *ngIf="log.reason" style="font-size: 0.8rem; color: #475569;">{{ log.reason }}</div>
@@ -922,6 +952,7 @@
     [target]="checkOutTarget()"
     (closed)="isCheckOutModalOpen.set(false)"
     (checkedOut)="onCheckedOut($event)"
+    (paymentCollected)="onPaymentCollectedFromCheckout($event)"
     (collectPaymentRequested)="onCollectPaymentFromCheckout($event)">
   </bh-frontdesk-checkout-modal>
 
@@ -993,6 +1024,169 @@
           [placeholder]="'Frontdesk:EarlyCheckOutRefundNotesPlaceholder' | abpLocalization"
           [ngModel]="refundNotes()"
           (ngModelChange)="refundNotes.set($event)">
+        </textarea>
+      </div>
+    </div>
+  </bh-modal>
+
+  <!-- RM-025: Mark No-Show Modal -->
+  <bh-modal
+    [isOpen]="isNoShowModalOpen()"
+    [config]="noShowModalConfig"
+    [busy]="isBusy()"
+    (confirm)="submitMarkNoShow()"
+    (cancel)="isNoShowModalOpen.set(false)">
+    <div *ngIf="isNoShowPreviewLoading()" class="py-4 text-center">
+      <bh-loading-spinner></bh-loading-spinner>
+    </div>
+    <div class="modal-form" *ngIf="!isNoShowPreviewLoading() && noShowPreview() as p">
+      <div *ngIf="!p.canMarkNoShow" class="alert alert-danger py-2 px-3 small mb-3">
+        <i class="fa-solid fa-ban me-1"></i>
+        {{ (p.blockReason || 'BookingHotel:CannotMarkNoShowBeforeCheckInTime') | abpLocalization }}
+      </div>
+
+      <div *ngIf="p.canMarkNoShow && p.isBeforeCutoff" class="alert alert-warning py-2 px-3 small mb-3">
+        <i class="fa-solid fa-triangle-exclamation me-1"></i>
+        {{ 'NoShow:BeforeCutoffWarning' | abpLocalization: (p.effectiveCutoffLocal | bhDate:'datetime') }}
+      </div>
+
+      <div *ngIf="p.isLateArrivalGuaranteed && p.lateArrivalHoldUntil" class="alert alert-info py-2 px-3 small mb-3">
+        <i class="fa-solid fa-moon me-1"></i>
+        {{ 'NoShow:LateArrivalActiveWarning' | abpLocalization: (p.lateArrivalHoldUntil | bhDate:'datetime') }}
+      </div>
+
+      <div class="info-row mb-2">
+        <span>{{ 'NoShow:RatePlanPolicyLabel' | abpLocalization }}</span>
+        <strong>{{ (p.isRefundable ? 'NoShow:RefundablePlan' : 'NoShow:NonRefundablePlan') | abpLocalization }}</strong>
+      </div>
+      <div class="info-row mb-2">
+        <span>{{ 'NoShow:EstimatedPenaltyLabel' | abpLocalization }}</span>
+        <strong class="text-danger">{{ p.estimatedPenaltyAmount | number:'1.0-0' }} ₫</strong>
+      </div>
+      <div class="info-row mb-2" *ngIf="p.estimatedRefundDueAmount > 0">
+        <span>{{ 'NoShow:EstimatedRefundLabel' | abpLocalization }}</span>
+        <strong class="text-success">{{ p.estimatedRefundDueAmount | number:'1.0-0' }} ₫</strong>
+      </div>
+      <div class="info-row mb-3">
+        <span>{{ 'NoShow:RoomsToReleaseLabel' | abpLocalization }}</span>
+        <strong>
+          {{ p.assignedRoomNumbersToRelease.length > 0 ? p.assignedRoomNumbersToRelease.join(', ') : ('NoShow:NoRoomsAssigned' | abpLocalization) }}
+        </strong>
+      </div>
+
+      <div class="form-group" *ngIf="p.canMarkNoShow">
+        <label class="form-label">
+          {{ 'NoShow:ReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+        <textarea
+          rows="3"
+          class="form-control"
+          [ngModel]="noShowReason()"
+          (ngModelChange)="noShowReason.set($event)">
+        </textarea>
+      </div>
+    </div>
+  </bh-modal>
+
+  <!-- RM-025: Late Arrival Hold Modal -->
+  <bh-modal
+    [isOpen]="isLateArrivalModalOpen()"
+    [config]="lateArrivalModalConfig"
+    [busy]="isBusy()"
+    (confirm)="submitLateArrivalHold()"
+    (cancel)="isLateArrivalModalOpen.set(false)">
+    <div class="modal-form">
+      <label class="d-flex align-items-center gap-2 mb-3 fw-semibold" style="cursor: pointer;">
+        <input
+          type="checkbox"
+          class="form-check-input mt-0"
+          [ngModel]="lateArrivalGuaranteed()"
+          (ngModelChange)="lateArrivalGuaranteed.set($event)" />
+        <span>{{ 'NoShow:LateArrivalToggleLabel' | abpLocalization }}</span>
+      </label>
+
+      <ng-container *ngIf="lateArrivalGuaranteed()">
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label">
+              {{ 'NoShow:LateArrivalDateLabel' | abpLocalization }} <span class="text-danger">*</span>
+            </label>
+            <bh-date-input
+              [ngModel]="lateArrivalDate()"
+              (ngModelChange)="lateArrivalDate.set($event)">
+            </bh-date-input>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">
+              {{ 'NoShow:LateArrivalTimeLabel' | abpLocalization }} <span class="text-danger">*</span>
+            </label>
+            <bh-searchable-select
+              [options]="lateArrivalTimeOptions"
+              [clearable]="false"
+              [ngModel]="lateArrivalTime()"
+              (ngModelChange)="lateArrivalTime.set($event)">
+            </bh-searchable-select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">{{ 'NoShow:LateArrivalNotesLabel' | abpLocalization }}</label>
+          <textarea
+            rows="2"
+            class="form-control"
+            [ngModel]="lateArrivalNotes()"
+            (ngModelChange)="lateArrivalNotes.set($event)">
+          </textarea>
+        </div>
+      </ng-container>
+    </div>
+  </bh-modal>
+
+  <!-- RM-025: Reinstate No-Show Modal -->
+  <bh-modal
+    [isOpen]="isReinstateModalOpen()"
+    [config]="reinstateModalConfig"
+    [busy]="isBusy()"
+    (confirm)="submitReinstateNoShow()"
+    (cancel)="isReinstateModalOpen.set(false)">
+    <div *ngIf="isReinstatePreviewLoading()" class="py-4 text-center">
+      <bh-loading-spinner></bh-loading-spinner>
+    </div>
+    <div class="modal-form" *ngIf="!isReinstatePreviewLoading() && reinstatePreview() as rp">
+      <div class="alert alert-secondary py-2 px-3 small mb-3">
+        <i class="fa-solid fa-circle-info me-1"></i>
+        {{ 'NoShow:CheckInBlockedNotice' | abpLocalization }}
+      </div>
+
+      <div class="info-row mb-2">
+        <span>{{ 'NoShow:RemainingStayLabel' | abpLocalization }}</span>
+        <strong>{{ rp.remainingFromDate | bhDate }} → {{ rp.remainingToDate | bhDate }}</strong>
+      </div>
+
+      <div *ngIf="rp.hasPendingApprovalTicket" class="alert alert-warning py-2 px-3 small mb-3">
+        <i class="fa-solid fa-clock me-1"></i>
+        {{ 'NoShow:PendingReinstateNotice' | abpLocalization }}
+      </div>
+
+      <div *ngIf="rp.isAvailable && !rp.hasPendingApprovalTicket" class="alert alert-success py-2 px-3 small mb-3">
+        <i class="fa-solid fa-circle-check me-1"></i>
+        {{ 'NoShow:InventoryAvailableMsg' | abpLocalization: rp.availableRoomCount.toString() }}
+      </div>
+
+      <div *ngIf="!rp.isAvailable" class="alert alert-danger py-2 px-3 small mb-3">
+        <i class="fa-solid fa-triangle-exclamation me-1"></i>
+        {{ 'NoShow:InventoryUnavailableMsg' | abpLocalization }}
+      </div>
+
+      <div class="form-group" *ngIf="rp.isAvailable && !rp.hasPendingApprovalTicket">
+        <label class="form-label">
+          {{ 'NoShow:ReinstateReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+        <textarea
+          rows="3"
+          class="form-control"
+          [ngModel]="reinstateReason()"
+          (ngModelChange)="reinstateReason.set($event)">
         </textarea>
       </div>
     </div>

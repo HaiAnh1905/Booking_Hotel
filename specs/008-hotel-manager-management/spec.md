@@ -52,18 +52,19 @@
 ### 1.2. Trạng Thái Phòng — Tách Biệt Trạng Thái Khai Thác & Tình Trạng Vệ Sinh (Orthogonal Room States)
 
 - **Vấn đề nhận diện**: Việc gộp trạng thái khai thác buồng phòng và tình trạng vệ sinh vào một trường duy nhất dẫn đến xung đột nghiệp vụ: Sau khi khách Check-out, phòng không còn khách nhưng vẫn chưa dọn sạch (`Dirty`), không thể xem là sẵn sàng bán (`Available`) ngay lập tức.
-- **Quyết định kiến trúc chốt**: Hệ thống tách bạch buồng phòng thành 2 chiều trạng thái độc lập:
+- **Quyết định kiến trúc chốt (Mô hình 3 trục độc lập — đồng bộ `010` và `Room.cs`)**: Hệ thống tách bạch buồng phòng thành 3 chiều trạng thái trực giao:
 
 | Chiều Trạng Thái                                 | Các Giá Trị Chuẩn Hóa                                                                                                                                                                             | Ý Nghĩa Nghiệp Vụ                                                         | Thẩm Quyền Thay Đổi                                                                                                                                            |
 | :----------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Room Operational Status** (Khai thác vận hành) | • `Available` (Có thể khai thác)<br>• `Occupied` (Đang có khách ở)<br>• `Reserved` (Đã gán phòng cho booking)<br>• `Maintenance` (Đang bảo trì / Sửa chữa)<br>• `OutOfService` (Ngừng kinh doanh) | Xác định khả năng đưa phòng vào kế hoạch bán và vận hành kinh doanh.      | **Hotel Manager**: Toàn quyền cấu hình `Maintenance`, `OutOfService`, `Available`.<br>**Receptionist**: Cập nhật qua luồng Check-in (`Occupied`) và Check-out. |
-| **Housekeeping Status** (Tình trạng buồng phòng) | • `Clean` (Đã vệ sinh sạch)<br>• `Dirty` (Chưa vệ sinh / Chờ dọn)<br>• `Cleaning` (Đang tiến hành dọn)<br>• `Inspected` (Đã kiểm tra chất lượng đạt chuẩn)                                        | Xác định mức độ sẵn sàng bàn giao chìa khóa cho khách nhận phòng thực tế. | **Housekeeping / Lễ tân**: Cập nhật trạng thái dọn.<br>**Hotel Manager / Giám sát**: Cập nhật trạng thái `Inspected`.                                          |
+| **Room Operational Status** (Vận hành kỹ thuật)  | • `Active` (Đang khai thác bình thường)<br>• `UnderMaintenance` (Đang bảo trì / Sửa chữa)<br>• `OutOfService` (Ngừng kinh doanh)                                                                  | Xác định khả năng đưa phòng vào khai thác kinh doanh.                     | **Hotel Manager**: Toàn quyền cấu hình `Active`, `UnderMaintenance`, `OutOfService`.                                                                           |
+| **Room Occupancy Status** (Sử dụng hiện tại)     | • `Vacant` (Trống)<br>• `Reserved` (Đã gán phòng cho booking hiện hành)<br>• `Occupied` (Đang có khách ở)<br>• `Blocked` (Bị khóa cục bộ)                                                         | Phản ánh nhanh trạng thái sử dụng hiện thời (giá trị `Reserved` là trạng thái phản chiếu từ bảng `RoomAssignment`, không phải thuộc tính cố định theo thời gian). | **Hệ thống / Lễ tân**: Tự động đồng bộ theo vòng đời `RoomAssignment`, Check-in (`Occupied`), Check-out (`Vacant`).                                            |
+| **Housekeeping Status** (Tình trạng buồng phòng) | • `Clean` (Đã vệ sinh sạch)<br>• `Dirty` (Chưa vệ sinh / Chờ dọn)<br>• `Cleaning` (Đang tiến hành dọn)<br>• `Inspected` (Đã kiểm tra chất lượng đạt chuẩn)                                        | Xác định mức độ sẵn sàng bàn giao chìa khóa cho khách nhận phòng thực tế. | **Housekeeping / Lễ tân / Hotel Manager**: Cập nhật trạng thái dọn; **Hotel Manager**: Cập nhật `Inspected`.                                                   |
 
 - **Quy tắc sẵn sàng bán phòng (Sellable Room Rule)**:
-  - Một phòng chỉ được phép bàn giao Check-in khi và chỉ khi:
-    $$\text{Sellable} \iff (\text{OperationalStatus} == \text{Available}) \land (\text{HousekeepingStatus} \in \{\text{Clean}, \text{Inspected}\}) \land (\text{Không xung đột RoomAssignment})$$
+  - Một phòng vật lý chỉ được phép bàn giao Check-in khi và chỉ khi:
+    $$\text{Sellable} \iff (\text{IsActive} == \text{true}) \land (\text{OperationalStatus} == \text{Active}) \land (\text{OccupancyStatus} \ne \text{Blocked}) \land (\text{HousekeepingStatus} \in \{\text{Clean}, \text{Inspected}\}) \land (\text{Không xung đột RoomAssignment/RoomClosure})$$
 - **Tính chất theo thời gian của Room Assignment**:
-  - `Reserved` không phải là thuộc tính vật lý vĩnh viễn của căn phòng, mà là một **sự gắn kết theo khoảng thời gian** (`RoomAssignment` từ ngày $T_1$ đến $T_2$). Một phòng có thể đang `Occupied` hôm nay bởi khách X nhưng đã được `Reserved` cho khách Y từ ngày mai.
+  - `Reserved` không phải là thuộc tính cố định vĩnh viễn của phòng mà là **sự gắn kết theo khoảng thời gian** (`RoomAssignment` từ ngày $T_1$ đến $T_2$); `Room.OccupancyStatus = Reserved` chỉ phản ánh trạng thái hiện tại. Một phòng có thể đang `Occupied` hôm nay bởi khách X nhưng đã được phân bổ cho khách Y từ ngày mai.
 - **Quy tắc Kiểm soát Chuyển Ngừng Kinh Doanh (OutOfService & Maintenance Control)**:
   - Hotel Manager có toàn quyền chuyển phòng sang `OutOfService` hoặc `Maintenance` mà không cần duyệt trước nhằm giải quyết nhanh sự cố cơ sở hạ tầng.
   - Tuy nhiên, hệ thống **bắt buộc xác thực ràng buộc (Safety Guardrails)**:
@@ -394,18 +395,19 @@ Là Quản lý khách sạn (Hotel Manager), tôi muốn xem danh sách các đ�
 
 ### Phân Hệ 2: Quản Lý Buồng Phòng & Bảng Giá Đa Tầng
 
-- **FR-007**: Hệ thống PHẢI tách biệt 2 chiều trạng thái phòng:
-  - `RoomOperationalStatus`: `Available`, `Occupied`, `Reserved`, `Maintenance`, `OutOfService`.
+- **FR-007**: Hệ thống PHẢI tách biệt 3 chiều trạng thái phòng (đồng bộ `010` và `Room.cs`):
+  - `RoomOperationalStatus`: `Active`, `UnderMaintenance`, `OutOfService`.
+  - `RoomOccupancyStatus`: `Vacant`, `Reserved`, `Occupied`, `Blocked`.
   - `HousekeepingStatus`: `Clean`, `Dirty`, `Cleaning`, `Inspected`.
-- **FR-008**: Hệ thống BẮT BUỘC chỉ cho phép bàn giao phòng Check-in khi phòng thỏa mãn: `OperationalStatus == Available` VÀ `HousekeepingStatus` là `Clean` hoặc `Inspected`.
-- **FR-009**: Hotel Manager ĐƯỢC PHÉP quản lý Loại phòng (`RoomType`): Tên, diện tích, sức chứa chuẩn & tối đa, tiện nghi đi kèm, `BasePrice`.
-- **FR-010**: Hotel Manager ĐƯỢC PHÉP cấu hình áp dụng các gói giá (`RatePlan`) từ danh mục chuẩn do Tenant ban hành (bật/tắt gói, thiết lập `BasePrice` theo loại phòng và thiết lập ghi đè giá theo ngày `DailyRateOverride`). Hotel Manager KHÔNG tự ý tạo thêm mã RatePlan mới ngoài danh mục chuỗi.
+- **FR-008**: Hệ thống BẮT BUỘC chỉ cho phép bàn giao phòng Check-in khi phòng thỏa mãn: `IsActive == true`, `OperationalStatus == Active`, `OccupancyStatus != Blocked` VÀ `HousekeepingStatus` là `Clean` hoặc `Inspected`.
+- **FR-009**: Hotel Manager ĐƯỢC PHÉP quản lý Loại phòng (`RoomType`): Tên, diện tích, sức chứa chuẩn & tối đa, tiện nghi đi kèm, **Giá gốc Hạng phòng (`RoomType.BasePrice`)**. **Quy tắc xóa Hạng phòng**: Cấm xóa cứng `RoomType` nếu còn bất kỳ phòng vật lý (`Room`) hoặc đơn đặt phòng (`Booking`) nào liên kết tới để bảo toàn lịch sử vận hành/tài chính.
+- **FR-010**: Hotel Manager ĐƯỢC PHÉP cấu hình áp dụng các gói giá (`RatePlan`) từ danh mục chuẩn do Tenant ban hành (bật/tắt mở bán, thiết lập **Giá cơ sở Gói giá tại chi nhánh (`HotelRatePlan.BasePrice`)** khởi tạo từ `RoomType.BasePrice × (1 + DefaultPriceAdjustmentPercent / 100)` và thiết lập ghi đè giá theo ngày `RoomPriceOverride`). Hotel Manager KHÔNG tự ý tạo thêm mã RatePlan mới ngoài danh mục chuỗi.
 - **FR-011**: Hotel Manager ĐƯỢC PHÉP quản lý danh sách phòng thực tế (`Room`): Số phòng, tầng, loại phòng.
-- **FR-012**: Chuyển phòng sang `Maintenance` hoặc `OutOfService`:
-  - Hotel Manager có toàn quyền chuyển trạng thái tại cơ sở phụ trách mà không cần duyệt trước.
-  - BẮT BUỘC nhập lý do chi tiết (`Reason`) và ngày kết thúc dự kiến (`ExpectedEndDate`).
-  - Hệ thống BẮT BUỘC kiểm tra xung đột: Tuyệt đối chặn không cho phép nếu phòng đang `Occupied` hoặc có bất kỳ `RoomAssignment` nào trong khoảng thời gian đóng phòng.
-  - Thao tác BẮT BUỘC lưu vết `AuditLog` và được tổng hợp vào mục thất thoát công suất trong báo cáo gửi Tenant Admin.
+- **FR-012**: Chuyển phòng sang `UnderMaintenance` hoặc `OutOfService` (đồng bộ `010`):
+  - Hotel Manager có toàn quyền chuyển trạng thái tại cơ sở phụ trách mà không cần duyệt trước, BẮT BUỘC nhập lý do (`Reason`) và ngày kết thúc dự kiến (`ExpectedEndDate`).
+  - **Đóng theo kế hoạch (`Planned Closure`)**: Tuyệt đối chặn nếu phòng đang `Occupied` hoặc có bất kỳ `RoomAssignment` nào giao cắt khoảng thời gian đóng.
+  - **Đóng khẩn cấp (`Emergency Closure` — chi tiết tại `010`)**: Cho phép đóng phòng sự cố có đơn tương lai (`Confirmed`) kèm xử lý đơn ảnh hưởng (`AffectedBookingResolution`); riêng trường hợp phòng đang có **khách lưu trú thực tế (`Occupied` / `CheckedIn`)**, hệ thống BẮT BUỘC thực hiện **chuyển phòng (`Room Move`) sang phòng sạch khả dụng khác trước** rồi mới đóng phòng sự cố.
+  - Mọi thao tác BẮT BUỘC lưu vết `AuditLog` và tổng hợp thất thoát công suất gửi Tenant Admin.
 
 ### Phân Hệ 3: Quản Lý Hồ Sơ Khách Sạn
 

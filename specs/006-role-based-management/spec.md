@@ -232,9 +232,9 @@ Là Kiến trúc sư Hệ thống và Đội ngũ An ninh, tôi muốn các vai 
 
 ## 3. Các Trường Hợp Biên & Tình Huống Ngoại Lệ (Edge Cases)
 
-1. **Nhân Sự Kiêm Nhiệm Đa Vai Trò (Multi-Role Assignment)**:
+1. **Nhân Sự Kiêm Nhiệm Đa Vai Trò (Multi-Role Assignment & Segregation of Duties)**:
    - Một nhân sự được Tenant Admin gán cả 2 vai trò `HotelManager` và `Receptionist` (ví dụ: Quản lý khách sạn kiêm trực ca đêm).
-   - *Cách xử lý*: Khi đăng nhập, Topbar hiển thị bộ chuyển đổi không gian làm việc (*Portal Switcher*): "Không gian Quản lý" $\leftrightarrow$ "Không gian Quầy Lễ tân". Quyền hạn áp dụng nguyên tắc cộng dồn quyền (*Additive Permissions*), nhưng giao diện mỗi không gian hiển thị độc lập đúng layout chuẩn để tránh rối mắt.
+   - *Cách xử lý*: Khi đăng nhập, Topbar hiển thị bộ chuyển đổi không gian làm việc (*Portal Switcher*): "Không gian Quản lý" $\leftrightarrow$ "Không gian Quầy Lễ tân". Quyền hạn áp dụng nguyên tắc cộng dồn quyền (*Additive Permissions*), nhưng giao diện mỗi không gian hiển thị độc lập đúng layout chuẩn để tránh rối mắt. **Quy tắc tách bạch phê duyệt (Segregation of Duties)**: Người yêu cầu và người duyệt phiếu ngoại lệ (`OperationalApprovalTicket`) PHẢI là hai tài khoản khác nhau (`RequestedByUserId != ApproverUserId`); hệ thống chặn tuyệt đối việc nhân sự kiêm nhiệm tự duyệt hoặc tự từ chối phiếu do chính mình gửi lên.
 2. **Tenant Bị Tạm Khóa (`Suspended`)**:
    - Khi System Admin chuyển trạng thái của một Tenant sang `Suspended`.
    - *Cách xử lý*: Toàn bộ các phiên làm việc của người dùng thuộc Tenant đó (Tenant Admin, Hotel Manager, Receptionist) bị vô hiệu hóa ngay lập tức. Mọi request tiếp theo đều bị chặn với thông báo song ngữ: *"Tổ chức của bạn đang tạm ngưng dịch vụ. Vui lòng liên hệ Quản trị viên hệ thống."*
@@ -253,11 +253,11 @@ Là Kiến trúc sư Hệ thống và Đội ngũ An ninh, tôi muốn các vai 
 ## 4. Yêu Cầu Chức Năng Chi Tiết (Functional Requirements)
 
 ### Nhóm 1: Phân Tách Không Gian Định Tuyến & Layout Shells
-- **FR-001**: Hệ thống PHẢI phân tách không gian giao diện thành 4 Route Namespaces và 4 Layout Shells độc lập tương ứng với 4 vai trò quản lý:
-  - `/admin/system/*` $\rightarrow$ `SystemAdminLayoutComponent`
-  - `/admin/tenant/*` $\rightarrow$ `TenantAdminLayoutComponent`
-  - `/admin/manager/*` $\rightarrow$ `HotelManagerLayoutComponent`
-  - `/admin/frontdesk/*` $\rightarrow$ `ReceptionistLayoutComponent`
+- **FR-001**: Hệ thống PHẢI phân tách không gian giao diện thành 4 Route Namespaces và 4 Layout Shells độc lập tương ứng với 4 vai trò quản lý (khớp 1–1 với `Q1`, `Q4` và `app.routes.ts`; các đường dẫn cũ `/admin/system/*`, `/admin/tenant/*`, `/admin/manager/*`, `/admin/frontdesk/*` chỉ giữ làm legacy redirect):
+  - `/admin/*` $\rightarrow$ `SystemAdminLayoutComponent`
+  - `/tenant/*` $\rightarrow$ `TenantAdminLayoutComponent`
+  - `/manager/*` $\rightarrow$ `HotelManagerLayoutComponent`
+  - `/frontdesk/*` $\rightarrow$ `ReceptionistLayoutComponent`
 - **FR-002**: Mỗi Layout Shell PHẢI được lazy-load độc lập, có sidebar danh mục điều hướng riêng biệt, và không được dùng chung biến trạng thái giao diện (layout state) để chống rò rỉ ngữ cảnh giữa các vai trò.
 - **FR-003**: Topbar của `HotelManagerLayoutComponent` PHẢI tích hợp bộ chọn chi nhánh cơ sở (*Property Selector*) dạng dropdown, chỉ hiển thị danh sách các khách sạn mà người dùng đó được phân công (`UserHotelAssignment`).
 
@@ -269,11 +269,11 @@ Là Kiến trúc sư Hệ thống và Đội ngũ An ninh, tôi muốn các vai 
 - **FR-008**: Toàn bộ các cặp màu hiển thị trên cả 4 không gian giao diện PHẢI đạt tỷ lệ tương phản tối thiểu **$\ge 4.5:1$** theo chuẩn **WCAG 2.1 AA**.
 
 ### Nhóm 3: Ranh Giới Quyền Hạn & Bảo Vệ Bất Khả Xâm Phạm (Non-Interference)
-- **FR-009**: Hệ thống PHẢI áp dụng nguyên tắc cấm can thiệp chéo: Không một vai trò nào được phép can thiệp, sửa đổi, gán hoặc thu hồi quyền hạn của các vai trò khác, ngoại trừ `Admin System` ở cấp Host.
-- **FR-010**: Cả 5 vai trò chuẩn (*Standard Roles*: `SystemAdmin`, `TenantAdmin`, `HotelManager`, `Receptionist`, `Customer`) PHẢI được khóa cố định (`IsStatic = true`); hệ thống PHẢI chặn đứng mọi hành vi xóa vai trò hoặc sửa đổi ma trận quyền mặc định.
-- **FR-011**: Tenant Admin CHỈ ĐƯỢC PHÉP quản lý nhân sự nội bộ (`HotelManager`, `Receptionist`) thuộc Tenant của mình; Backend PHẢI từ chối với lỗi 403 Forbidden nếu Tenant Admin cố tình gán vai trò ngoài Whitelist hoặc can thiệp cấp Host.
+- **FR-009**: Hệ thống PHẢI áp dụng nguyên tắc cấm can thiệp chéo: Không một vai trò nào được phép can thiệp, sửa đổi, gán hoặc thu hồi quyền hạn của các vai trò khác. Ngoại lệ duy nhất ở cấp hạ tầng là `Admin System` (Host): có quyền quản trị vòng đời Tenant (kèm tự động tạo `TenantAdmin` gốc), gán vai trò `SystemAdmin` cấp Host và **mở khóa khẩn cấp tài khoản `TenantAdmin`** bị khóa brute-force, nhưng vẫn tuân thủ `FR-010` không xóa hoặc phá vỡ ma trận quyền hạt nhân mặc định của 5 vai trò chuẩn.
+- **FR-010**: Cả 5 vai trò chuẩn (*Standard Roles*: `SystemAdmin`, `TenantAdmin`, `HotelManager`, `Receptionist`, `Customer`) PHẢI được khóa cố định (`IsStatic = true`); hệ thống PHẢI chặn đứng mọi hành vi xóa vai trò chuẩn hoặc sửa đổi ma trận quyền hạt nhân mặc định trong Wave 0–1.
+- **FR-011**: Tenant Admin CHỈ ĐƯỢC PHÉP quản lý nhân sự nội bộ (`HotelManager`, `Receptionist`, và tạo thêm đồng quản trị `TenantAdmin` cùng Tenant) thuộc Tenant của mình; Backend PHẢI từ chối với lỗi 403 Forbidden nếu Tenant Admin cố tình gán vai trò ngoài Whitelist hoặc can thiệp cấp Host.
 - **FR-012**: Hotel Manager và Receptionist HOÀN TOÀN KHÔNG CÓ quyền truy cập phân hệ Quản lý tài khoản (`IdentityUser`), Danh mục vai trò (`IdentityRole`), hay Bảng phân quyền (`PermissionGrant`).
-- **FR-013**: Receptionist HOÀN TOÀN BỊ CHẶN khỏi việc sửa đổi bảng giá phòng niêm yết (`Rooms.SetRates`), tạo mã khuyến mại, sửa thông tin chi nhánh, hoặc xem báo cáo tài chính toàn chuỗi; mọi ngoại lệ hoàn tiền/chiết khấu bắt buộc phải qua phê duyệt của Hotel Manager (`Bookings.ApproveException`).
+- **FR-013**: Receptionist HOÀN TOÀN BỊ CHẶN khỏi việc sửa đổi bảng giá phòng niêm yết (`Rooms.SetRates`), tạo mã khuyến mại, sửa thông tin chi nhánh, hoặc xem báo cáo tài chính toàn chuỗi; mọi ngoại lệ hoàn tiền/chiết khấu bắt buộc phải qua phê duyệt của Hotel Manager (`Bookings.ApproveException`), và máy chủ PHẢI thực thi quy tắc **Người yêu cầu khác Người duyệt** (`RequestedByUserId != ApproverUserId`) để chặn nhân sự kiêm nhiệm tự duyệt phiếu của chính mình.
 
 ### Nhóm 4: Điều Hướng Sau Đăng Nhập & Route Guards
 - **FR-014**: Tuyến đường `/admin` gốc PHẢI tích hợp `RoleBasedRedirectGuard` tự động kiểm tra vai trò chính trong JWT Token và điều hướng tức thì (< 200ms) về đúng không gian làm việc của vai trò đó.
@@ -290,30 +290,30 @@ Bảng dưới đây định nghĩa chi tiết quyền hạn, khả năng truy c
 
 | Phân hệ / Màn hình | Route URL | Admin System (Host) | Admin Tenant | Hotel Manager | Receptionist | Dữ liệu hiển thị (Data Scope) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
-| **Hạ Tầng Nền Tảng (Host Dashboard)** | `/admin/system/dashboard` | **Toàn quyền (CRUD)** | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Toàn bộ nền tảng SaaS |
-| **Quản lý Khách thuê (Tenants)** | `/admin/system/tenants` | **Toàn quyền (CRUD)** | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Danh sách tất cả Tenants |
-| **Nhật ký Kiểm toán Toàn cầu** | `/admin/system/audit-logs` | **Xem & Lọc** | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Toàn bộ hệ thống |
-| **Cấu hình Hệ thống Toàn cục** | `/admin/system/settings` | **Toàn quyền** | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Thông số nền tảng Host |
-| **Quản trị Tài khoản Host** | `/admin/system/users` | **Toàn quyền** (mở khóa Host) | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Chỉ tài khoản cấp Host |
-| **Báo cáo Hợp nhất Chuỗi** | `/admin/tenant/dashboard` | ❌ Cấm (Tránh lẫn) | **Xem toàn bộ** | ❌ Cấm (403) | ❌ Cấm (403) | Tổng hợp chuỗi của Tenant |
-| **Danh mục Khách sạn Chi nhánh** | `/admin/tenant/hotels` | ❌ Cấm | **Toàn quyền (CRUD)** | 👁️ Chỉ xem thông tin cơ sở mình | ❌ Cấm (403) | Danh mục cơ sở của Tenant |
-| **Quản lý Nhân sự & Phân công** | `/admin/tenant/staff` | ❌ Cấm | **Toàn quyền** (gán Manager/Lễ tân, mở khóa) | ❌ Cấm (403) | ❌ Cấm (403) | Nhân sự thuộc Tenant |
-| **Chính sách Chuỗi Doanh nghiệp** | `/admin/tenant/policies` | ❌ Cấm | **Toàn quyền** | 👁️ Chỉ xem chính sách | ❌ Cấm (403) | Chính sách thuộc Tenant |
-| **Báo cáo Tài chính Chuỗi** | `/admin/tenant/reports` | ❌ Cấm | **Xem & Xuất báo cáo** | ❌ Cấm (403) | ❌ Cấm (403) | Toàn chuỗi thuộc Tenant |
-| **Điều hành Cơ sở (Manager Dashboard)**| `/admin/manager/dashboard`| ❌ Cấm | 👁️ Xem được | **Toàn quyền điều hành** | ❌ Cấm (403) | Cơ sở được phân công |
-| **Danh mục Buồng phòng & Hạng phòng** | `/admin/manager/rooms` | ❌ Cấm | 👁️ Xem được | **Toàn quyền (CRUD)** | 👁️ Chỉ xem + đổi trạng thái dọn | Cơ sở được phân công |
-| **Thiết lập Bảng giá & Phụ thu** | `/admin/manager/rates` | ❌ Cấm | 👁️ Xem được | **Toàn quyền thiết lập** | ❌ Cấm (Chỉ áp dụng giá niêm yết) | Cơ sở được phân công |
-| **Dịch vụ Bổ sung & Minibar** | `/admin/manager/services` | ❌ Cấm | 👁️ Xem được | **Toàn quyền (CRUD)** | 👁️ Chỉ xem để ghi nhận Folio | Cơ sở được phân công |
-| **Mã Khuyến Mại & Voucher** | `/admin/manager/promotions` | ❌ Cấm | 👁️ Xem được | **Toàn quyền (CRUD)** | 👁️ Chỉ xem để áp dụng cho khách | Cơ sở được phân công |
-| **Lịch Trực & Ca Phục Vụ Lễ Tân** | `/admin/manager/shifts` | ❌ Cấm | 👁️ Xem được | **Toàn quyền phân ca** | 👁️ Chỉ xem lịch trực của mình | Cơ sở được phân công |
-| **Phê duyệt Ngoại lệ Vận hành** | `/admin/manager/approvals` | ❌ Cấm | 👁️ Xem được | **Toàn quyền Phê duyệt** | 📝 Chỉ gửi yêu cầu ngoại lệ | Cơ sở được phân công |
-| **Báo cáo Hiệu suất Cơ sở** | `/admin/manager/reports` | ❌ Cấm | 👁️ Xem được | **Xem & Xuất báo cáo** | ❌ Cấm (403) | Cơ sở được phân công |
-| **Sơ đồ Buồng phòng (Room Rack)** | `/admin/frontdesk/room-rack` | ❌ Cấm | 👁️ Xem được | 👁️ Xem được | **Tác nghiệp chính thời gian thực**| 1 Cơ sở cố định của Lễ tân |
-| **Tiếp đón Check-in** | `/admin/frontdesk/check-in` | ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát được | **Thực hiện Check-in, gán phòng** | 1 Cơ sở cố định của Lễ tân |
-| **Quyết toán Check-out** | `/admin/frontdesk/check-out`| ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát được | **Quyết toán & Check-out** | 1 Cơ sở cố định của Lễ tân |
-| **Đặt phòng tại quầy (Walk-in)** | `/admin/frontdesk/walk-in` | ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát được | **Tạo đơn đặt phòng theo giá niêm yết**| 1 Cơ sở cố định của Lễ tân |
-| **Hóa đơn Folio & Thu ngân Quầy** | `/admin/frontdesk/folios` | ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát & Duyệt refund | **Ghi nhận dịch vụ & Thu tiền** | 1 Cơ sở cố định của Lễ tân |
-| **Điều phối Dọn phòng (Housekeeping)**| `/admin/frontdesk/housekeeping`| ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát được | **Cập nhật Bẩn $\leftrightarrow$ Sạch** | 1 Cơ sở cố định của Lễ tân |
+| **Hạ Tầng Nền Tảng (Host Dashboard)** | `/admin/dashboard` | **Toàn quyền (CRUD)** | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Toàn bộ nền tảng SaaS |
+| **Quản lý Khách thuê (Tenants)** | `/admin/tenants` | **Toàn quyền (CRUD)** (tạo Tenant + `TenantAdmin` gốc) | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Danh sách tất cả Tenants |
+| **Nhật ký Kiểm toán Toàn cầu** | `/admin/audit-logs` | **Xem & Lọc** | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Toàn bộ hệ thống |
+| **Cấu hình Hệ thống Toàn cục** | `/admin/settings` | **Toàn quyền** | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Thông số nền tảng Host |
+| **Quản trị Tài khoản Host** | `/admin/users` | **Toàn quyền** (mở khóa Host & khẩn cấp `TenantAdmin`) | ❌ Cấm (403) | ❌ Cấm (403) | ❌ Cấm (403) | Tài khoản Host + khẩn cấp `TenantAdmin` |
+| **Báo cáo Hợp nhất Chuỗi** | `/tenant/dashboard` | ❌ Cấm (Tránh lẫn) | **Xem toàn bộ** | ❌ Cấm (403) | ❌ Cấm (403) | Tổng hợp chuỗi của Tenant |
+| **Danh mục Khách sạn Chi nhánh** | `/tenant/hotels` | ❌ Cấm | **Toàn quyền (CRUD)** | 👁️ Chỉ xem thông tin cơ sở mình | ❌ Cấm (403) | Danh mục cơ sở của Tenant |
+| **Quản lý Nhân sự & Phân công** | `/tenant/staff` | ❌ Cấm | **Toàn quyền** (gán `HotelManager`/`Receptionist`/đồng `TenantAdmin`, mở khóa) | ❌ Cấm (403) | ❌ Cấm (403) | Nhân sự thuộc Tenant |
+| **Chính sách Chuỗi Doanh nghiệp** | `/tenant/policies` | ❌ Cấm | **Toàn quyền** | 👁️ Chỉ xem chính sách | ❌ Cấm (403) | Chính sách thuộc Tenant |
+| **Báo cáo Tài chính Chuỗi** | `/tenant/reports` | ❌ Cấm | **Xem & Xuất báo cáo** | ❌ Cấm (403) | ❌ Cấm (403) | Toàn chuỗi thuộc Tenant |
+| **Điều hành Cơ sở (Manager Dashboard)**| `/manager/dashboard`| ❌ Cấm | 👁️ Xem được | **Toàn quyền điều hành** | ❌ Cấm (403) | Cơ sở được phân công |
+| **Danh mục Buồng phòng & Hạng phòng** | `/manager/rooms` | ❌ Cấm | 👁️ Xem được | **Toàn quyền (CRUD)** | 👁️ Chỉ xem + đổi trạng thái dọn | Cơ sở được phân công |
+| **Thiết lập Bảng giá & Phụ thu** | `/manager/rates` | ❌ Cấm | 👁️ Xem được | **Toàn quyền thiết lập** | ❌ Cấm (Chỉ áp dụng giá niêm yết) | Cơ sở được phân công |
+| **Dịch vụ Bổ sung & Minibar** | `/manager/services` | ❌ Cấm | 👁️ Xem được | **Toàn quyền (CRUD)** | 👁️ Chỉ xem để ghi nhận Folio | Cơ sở được phân công |
+| **Mã Khuyến Mại & Voucher** | `/manager/promotions` | ❌ Cấm | 👁️ Xem được | **Toàn quyền (CRUD)** | 👁️ Chỉ xem để áp dụng cho khách | Cơ sở được phân công |
+| **Lịch Trực & Ca Phục Vụ Lễ Tân** | `/manager/shifts` | ❌ Cấm | 👁️ Xem được | **Toàn quyền phân ca** | 👁️ Chỉ xem lịch trực của mình | Cơ sở được phân công |
+| **Phê duyệt Ngoại lệ Vận hành** | `/manager/approvals` | ❌ Cấm | 👁️ Xem được | **Toàn quyền Phê duyệt** (khác người yêu cầu) | 📝 Chỉ gửi yêu cầu ngoại lệ | Cơ sở được phân công |
+| **Báo cáo Hiệu suất Cơ sở** | `/manager/reports` | ❌ Cấm | 👁️ Xem được | **Xem & Xuất báo cáo** | ❌ Cấm (403) | Cơ sở được phân công |
+| **Sơ đồ Buồng phòng (Room Rack)** | `/frontdesk/room-rack` | ❌ Cấm | 👁️ Xem được | 👁️ Xem được | **Tác nghiệp chính thời gian thực**| 1 Cơ sở cố định của Lễ tân |
+| **Tiếp đón Check-in** | `/frontdesk/check-in` | ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát được | **Thực hiện Check-in, gán phòng** | 1 Cơ sở cố định của Lễ tân |
+| **Quyết toán Check-out** | `/frontdesk/check-out`| ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát được | **Quyết toán & Check-out** | 1 Cơ sở cố định của Lễ tân |
+| **Đặt phòng tại quầy (Walk-in)** | `/frontdesk/walk-in` | ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát được | **Tạo đơn đặt phòng theo giá niêm yết**| 1 Cơ sở cố định của Lễ tân |
+| **Hóa đơn Folio & Thu ngân Quầy** | `/frontdesk/folios` | ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát & Duyệt refund | **Ghi nhận dịch vụ & Thu tiền** | 1 Cơ sở cố định của Lễ tân |
+| **Điều phối Dọn phòng (Housekeeping)**| `/frontdesk/housekeeping`| ❌ Cấm | ❌ Không tác nghiệp | 👁️ Giám sát được | **Cập nhật Bẩn $\leftrightarrow$ Sạch** | 1 Cơ sở cố định của Lễ tân |
 
 ---
 
@@ -349,43 +349,43 @@ public static class BookingHotelPermissions
         public const string AssignStaff = Default + ".AssignStaff";    // Chỉ Tenant Admin
     }
 
-    // 3. Phân hệ Buồng phòng & Bảng giá
+    // 3. Phân hệ Buồng phòng & Bảng giá (Đồng bộ Ma trận Mục 5: Tenant Admin chỉ xem; Hotel Manager CRUD)
     public static class Rooms
     {
-        public const string Default = GroupName + ".Rooms";            // Tenant Admin, Hotel Manager, Receptionist
-        public const string Create = Default + ".Create";              // Tenant Admin, Hotel Manager
-        public const string Edit = Default + ".Edit";                  // Tenant Admin, Hotel Manager
-        public const string Delete = Default + ".Delete";              // Tenant Admin, Hotel Manager
-        public const string SetRates = Default + ".SetRates";          // Chỉ Hotel Manager (và Tenant Admin)
+        public const string Default = GroupName + ".Rooms";            // Tenant Admin (Chỉ xem), Hotel Manager, Receptionist
+        public const string Create = Default + ".Create";              // Chỉ Hotel Manager
+        public const string Edit = Default + ".Edit";                  // Chỉ Hotel Manager
+        public const string Delete = Default + ".Delete";              // Chỉ Hotel Manager
+        public const string SetRates = Default + ".SetRates";          // Chỉ Hotel Manager
         public const string UpdateStatus = Default + ".UpdateStatus";  // Hotel Manager, Receptionist
     }
 
-    // 4. Phân hệ Đặt phòng & Vận hành Tiếp đón
+    // 4. Phân hệ Đặt phòng & Vận hành Tiếp đón (Đồng bộ Ma trận Mục 5: Tenant Admin giám sát Read-Only)
     public static class Bookings
     {
-        public const string Default = GroupName + ".Bookings";
-        public const string Create = Default + ".Create";              // Both (Customer & Staff)
-        public const string CheckIn = Default + ".CheckIn";            // Receptionist, Hotel Manager, Tenant Admin
-        public const string CheckOut = Default + ".CheckOut";          // Receptionist, Hotel Manager, Tenant Admin
-        public const string Cancel = Default + ".Cancel";              // Both (Customer theo chính sách, Staff)
-        public const string ApproveException = Default + ".ApproveException"; // Chỉ Hotel Manager (và Tenant Admin)
+        public const string Default = GroupName + ".Bookings";         // Tenant Admin (Chỉ xem), Hotel Manager, Receptionist
+        public const string Create = Default + ".Create";              // Customer, Receptionist, Hotel Manager
+        public const string CheckIn = Default + ".CheckIn";            // Receptionist, Hotel Manager (giám sát)
+        public const string CheckOut = Default + ".CheckOut";          // Receptionist, Hotel Manager (giám sát)
+        public const string Cancel = Default + ".Cancel";              // Customer (theo chính sách), Receptionist, Hotel Manager
+        public const string ApproveException = Default + ".ApproveException"; // Chỉ Hotel Manager (người duyệt phải khác người yêu cầu)
     }
 
     // 5. Phân hệ Hóa đơn Folio & Thu ngân
     public static class Folios
     {
         public const string Default = GroupName + ".Folios";
-        public const string View = Default + ".View";                  // Both
+        public const string View = Default + ".View";                  // Tenant Admin (Chỉ xem), Hotel Manager, Receptionist
         public const string AddCharge = Default + ".AddCharge";        // Receptionist, Hotel Manager
         public const string Settle = Default + ".Settle";              // Receptionist, Hotel Manager
-        public const string Refund = Default + ".Refund";              // Chỉ Hotel Manager (và Tenant Admin)
+        public const string Refund = Default + ".Refund";              // Chỉ Hotel Manager
     }
 
     // 6. Phân hệ An ninh & Mở khóa tài khoản
     public static class Identity
     {
         public const string Default = GroupName + ".Identity";
-        public const string UnlockUser = Default + ".UnlockUser";      // System Admin (Host users), Tenant Admin (Tenant staff)
+        public const string UnlockUser = Default + ".UnlockUser";      // System Admin (Host users + khẩn cấp TenantAdmin), Tenant Admin (Tenant staff)
     }
 
     // 7. Phân hệ Báo cáo & Thống kê

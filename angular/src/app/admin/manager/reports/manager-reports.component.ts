@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal, effect } fr
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
+import { ActivatedRoute } from '@angular/router';
 import { PropertyContextService } from '../../services/property-context.service';
 import {
   ManagerReportService,
@@ -10,10 +11,11 @@ import {
   CancellationLossReportDto,
 } from '../../services/manager/manager-report.service';
 
+import { BhDateInputComponent } from '../../../shared/components/date-input/bh-date-input.component';
 @Component({
   selector: 'bh-manager-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe],
+  imports: [BhDateInputComponent, CommonModule, FormsModule, LocalizationPipe],
   templateUrl: './manager-reports.component.html',
   styleUrls: ['./manager-reports.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -21,6 +23,7 @@ import {
 export class ManagerReportsComponent implements OnInit {
   readonly propertyService = inject(PropertyContextService);
   private reportService = inject(ManagerReportService);
+  private route = inject(ActivatedRoute);
 
   readonly performance = signal<HotelPerformanceReportDto | null>(null);
   readonly breakdown = signal<RevenueBreakdownReportDto | null>(null);
@@ -40,7 +43,16 @@ export class ManagerReportsComponent implements OnInit {
     });
   }
 
-  ngOnInit(): void {}
+  ngOnInit(): void {
+    this.route.queryParams.subscribe(params => {
+      if (params['days'] !== undefined) {
+        const days = Number(params['days']);
+        if (!Number.isNaN(days) && days >= 0) {
+          this.setPreset(days);
+        }
+      }
+    });
+  }
 
   setPreset(days: number): void {
     this.fromDate.set(new Date(Date.now() - 86400000 * days).toISOString().substring(0, 10));
@@ -112,7 +124,11 @@ export class ManagerReportsComponent implements OnInit {
       ['Tỷ lệ khách không đến (No-Show)', (l?.noShowRate || 0).toString() + '%', '%'],
       ['Số lượt miễn phạt No-Show', (l?.waivedNoShowPenaltiesCount || 0).toString(), 'lượt'],
       ['Tiền phạt No-Show đã thu', (l?.totalPenaltiesCollected || 0).toLocaleString(), 'VNĐ'],
-      ['Thất thoát công suất do OutOfService', (l?.estimatedRevenueLoss || 0).toLocaleString(), 'VNĐ'],
+      [
+        'Thất thoát công suất do OutOfService',
+        (l?.estimatedRevenueLoss || 0).toLocaleString(),
+        'VNĐ',
+      ],
     ];
 
     const csvContent = '\uFEFF' + rows.map(e => e.join(',')).join('\n');

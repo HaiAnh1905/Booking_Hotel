@@ -7,7 +7,7 @@
     (click)="toggleDropdown()"
     [title]="'Frontdesk:StayAlertsTitle' | abpLocalization"
     [attr.aria-expanded]="isOpen()">
-    <i class="fa-solid fa-bell"></i>
+    <i class="fa-solid fa-clock"></i>
     <span class="alerts-badge" *ngIf="(alerts()?.totalCount ?? 0) > 0">
       {{ (alerts()?.totalCount ?? 0) > 99 ? '99+' : alerts()?.totalCount }}
     </span>
@@ -42,7 +42,8 @@
         [class.sev-critical]="item.severity === Severity.Critical"
         [class.sev-high]="item.severity === Severity.High"
         [class.sev-warning]="item.severity === Severity.Warning"
-        [class.sev-info]="item.severity === Severity.Info">
+        [class.sev-info]="item.severity === Severity.Info"
+        (click)="navigateAction(item, 'detail')">
         <div class="alert-top">
           <span class="sev-tag">
             <ng-container [ngSwitch]="item.severity">
@@ -75,18 +76,18 @@
 
         <div class="alert-actions">
           <ng-container *ngIf="item.alertType !== AlertType.NoShowRisk; else noShowActions">
-            <button type="button" class="act-btn primary" (click)="navigateAction(item, 'checkout')">
+            <button type="button" class="act-btn primary" (click)="navigateAction(item, 'checkout', $event)">
               {{ 'Frontdesk:StayAlertsActionCheckOut' | abpLocalization }}
             </button>
-            <button type="button" class="act-btn" (click)="navigateAction(item, 'late-checkout')">
+            <button type="button" class="act-btn" (click)="navigateAction(item, 'late-checkout', $event)">
               {{ 'Frontdesk:StayAlertsActionLateCheckOut' | abpLocalization }}
             </button>
-            <button type="button" class="act-btn" (click)="navigateAction(item, 'extend')">
+            <button type="button" class="act-btn" (click)="navigateAction(item, 'extend', $event)">
               {{ 'Frontdesk:StayAlertsActionExtendStay' | abpLocalization }}
             </button>
           </ng-container>
           <ng-template #noShowActions>
-            <button type="button" class="act-btn primary" (click)="navigateAction(item, 'detail')">
+            <button type="button" class="act-btn primary" (click)="navigateAction(item, 'detail', $event)">
               {{ 'Frontdesk:StayAlertsActionViewDetail' | abpLocalization }}
             </button>
           </ng-template>

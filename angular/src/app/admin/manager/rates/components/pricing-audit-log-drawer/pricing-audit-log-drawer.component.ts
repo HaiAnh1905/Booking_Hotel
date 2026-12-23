@@ -25,7 +25,9 @@ import {
   PricingAuditLogDto,
   RoomRatePlanItemDto,
 } from '../../../../services/manager/manager-rate.service';
-
+
+import { BhDatePipe } from '../../../../../shared/pipes/bh-date.pipe';
+import { BhDateInputComponent } from '../../../../../shared/components/date-input/bh-date-input.component';
 export interface AuditDiffSummary {
   primaryText: string;
   secondaryText?: string;
@@ -38,7 +40,7 @@ export interface AuditDiffSummary {
 @Component({
   selector: 'bh-pricing-audit-log-drawer',
   standalone: true,
-  imports: [
+  imports: [ BhDateInputComponent,  BhDatePipe, 
     CommonModule,
     FormsModule,
     LocalizationPipe,

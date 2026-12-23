@@ -394,7 +394,7 @@
                     <p class="small text-secondary mb-0">{{ '::CustomerBooking:PayAtHotelNote' | abpLocalization }}</p>
                   } @else {
                     <p class="small text-secondary mb-0">
-                      {{ '::CustomerBooking:UpfrontPaymentNote' | abpLocalization: (ctx.expectedPaymentAmount | number: '1.0-0')! }}
+                      {{ '::CustomerBooking:UpfrontPaymentNote' | abpLocalization: (effectiveExpectedPaymentAmount() | number: '1.0-0')! }}
                     </p>
                   }
                 </div>
@@ -740,17 +740,451 @@
                   </div>
                 }
 
+                <!-- Hotel Promotion Code Box (RM-039) -->
+                <div class="bh-promo-box pt-3 mb-3 border-top">
+                  <div class="fw-semibold text-dark small mb-2 d-flex align-items-center gap-1">
+                    <i class="bi bi-ticket-perforated-fill text-danger"></i>
+                    <span>{{ '::CustomerBooking:HotelPromoSectionTitle' | abpLocalization }}</span>
+                  </div>
+
+                  @if (appliedPromo()?.code; as hotelPromoCode) {
+                    <div class="bh-applied-promo-chip">
+                      <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                          <span class="bh-promo-code-pill">{{ hotelPromoCode }}</span>
+                          <span class="small fw-bold text-success">-{{ effectiveDiscountAmount() | number: '1.0-0' }} ₫</span>
+                        </div>
+                        <div class="small text-muted text-truncate mt-1">{{ appliedPromo()?.name }}</div>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn btn-link btn-sm text-danger text-decoration-none p-0 fw-semibold flex-shrink-0"
+                        [disabled]="isSubmitting() || isApplyingPromo() || isApplyingPlatformPromo()"
+                        (click)="removePromoCode()"
+                      >
+                        {{ '::CustomerBooking:PromoRemoveBtn' | abpLocalization }}
+                      </button>
+                    </div>
+                  } @else {
+                    <div class="input-group input-group-sm">
+                      <input
+                        type="text"
+                        class="form-control text-uppercase fw-semibold"
+                        maxlength="32"
+                        [placeholder]="'::CustomerBooking:PromoInputPlaceholder' | abpLocalization"
+                        [ngModel]="promoCodeInput()"
+                        (ngModelChange)="promoCodeInput.set($event); promoErrorMessage.set(null)"
+                        (keyup.enter)="applyPromoCode()"
+                        [disabled]="isApplyingPromo() || isSubmitting()"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-bh-primary px-3 fw-semibold"
+                        [disabled]="isApplyingPromo() || isSubmitting() || !promoCodeInput().trim()"
+                        (click)="applyPromoCode()"
+                      >
+                        @if (isApplyingPromo()) {
+                          <span class="spinner-border spinner-border-sm me-1"></span>
+                          {{ '::CustomerBooking:PromoApplying' | abpLocalization }}
+                        } @else {
+                          {{ '::CustomerBooking:PromoApplyBtn' | abpLocalization }}
+                        }
+                      </button>
+                    </div>
+                  }
+
+                  @if (promoErrorMessage()) {
+                    <div class="text-danger small mt-2 d-flex align-items-start gap-1">
+                      <i class="bi bi-exclamation-circle-fill mt-1 flex-shrink-0"></i>
+                      <span>{{ promoErrorMessage() }}</span>
+                    </div>
+                  }
+
+                  @if (ctx.availablePromotions && ctx.availablePromotions.length > 0) {
+                    <div class="mt-3">
+                      <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small text-muted fw-semibold">
+                          {{ '::CustomerBooking:PromoAvailableListTitle' | abpLocalization }}
+                        </span>
+                        @if (ctx.availablePromotions.length > 3) {
+                          <button
+                            type="button"
+                            class="btn btn-link btn-sm p-0 text-danger text-decoration-none fw-semibold"
+                            (click)="isPromoPickerOpen.set(true)"
+                          >
+                            {{ '::CustomerBooking:PromoViewAllBtn' | abpLocalization: ctx.availablePromotions.length.toString() }}
+                          </button>
+                        }
+                      </div>
+
+                      <div class="d-flex flex-column gap-2">
+                        @for (avail of inlinePromotions(); track avail.id) {
+                          @let isCurrentPromo = appliedPromo()?.code === avail.code;
+                          <div
+                            class="bh-avail-promo-item"
+                            [class.is-selected]="isCurrentPromo"
+                            [class.is-ineligible]="!avail.isEligible"
+                          >
+                            <div class="min-w-0 flex-grow-1">
+                              <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <span class="bh-promo-code-pill" [class.is-muted]="!avail.isEligible">{{ avail.code }}</span>
+                                <span class="small fw-bold" [class.text-success]="avail.isEligible" [class.text-muted]="!avail.isEligible">
+                                  @if (avail.isEligible) {
+                                    {{ '::CustomerBooking:PromoSaveEstimate' | abpLocalization: formatVnd(avail.estimatedDiscountAmount) }}
+                                  } @else {
+                                    {{ getPromoDiscountSummary(avail) }}
+                                  }
+                                </span>
+                              </div>
+                              <div class="small text-dark fw-medium text-truncate mt-1">{{ avail.name }}</div>
+                              <div class="bh-promo-meta-line">
+                                <span
+                                  class="bh-promo-info-trigger"
+                                  tabindex="0"
+                                  [class.is-warning]="!avail.isEligible"
+                                  [attr.aria-label]="'::CustomerBooking:PromoTermsTitle' | abpLocalization: avail.code"
+                                >
+                                  <i class="bi bi-info-circle"></i>
+                                  <div class="bh-promo-terms-popover" role="tooltip">
+                                    <div class="popover-head">
+                                      <i class="bi bi-ticket-perforated-fill text-danger me-1"></i>
+                                      {{ '::CustomerBooking:PromoTermsTitle' | abpLocalization: avail.code }}
+                                    </div>
+                                    <ul class="popover-list">
+                                      <li>
+                                        <span class="k">{{ '::CustomerBooking:PromoTermsDiscount' | abpLocalization }}:</span>
+                                        <strong class="v text-danger">{{ getPromoDiscountSummary(avail) }}</strong>
+                                      </li>
+                                      <li>
+                                        <span class="k">{{ '::CustomerBooking:PromoTermsValidity' | abpLocalization }}:</span>
+                                        <span class="v">{{ formatIsoDateShort(avail.startDate) }} – {{ formatIsoDateShort(avail.endDate) }}</span>
+                                      </li>
+                                      <li>
+                                        <span class="k">{{ '::CustomerBooking:PromoTermsScope' | abpLocalization }}:</span>
+                                        <span class="v">{{ getPromoScopeText(avail) }}</span>
+                                      </li>
+                                      <li>
+                                        <span class="k">{{ '::CustomerBooking:PromoTermsMinOrder' | abpLocalization }}:</span>
+                                        <span class="v">
+                                          @if (avail.minOrderAmount && avail.minOrderAmount > 0) {
+                                            {{ '::CustomerBooking:PromoTermsMinOrderValue' | abpLocalization: formatVnd(avail.minOrderAmount) }}
+                                          } @else {
+                                            {{ '::CustomerBooking:PromoTermsNoLimit' | abpLocalization }}
+                                          }
+                                        </span>
+                                      </li>
+                                      <li>
+                                        <span class="k">{{ '::CustomerBooking:PromoTermsMinNights' | abpLocalization }}:</span>
+                                        <span class="v">
+                                          @if (avail.minNights && avail.minNights > 0) {
+                                            {{ '::CustomerBooking:PromoTermsNightsValue' | abpLocalization: avail.minNights.toString() }}
+                                          } @else {
+                                            {{ '::CustomerBooking:PromoTermsNoLimit' | abpLocalization }}
+                                          }
+                                        </span>
+                                      </li>
+                                      @if (avail.maxUsageCount) {
+                                        <li>
+                                          <span class="k">{{ '::CustomerBooking:PromoTermsUsageRemaining' | abpLocalization }}:</span>
+                                          <span class="v">
+                                            {{
+                                              '::CustomerBooking:PromoTermsUsageValue'
+                                                | abpLocalization: getPromoRemainingUses(avail).toString() : avail.maxUsageCount.toString()
+                                            }}
+                                          </span>
+                                        </li>
+                                      }
+                                      @if (avail.maxUsagePerCustomer) {
+                                        <li>
+                                          <span class="k">{{ '::CustomerBooking:PromoTermsPerCustomer' | abpLocalization }}:</span>
+                                          <span class="v">
+                                            {{ '::CustomerBooking:PromoTermsPerCustomerValue' | abpLocalization: avail.maxUsagePerCustomer.toString() }}
+                                          </span>
+                                        </li>
+                                      }
+                                      @if (avail.description) {
+                                        <li class="popover-note">
+                                          <span class="k">{{ '::CustomerBooking:PromoTermsNote' | abpLocalization }}:</span>
+                                          <span class="v">{{ avail.description }}</span>
+                                        </li>
+                                      }
+                                    </ul>
+                                    @if (!avail.isEligible) {
+                                      <div class="popover-warning-bar">
+                                        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                        {{ getPromoIneligibleText(avail) }}
+                                      </div>
+                                    }
+                                  </div>
+                                </span>
+
+                                @if (!avail.isEligible) {
+                                  <span class="bh-promo-ineligible-reason">
+                                    {{ getPromoIneligibleText(avail) }}
+                                  </span>
+                                } @else {
+                                  <span>
+                                    {{
+                                      '::CustomerBooking:PromoValidRange'
+                                        | abpLocalization: formatIsoDateShort(avail.startDate) : formatIsoDateShort(avail.endDate)
+                                    }}
+                                  </span>
+                                }
+                              </div>
+                            </div>
+
+                            @if (isCurrentPromo) {
+                              <span class="badge bg-success-subtle text-success rounded-pill flex-shrink-0">
+                                <i class="bi bi-check-lg me-1"></i>{{ '::CustomerBooking:PromoSelectedBadge' | abpLocalization }}
+                              </span>
+                            } @else if (avail.isEligible) {
+                              <button
+                                type="button"
+                                class="btn btn-outline-danger btn-sm rounded-pill px-2 py-1 fw-semibold flex-shrink-0"
+                                [disabled]="isApplyingPromo() || isSubmitting()"
+                                (click)="selectAvailablePromo(avail)"
+                              >
+                                {{ '::CustomerBooking:PromoSelectOneTap' | abpLocalization }}
+                              </button>
+                            } @else {
+                              <span class="bh-promo-locked-pill flex-shrink-0">
+                                {{ '::CustomerBooking:PromoNotEligibleBtn' | abpLocalization }}
+                              </span>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+                  }
+
+                  <!-- Full Coupon Picker Modal (when hotel has > 3 coupons) -->
+                  <bh-modal
+                    [isOpen]="isPromoPickerOpen()"
+                    [config]="promoPickerModalConfig"
+                    (isOpenChange)="isPromoPickerOpen.set($event)"
+                    (confirm)="isPromoPickerOpen.set(false)"
+                    (cancel)="isPromoPickerOpen.set(false)"
+                  >
+                    <div class="d-flex flex-column gap-2">
+                      @for (avail of ctx.availablePromotions || []; track avail.id) {
+                        @let isCurrentPromo = appliedPromo()?.code === avail.code;
+                        <div
+                          class="bh-avail-promo-item"
+                          [class.is-selected]="isCurrentPromo"
+                          [class.is-ineligible]="!avail.isEligible"
+                        >
+                          <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                              <span class="bh-promo-code-pill" [class.is-muted]="!avail.isEligible">{{ avail.code }}</span>
+                              <span class="small fw-bold" [class.text-success]="avail.isEligible" [class.text-muted]="!avail.isEligible">
+                                @if (avail.isEligible) {
+                                  {{ '::CustomerBooking:PromoSaveEstimate' | abpLocalization: formatVnd(avail.estimatedDiscountAmount) }}
+                                } @else {
+                                  {{ getPromoDiscountSummary(avail) }}
+                                }
+                              </span>
+                            </div>
+                            <div class="small text-dark fw-semibold mt-1">{{ avail.name }}</div>
+                            @if (avail.description) {
+                              <div class="small text-muted">{{ avail.description }}</div>
+                            }
+                            <div class="bh-promo-meta-line mt-1">
+                              <span>
+                                {{
+                                  '::CustomerBooking:PromoValidRange'
+                                    | abpLocalization: formatIsoDateShort(avail.startDate) : formatIsoDateShort(avail.endDate)
+                                }}
+                              </span>
+                              @if (!avail.isEligible) {
+                                <span class="bh-promo-ineligible-reason ms-2">
+                                  · {{ getPromoIneligibleText(avail) }}
+                                </span>
+                              }
+                            </div>
+                          </div>
+
+                          @if (isCurrentPromo) {
+                            <span class="badge bg-success-subtle text-success rounded-pill flex-shrink-0">
+                              <i class="bi bi-check-lg me-1"></i>{{ '::CustomerBooking:PromoSelectedBadge' | abpLocalization }}
+                            </span>
+                          } @else if (avail.isEligible) {
+                            <button
+                              type="button"
+                              class="btn btn-bh-primary btn-sm rounded-pill px-3 fw-semibold flex-shrink-0"
+                              [disabled]="isApplyingPromo() || isSubmitting()"
+                              (click)="selectAvailablePromo(avail)"
+                            >
+                              {{ '::CustomerBooking:PromoSelectOneTap' | abpLocalization }}
+                            </button>
+                          } @else {
+                            <span class="bh-promo-locked-pill flex-shrink-0">
+                              {{ '::CustomerBooking:PromoNotEligibleBtn' | abpLocalization }}
+                            </span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </bh-modal>
+                </div>
+
+                <!-- Platform Voucher Wallet Box (RM-041 Q1: B & Q2: Custom) -->
+                <div class="bh-promo-box pt-3 mb-3 border-top">
+                  <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                    <div class="fw-semibold text-dark small d-flex align-items-center gap-1">
+                      <i class="bi bi-stars text-danger"></i>
+                      <span>{{ '::CustomerBooking:PlatformPromoSectionTitle' | abpLocalization }}</span>
+                    </div>
+                    <a
+                      routerLink="/deals"
+                      target="_blank"
+                      class="small text-danger text-decoration-none fw-semibold flex-shrink-0"
+                    >
+                      {{ '::CustomerBooking:PlatformPromoGoClaimLink' | abpLocalization }}
+                      <i class="bi bi-box-arrow-up-right ms-1" style="font-size: 0.7rem;"></i>
+                    </a>
+                  </div>
+                  <div class="text-muted mb-2" style="font-size: 0.75rem;">
+                    {{ '::CustomerBooking:PlatformPromoFromWalletHint' | abpLocalization }}
+                  </div>
+
+                  @if (appliedPromo()?.platformCode; as appliedPlatCode) {
+                    <div class="bh-applied-promo-chip">
+                      <div class="min-w-0">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                          <span class="bh-promo-code-pill">{{ appliedPlatCode }}</span>
+                          <span class="small fw-bold text-success">-{{ effectivePlatformDiscountAmount() | number: '1.0-0' }} ₫</span>
+                        </div>
+                        <div class="small text-muted text-truncate mt-1">{{ appliedPromo()?.platformName }}</div>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn btn-link btn-sm text-danger text-decoration-none p-0 fw-semibold flex-shrink-0"
+                        [disabled]="isSubmitting() || isApplyingPromo() || isApplyingPlatformPromo()"
+                        (click)="removePlatformPromo()"
+                      >
+                        {{ '::CustomerBooking:PromoRemoveBtn' | abpLocalization }}
+                      </button>
+                    </div>
+                  }
+
+                  @if (platformPromoErrorMessage()) {
+                    <div class="text-danger small mt-2 d-flex align-items-start gap-1">
+                      <i class="bi bi-exclamation-circle-fill mt-1 flex-shrink-0"></i>
+                      <span>{{ platformPromoErrorMessage() }}</span>
+                    </div>
+                  }
+
+                  @if (claimedPlatformPromotions().length === 0) {
+                    <div class="p-2 rounded-3 bg-light border small text-muted d-flex align-items-center justify-content-between gap-2 mt-2">
+                      <span>{{ '::CustomerBooking:PlatformPromoEmptyWallet' | abpLocalization }}</span>
+                      <a routerLink="/deals" target="_blank" class="btn btn-outline-danger btn-sm rounded-pill px-2 py-0 fw-semibold flex-shrink-0">
+                        {{ '::CustomerBooking:PlatformPromoGoClaimLink' | abpLocalization }}
+                      </a>
+                    </div>
+                  } @else {
+                    <div class="d-flex flex-column gap-2 mt-2">
+                      @for (plat of claimedPlatformPromotions(); track plat.id) {
+                        @let isCurrentPlat = appliedPromo()?.platformCode === plat.code;
+                        <div
+                          class="bh-avail-promo-item"
+                          [class.is-selected]="isCurrentPlat"
+                          [class.is-ineligible]="!plat.isEligible"
+                        >
+                          <div class="min-w-0 flex-grow-1">
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                              <span class="bh-promo-code-pill" [class.is-muted]="!plat.isEligible">{{ plat.code }}</span>
+                              <span class="small fw-bold" [class.text-success]="plat.isEligible" [class.text-muted]="!plat.isEligible">
+                                @if (plat.isEligible) {
+                                  {{ '::CustomerBooking:PromoSaveEstimate' | abpLocalization: formatVnd(getPlatformEstimatedDisplay(plat)) }}
+                                } @else {
+                                  {{ getPlatformDiscountSummary(plat) }}
+                                }
+                              </span>
+                            </div>
+                            <div class="small text-dark fw-medium text-truncate mt-1">{{ plat.name }}</div>
+                            <div class="bh-promo-meta-line">
+                              @if (!plat.isEligible) {
+                                <span class="bh-promo-ineligible-reason">{{ getPlatformIneligibleText(plat) }}</span>
+                              } @else {
+                                <span>
+                                  {{
+                                    '::CustomerBooking:PromoValidRange'
+                                      | abpLocalization: formatIsoDateShort(plat.startDate) : formatIsoDateShort(plat.endDate)
+                                  }}
+                                </span>
+                              }
+                            </div>
+                          </div>
+
+                          @if (isCurrentPlat) {
+                            <span class="badge bg-success-subtle text-success rounded-pill flex-shrink-0">
+                              <i class="bi bi-check-lg me-1"></i>{{ '::CustomerBooking:PromoSelectedBadge' | abpLocalization }}
+                            </span>
+                          } @else if (plat.isEligible) {
+                            <button
+                              type="button"
+                              class="btn btn-outline-danger btn-sm rounded-pill px-2 py-1 fw-semibold flex-shrink-0"
+                              [disabled]="isApplyingPlatformPromo() || isApplyingPromo() || isSubmitting()"
+                              (click)="selectPlatformPromo(plat)"
+                            >
+                              {{ '::CustomerBooking:PromoSelectOneTap' | abpLocalization }}
+                            </button>
+                          } @else {
+                            <span class="bh-promo-locked-pill flex-shrink-0">
+                              {{ '::CustomerBooking:PromoNotEligibleBtn' | abpLocalization }}
+                            </span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <!-- Price Breakdown (RM-039 + RM-041 Q2 Custom Sequential Stacking) -->
                 <div class="pt-3 border-top">
+                  @if (effectiveDiscountAmount() > 0 || effectivePlatformDiscountAmount() > 0) {
+                    <div class="d-flex justify-content-between align-items-baseline small text-muted mb-1">
+                      <span>{{ '::CustomerBooking:PromoOriginalPrice' | abpLocalization }}</span>
+                      <span class="text-decoration-line-through">{{ effectiveOriginalTotalAmount() | number: '1.0-0' }} ₫</span>
+                    </div>
+
+                    @if (effectiveDiscountAmount() > 0 && appliedPromo()?.code; as activeHotelCode) {
+                      <div class="d-flex justify-content-between align-items-baseline small text-success fw-semibold mb-1">
+                        <span>{{ '::CustomerBooking:HotelDiscountLabel' | abpLocalization: activeHotelCode }}</span>
+                        <span>-{{ effectiveDiscountAmount() | number: '1.0-0' }} ₫</span>
+                      </div>
+                    }
+
+                    @if (effectiveDiscountAmount() > 0 && effectivePlatformDiscountAmount() > 0) {
+                      <div class="d-flex justify-content-between align-items-baseline small text-secondary mb-1">
+                        <span>{{ '::CustomerBooking:AfterHotelSubtotal' | abpLocalization }}</span>
+                        <span>{{ effectiveAfterHotelAmount() | number: '1.0-0' }} ₫</span>
+                      </div>
+                    }
+
+                    @if (effectivePlatformDiscountAmount() > 0 && appliedPromo()?.platformCode; as activePlatCode) {
+                      <div class="d-flex justify-content-between align-items-baseline small text-success fw-semibold mb-1">
+                        <span>{{ '::CustomerBooking:PlatformDiscountLabel' | abpLocalization: activePlatCode }}</span>
+                        <span>-{{ effectivePlatformDiscountAmount() | number: '1.0-0' }} ₫</span>
+                      </div>
+                      @if (effectiveDiscountAmount() > 0) {
+                        <div class="text-muted mb-2" style="font-size: 0.72rem;">
+                          <i class="bi bi-layers me-1"></i>{{ '::CustomerBooking:PlatformStackFormulaNote' | abpLocalization }}
+                        </div>
+                      }
+                    }
+                  }
+
                   <div class="d-flex justify-content-between align-items-baseline">
                     <span class="fw-bold text-dark">{{ '::PublicDiscovery:TotalPayableLabel' | abpLocalization }}</span>
-                    <span class="fs-4 fw-bold text-danger">{{ q.totalPayableAmount | number: '1.0-0' }} ₫</span>
+                    <span class="fs-4 fw-bold text-danger">{{ effectiveFinalTotalAmount() | number: '1.0-0' }} ₫</span>
                   </div>
                   <div class="small text-muted text-end">{{ '::PublicDiscovery:TaxesAndFeesIncluded' | abpLocalization }}</div>
 
                   @if (ctx.paymentPolicy !== PaymentPolicy.PayAtHotel) {
                     <div class="d-flex justify-content-between align-items-baseline mt-2 pt-2 border-top small">
                       <span class="text-secondary">{{ '::CustomerBooking:ExpectedPaymentAmount' | abpLocalization }}</span>
-                      <strong class="text-dark">{{ ctx.expectedPaymentAmount | number: '1.0-0' }} ₫</strong>
+                      <strong class="text-dark">{{ effectiveExpectedPaymentAmount() | number: '1.0-0' }} ₫</strong>
                     </div>
                   }
                 </div>

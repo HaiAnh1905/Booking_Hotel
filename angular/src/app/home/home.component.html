@@ -42,6 +42,87 @@
     </div>
   </section>
 
+  <!-- Platform Deals Highlight Section (RM-041 Q3: A — 100% Real DB Data) -->
+  @if (platformDeals().length > 0) {
+    <section class="bh-home-deals-section py-5 bg-white border-bottom">
+      <div class="container-fluid px-lg-5">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end mb-4 gap-3">
+          <div>
+            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1 fw-bold mb-2">
+              <i class="bi bi-ticket-perforated-fill me-1"></i>
+              {{ '::Home:PlatformDealsBadge' | abpLocalization }}
+            </span>
+            <h2 class="fw-bold mb-1 section-title">{{ '::Home:PlatformDealsTitle' | abpLocalization }}</h2>
+            <p class="text-muted mb-0">{{ '::Home:PlatformDealsSubtitle' | abpLocalization }}</p>
+            <div class="title-divider"></div>
+          </div>
+          <a routerLink="/deals" class="btn btn-outline-danger rounded-pill px-4 fw-semibold align-self-start align-self-md-end">
+            {{ '::Home:PlatformDealsViewAll' | abpLocalization }}
+            <i class="bi bi-arrow-right ms-2"></i>
+          </a>
+        </div>
+
+        <div class="row g-3">
+          @for (deal of platformDeals(); track deal.id) {
+            <div class="col-lg-3 col-md-6">
+              <article class="bh-home-deal-card h-100">
+                <div class="deal-card-top">
+                  <span class="deal-discount-badge">
+                    @if (deal.discountType === 1) {
+                      -{{ deal.discountValue }}%
+                    } @else {
+                      -{{ formatDealVnd(deal.discountValue) }} ₫
+                    }
+                  </span>
+                  <span class="deal-code-tag">{{ deal.code }}</span>
+                </div>
+
+                <h3 class="deal-title">{{ deal.name }}</h3>
+
+                <div class="deal-meta small text-muted">
+                  @if (deal.discountType === 1 && deal.maxDiscountAmount) {
+                    <div>
+                      <i class="bi bi-shield-check text-danger me-1"></i>
+                      {{ '::Promotions:MaxDiscountCap' | abpLocalization: formatDealVnd(deal.maxDiscountAmount) }}
+                    </div>
+                  }
+                  <div>
+                    <i class="bi bi-calendar3 text-danger me-1"></i>
+                    {{ deal.startDate | bhDate: 'date' }} – {{ deal.endDate | bhDate: 'date' }}
+                  </div>
+                </div>
+
+                <div class="deal-card-footer mt-auto pt-3">
+                  @if (deal.isClaimed) {
+                    <span class="badge bg-success-subtle text-success rounded-pill px-3 py-2 fw-semibold">
+                      <i class="bi bi-check-circle-fill me-1"></i>
+                      {{ '::CustomerDeals:ClaimedBadge' | abpLocalization }}
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn btn-bh-primary btn-sm rounded-pill px-3 fw-semibold w-100"
+                      [disabled]="claimingDealId() === deal.id"
+                      (click)="claimPlatformDeal(deal)"
+                    >
+                      @if (claimingDealId() === deal.id) {
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                        {{ '::CustomerDeals:ClaimingButton' | abpLocalization }}
+                      } @else {
+                        <i class="bi bi-plus-circle me-1"></i>
+                        {{ '::CustomerDeals:ClaimButton' | abpLocalization }}
+                      }
+                    </button>
+                  }
+                </div>
+              </article>
+            </div>
+          }
+        </div>
+      </div>
+    </section>
+  }
+
   <!-- Featured Active Hotels Section (100% Real DB Data) -->
   <section class="bh-featured-hotels-section py-5 bg-light">
     <div class="container-fluid px-lg-5 py-4">
@@ -134,7 +215,7 @@
                   @if (hotel.amenities.length > 0) {
                     <div class="d-flex flex-wrap gap-1 mb-3">
                       @for (amenity of hotel.amenities.slice(0, 3); track amenity) {
-                        <span class="badge bg-light text-dark border fw-normal">{{ amenity }}</span>
+                        <span class="bh-home-amenity-chip">{{ formatAmenityLabel(amenity) }}</span>
                       }
                     </div>
                   }

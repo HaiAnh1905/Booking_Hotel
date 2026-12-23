@@ -55,6 +55,20 @@ public class Booking : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public virtual decimal TotalAmount { get; set; }
 
+    public virtual Guid? PromotionId { get; set; }
+
+    public virtual string? PromotionCode { get; set; }
+
+    public virtual decimal OriginalTotalAmount { get; set; }
+
+    public virtual decimal DiscountAmount { get; set; }
+
+    public virtual Guid? PlatformPromotionId { get; set; }
+
+    public virtual string? PlatformPromotionCode { get; set; }
+
+    public virtual decimal PlatformDiscountAmount { get; set; }
+
     public virtual decimal DepositAmount { get; set; }
 
     public virtual decimal ExpectedPaymentAmount { get; set; }
@@ -182,6 +196,20 @@ public class Booking : FullAuditedAggregateRoot<Guid>, IMultiTenant
     public virtual string? LateCheckOutWaivedByUserName { get; set; }
 
     public virtual Guid? LateCheckOutApprovalTicketId { get; set; }
+
+    public virtual DateTime? NoShowProcessedAt { get; set; }
+
+    public virtual string? NoShowReason { get; set; }
+
+    public virtual bool IsAutoNoShow { get; set; }
+
+    public virtual bool IsLateArrivalGuaranteed { get; set; }
+
+    public virtual DateTime? LateArrivalHoldUntil { get; set; }
+
+    public virtual string? LateArrivalNotes { get; set; }
+
+    public virtual DateTime? NoShowReinstatedAt { get; set; }
 
     public virtual ICollection<BookingRoomGuest> RoomGuests { get; set; } = new List<BookingRoomGuest>();
 

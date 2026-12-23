@@ -1,209 +1,430 @@
 <div class="feedback-page-container">
-  <!-- Page Header & Tab Navigation -->
-  <div class="page-header d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+  <!-- Operational Console Header -->
+  <div class="console-header d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
     <div>
+      <div class="console-kicker">
+        <i class="fa-solid fa-star me-1"></i>
+        {{ propertyService.currentHotel()?.name }}
+      </div>
       <h2 class="page-title m-0">{{ 'Manager:Feedback' | abpLocalization }}</h2>
-      <p class="text-muted m-0">{{ propertyService.currentHotel()?.name }}</p>
     </div>
 
     <!-- Navigation Tabs -->
-    <div class="btn-group role-tab-group" role="group">
-      <button type="button" class="btn btn-primary active">
+    <div class="console-tab-group" role="group">
+      <button type="button" class="tab-btn active">
         <i class="fa-solid fa-star me-1"></i>
         {{ 'Manager:Feedback:ReviewsTab' | abpLocalization }}
       </button>
-      <button type="button" class="btn btn-outline-secondary" (click)="navigateToComplaints()">
+      <button type="button" class="tab-btn" (click)="navigateToComplaints()">
         <i class="fa-solid fa-triangle-exclamation me-1"></i>
         {{ 'Manager:Feedback:ComplaintsTab' | abpLocalization }}
       </button>
     </div>
   </div>
 
-  <!-- Filters Row -->
+  <!-- 4 Real KPI Stat Cards -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-xl-3">
+      <div class="kpi-card kpi-cyan">
+        <div class="kpi-label">{{ 'Reviews:ManagerStatAverage' | abpLocalization }}</div>
+        <div class="kpi-value">
+          @if (avgVisibleScore() !== null) {
+            <span>{{ avgVisibleScore() | number: '1.1-1' }}</span>
+            <small>/ 5.0</small>
+          } @else {
+            <span>—</span>
+          }
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="kpi-card">
+        <div class="kpi-label">{{ 'Reviews:ManagerStatTotal' | abpLocalization }}</div>
+        <div class="kpi-value">{{ totalReviewsCount() }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="kpi-card kpi-warn">
+        <div class="kpi-label">{{ 'Reviews:ManagerStatUnreplied' | abpLocalization }}</div>
+        <div class="kpi-value">{{ unrepliedCount() }}</div>
+      </div>
+    </div>
+    <div class="col-6 col-xl-3">
+      <div class="kpi-card kpi-danger">
+        <div class="kpi-label">{{ 'Reviews:ManagerStatHidden' | abpLocalization }}</div>
+        <div class="kpi-value">{{ hiddenCount() }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filters Toolbar (Zero Native Select) -->
   <div class="card mb-4 filter-card">
-    <div class="card-body d-flex justify-content-between align-items-center flex-wrap gap-3">
-      <div class="d-flex align-items-center gap-2">
-        <span class="text-muted fw-semibold">
-          <i class="fa-solid fa-filter me-1"></i>
-          {{ 'Common:Filter' | abpLocalization }}:
-        </span>
-        <div class="btn-group btn-group-sm" role="group">
-          <button type="button" class="btn" [ngClass]="minScoreFilter() === undefined ? 'btn-secondary' : 'btn-outline-secondary'" (click)="onFilterChange(undefined)">
-            {{ 'Manager:Feedback:FilterAll' | abpLocalization }}
-          </button>
-          <button type="button" class="btn" [ngClass]="minScoreFilter() === 5 ? 'btn-secondary' : 'btn-outline-secondary'" (click)="onFilterChange(5)">
-            {{ 'Manager:Feedback:Filter5Star' | abpLocalization }}
-          </button>
-          <button type="button" class="btn" [ngClass]="minScoreFilter() === 4 ? 'btn-secondary' : 'btn-outline-secondary'" (click)="onFilterChange(4)">
-            {{ 'Manager:Feedback:Filter4Star' | abpLocalization }}
-          </button>
-          <button type="button" class="btn" [ngClass]="minScoreFilter() === 3 ? 'btn-secondary' : 'btn-outline-secondary'" (click)="onFilterChange(3)">
-            {{ 'Manager:Feedback:Filter3Star' | abpLocalization }}
-          </button>
+    <div class="card-body d-flex flex-column gap-3">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div class="d-flex align-items-center flex-wrap gap-2">
+          <span class="text-muted fw-semibold small">
+            <i class="fa-solid fa-filter me-1"></i>
+            {{ 'Common:Filter' | abpLocalization }}:
+          </span>
+          <div class="score-chip-group" role="group">
+            <button
+              type="button"
+              class="score-chip"
+              [class.active]="minScoreFilter() === undefined"
+              (click)="onFilterChange(undefined)"
+            >
+              {{ 'Manager:Feedback:FilterAll' | abpLocalization }}
+            </button>
+            <button
+              type="button"
+              class="score-chip"
+              [class.active]="minScoreFilter() === 5"
+              (click)="onFilterChange(5)"
+            >
+              {{ 'Manager:Feedback:Filter5Star' | abpLocalization }}
+            </button>
+            <button
+              type="button"
+              class="score-chip"
+              [class.active]="minScoreFilter() === 4"
+              (click)="onFilterChange(4)"
+            >
+              {{ 'Manager:Feedback:Filter4Star' | abpLocalization }}
+            </button>
+            <button
+              type="button"
+              class="score-chip"
+              [class.active]="minScoreFilter() === 3"
+              (click)="onFilterChange(3)"
+            >
+              {{ 'Manager:Feedback:Filter3Star' | abpLocalization }}
+            </button>
+          </div>
+        </div>
+
+        <div class="text-muted small">
+          {{ 'Common:Total' | abpLocalization }}:
+          <strong>{{ filteredReviews().length }}</strong>
+          / {{ reviews().length }}
         </div>
       </div>
 
-      <div class="text-muted small">
-        {{ 'Common:Total' | abpLocalization }}: <strong>{{ reviews().length }}</strong> {{ 'Manager:Feedback:ReviewsTab' | abpLocalization | lowercase }}
+      <div class="row g-2 align-items-center">
+        <div class="col-12 col-md-5">
+          <div class="input-group input-group-sm">
+            <span class="input-group-text bg-white border-end-0 text-muted">
+              <i class="fa-solid fa-magnifying-glass"></i>
+            </span>
+            <input
+              type="text"
+              class="form-control border-start-0"
+              [placeholder]="'Reviews:SearchPlaceholder' | abpLocalization"
+              [ngModel]="searchText()"
+              (ngModelChange)="searchText.set($event)"
+            />
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <bh-searchable-select
+            [options]="replyFilterOptions()"
+            [searchable]="false"
+            [clearable]="false"
+            [ngModel]="replyFilter()"
+            (ngModelChange)="onReplyFilterChange($event)"
+          ></bh-searchable-select>
+        </div>
+        <div class="col-6 col-md-4">
+          <bh-searchable-select
+            [options]="visibilityFilterOptions()"
+            [searchable]="false"
+            [clearable]="false"
+            [ngModel]="visibilityFilter()"
+            (ngModelChange)="onVisibilityFilterChange($event)"
+          ></bh-searchable-select>
+        </div>
       </div>
     </div>
   </div>
 
   <!-- Loading State -->
-  <div *ngIf="isLoading()" class="text-center py-5">
-    <div class="spinner-border text-primary" role="status"></div>
-    <p class="mt-2 text-muted">{{ 'Common:Loading' | abpLocalization }}</p>
-  </div>
+  @if (isLoading()) {
+    <div class="card py-5">
+      <bh-loading-spinner></bh-loading-spinner>
+    </div>
+  }
 
   <!-- Error Alert -->
-  <div *ngIf="errorMessage()" class="alert alert-danger mb-4">
-    <i class="fa-solid fa-circle-exclamation me-2"></i>
-    {{ errorMessage() }}
-  </div>
+  @if (errorMessage()) {
+    <div class="alert alert-danger mb-4">
+      <i class="fa-solid fa-circle-exclamation me-2"></i>
+      {{ errorMessage() }}
+    </div>
+  }
 
   <!-- Reviews List -->
-  <div *ngIf="!isLoading()" class="reviews-list d-flex flex-column gap-3">
-    <div *ngIf="reviews().length === 0" class="card empty-card text-center py-5">
-      <i class="fa-regular fa-comment-dots fa-3x text-muted mb-3"></i>
-      <h5 class="text-muted">{{ 'Common:NoData' | abpLocalization }}</h5>
+  @if (!isLoading()) {
+    <div class="reviews-list d-flex flex-column gap-3">
+      @if (filteredReviews().length === 0) {
+        <div class="card empty-card text-center py-5">
+          <i class="fa-regular fa-comment-dots fa-3x text-muted mb-3"></i>
+          <h5 class="text-muted mb-0">{{ 'Common:NoData' | abpLocalization }}</h5>
+        </div>
+      }
+
+      @for (review of filteredReviews(); track review.id) {
+        <div class="card review-card shadow-sm" [class.is-hidden-card]="review.isHidden">
+          <div class="card-body">
+            <!-- Review Header -->
+            <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
+              <div>
+                <div class="d-flex align-items-center flex-wrap gap-2">
+                  <h5 class="card-title m-0 fw-bold">{{ review.guestFullName }}</h5>
+                  <span class="badge bg-dark text-white font-monospace">
+                    <i class="fa-solid fa-receipt me-1 text-info"></i>
+                    {{ review.bookingCode }}
+                  </span>
+                  @if (review.isAnonymous) {
+                    <span class="badge bg-secondary-subtle text-secondary border">
+                      <i class="fa-solid fa-user-secret me-1"></i>
+                      {{ 'Reviews:AnonymousGuest' | abpLocalization }}
+                    </span>
+                  }
+                  @if (review.editCount > 0) {
+                    <span class="badge bg-info-subtle text-info-emphasis border">
+                      <i class="fa-solid fa-pen me-1"></i>
+                      {{ 'Reviews:EditedBadge' | abpLocalization }}
+                    </span>
+                  }
+                  @if (review.isHidden) {
+                    <span class="badge bg-danger text-white">
+                      <i class="fa-solid fa-eye-slash me-1"></i>
+                      {{ 'Reviews:HiddenBadge' | abpLocalization }}
+                    </span>
+                  }
+                  @if ((review.reportCount ?? 0) > 0) {
+                    <span class="badge bg-warning text-dark border border-warning">
+                      <i class="fa-solid fa-flag me-1 text-danger"></i>
+                      {{ 'Reviews:ReportedBadge' | abpLocalization: (review.reportCount ?? 0).toString() }}
+                    </span>
+                  }
+                </div>
+                <div class="text-muted small mt-1">
+                  <i class="fa-regular fa-clock me-1"></i>
+                  {{ review.creationTime | bhDate: 'datetime' }}
+                  @if (review.lastEditedAt) {
+                    <span class="ms-2">
+                      · {{ 'Reviews:EditedBadge' | abpLocalization }}: {{ review.lastEditedAt | bhDate: 'datetime' }}
+                    </span>
+                  }
+                </div>
+              </div>
+
+              <!-- Overall Score Badge -->
+              <div class="score-badge d-flex align-items-center gap-2 px-3 py-2 rounded">
+                <span class="score-number fw-bold fs-5">{{ review.overallScore | number: '1.1-1' }}</span>
+                <div class="stars-container text-warning">
+                  @for (star of getStarArray(5); track star) {
+                    <i
+                      class="fa-star"
+                      [ngClass]="star <= review.overallScore ? 'fa-solid' : 'fa-regular'"
+                    ></i>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <!-- Hidden Reason Banner -->
+            @if (review.isHidden && review.hiddenReason) {
+              <div class="alert alert-danger py-2 px-3 small mb-3 d-flex align-items-center gap-2">
+                <i class="fa-solid fa-shield-halved"></i>
+                <div>
+                  <strong>{{ 'Reviews:HideReasonLabel' | abpLocalization }}:</strong>
+                  {{ review.hiddenReason }}
+                  @if (review.hiddenAt) {
+                    <span class="text-muted ms-1">({{ review.hiddenAt | bhDate: 'datetime' }})</span>
+                  }
+                </div>
+              </div>
+            }
+
+            <!-- 4 Criteria Breakdown -->
+            <div class="criteria-row row g-2 mb-3 py-2 px-3 bg-light rounded border">
+              <div class="col-6 col-md-3">
+                <div class="small text-muted">{{ 'Manager:Feedback:Cleanliness' | abpLocalization }}</div>
+                <div class="fw-semibold text-dark">
+                  <i class="fa-solid fa-broom me-1 text-muted"></i>{{ review.cleanlinessScore }}/5
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="small text-muted">{{ 'Manager:Feedback:Staff' | abpLocalization }}</div>
+                <div class="fw-semibold text-dark">
+                  <i class="fa-solid fa-user-tie me-1 text-muted"></i>{{ review.staffScore }}/5
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="small text-muted">{{ 'Manager:Feedback:Amenities' | abpLocalization }}</div>
+                <div class="fw-semibold text-dark">
+                  <i class="fa-solid fa-tv me-1 text-muted"></i>{{ review.amenitiesScore }}/5
+                </div>
+              </div>
+              <div class="col-6 col-md-3">
+                <div class="small text-muted">{{ 'Manager:Feedback:Location' | abpLocalization }}</div>
+                <div class="fw-semibold text-dark">
+                  <i class="fa-solid fa-location-dot me-1 text-muted"></i>{{ review.locationScore }}/5
+                </div>
+              </div>
+            </div>
+
+            <!-- Reported Alert Banner -->
+            @if ((review.reportCount ?? 0) > 0 && review.lastReportReason) {
+              <div class="alert alert-warning py-2 px-3 small mb-3 d-flex align-items-center gap-2">
+                <i class="fa-solid fa-flag text-danger"></i>
+                <div>
+                  <strong>{{ 'Reviews:LastReportReasonLabel' | abpLocalization }}:</strong>
+                  {{ review.lastReportReason }}
+                  @if (review.lastReportedAt) {
+                    <span class="text-muted ms-1">({{ review.lastReportedAt | bhDate: 'datetime' }})</span>
+                  }
+                </div>
+              </div>
+            }
+
+            <!-- Guest Comment -->
+            <p class="card-text guest-comment mb-3">{{ review.comment }}</p>
+
+            <!-- Guest Uploaded Photos -->
+            @if ((review.photoUrls?.length ?? 0) > 0) {
+              <div class="manager-review-photos mb-3">
+                @for (photoUrl of review.photoUrls; track photoUrl) {
+                  <a
+                    class="manager-photo-thumb"
+                    [href]="resolvePhotoUrl(photoUrl)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <img [src]="resolvePhotoUrl(photoUrl)" alt="Guest photo" loading="lazy" />
+                  </a>
+                }
+              </div>
+            }
+
+            <!-- Official Reply Section -->
+            @if (review.officialReply) {
+              <div class="official-reply-box p-3 rounded mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+                  <strong class="text-dark small">
+                    <i class="fa-solid fa-reply me-1 text-info"></i>
+                    {{ 'Manager:Feedback:OfficialReply' | abpLocalization }}
+                  </strong>
+                  <span class="text-muted small">
+                    {{ review.repliedByName }} &bull; {{ review.repliedAt | bhDate: 'datetime' }}
+                  </span>
+                </div>
+                <p class="m-0 text-dark pre-line-text">{{ review.officialReply }}</p>
+              </div>
+            }
+
+            <!-- Action Row -->
+            <div class="d-flex justify-content-end flex-wrap gap-2">
+              @if (!review.isHidden) {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-danger"
+                  (click)="openHideModal(review)"
+                >
+                  <i class="fa-solid fa-eye-slash me-1"></i>
+                  {{ 'Reviews:HideBtn' | abpLocalization }}
+                </button>
+              } @else {
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-success"
+                  [disabled]="unhideBusyId() === review.id"
+                  (click)="unhideReview(review)"
+                >
+                  <i class="fa-solid fa-eye me-1"></i>
+                  {{ 'Reviews:UnhideBtn' | abpLocalization }}
+                </button>
+              }
+
+              <button
+                type="button"
+                class="btn btn-sm btn-console-primary"
+                (click)="openReplyModal(review)"
+              >
+                <i class="fa-solid fa-reply me-1"></i>
+                {{ (review.officialReply ? 'Common:Edit' : 'Manager:Feedback:ReplyButton') | abpLocalization }}
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
-
-    <div *ngFor="let review of reviews()" class="card review-card shadow-sm">
-      <div class="card-body">
-        <!-- Review Header -->
-        <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap gap-2">
-          <div>
-            <div class="d-flex align-items-center gap-2">
-              <h5 class="card-title m-0 fw-bold">{{ review.guestFullName }}</h5>
-              <span class="badge bg-light text-dark border">
-                <i class="fa-solid fa-receipt me-1 text-muted"></i>
-                {{ review.bookingCode }}
-              </span>
-            </div>
-            <div class="text-muted small mt-1">
-              <i class="fa-regular fa-clock me-1"></i>
-              {{ review.creationTime | date:'dd/MM/yyyy HH:mm' }}
-            </div>
-          </div>
-
-          <!-- Overall Score Badge -->
-          <div class="score-badge d-flex align-items-center gap-1 px-3 py-2 rounded">
-            <span class="score-number fw-bold fs-5">{{ review.overallScore | number:'1.1-1' }}</span>
-            <div class="stars-container text-warning">
-              <i *ngFor="let star of getStarArray(5)" class="fa-star" [ngClass]="star <= review.overallScore ? 'fa-solid' : 'fa-regular'"></i>
-            </div>
-          </div>
-        </div>
-
-        <!-- 4 Criteria Breakdown -->
-        <div class="criteria-row row g-2 mb-3 py-2 px-3 bg-light rounded">
-          <div class="col-6 col-md-3">
-            <div class="small text-muted">{{ 'Manager:Feedback:Cleanliness' | abpLocalization }}</div>
-            <div class="fw-semibold text-primary">
-              <i class="fa-solid fa-broom me-1 text-muted"></i>{{ review.cleanlinessScore }}/5
-            </div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="small text-muted">{{ 'Manager:Feedback:Staff' | abpLocalization }}</div>
-            <div class="fw-semibold text-primary">
-              <i class="fa-solid fa-user-tie me-1 text-muted"></i>{{ review.staffScore }}/5
-            </div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="small text-muted">{{ 'Manager:Feedback:Amenities' | abpLocalization }}</div>
-            <div class="fw-semibold text-primary">
-              <i class="fa-solid fa-tv me-1 text-muted"></i>{{ review.amenitiesScore }}/5
-            </div>
-          </div>
-          <div class="col-6 col-md-3">
-            <div class="small text-muted">{{ 'Manager:Feedback:Location' | abpLocalization }}</div>
-            <div class="fw-semibold text-primary">
-              <i class="fa-solid fa-location-dot me-1 text-muted"></i>{{ review.locationScore }}/5
-            </div>
-          </div>
-        </div>
-
-        <!-- Guest Comment -->
-        <p class="card-text guest-comment mb-3">
-          "{{ review.comment }}"
-        </p>
-
-        <!-- Official Reply Section -->
-        <div *ngIf="review.officialReply" class="official-reply-box p-3 rounded mb-3 border-start border-4 border-success bg-light">
-          <div class="d-flex justify-content-between align-items-center mb-1">
-            <strong class="text-success small">
-              <i class="fa-solid fa-reply me-1"></i>
-              {{ 'Manager:Feedback:OfficialReply' | abpLocalization }}
-            </strong>
-            <span class="text-muted small">
-              {{ review.repliedByName }} &bull; {{ review.repliedAt | date:'dd/MM/yyyy HH:mm' }}
-            </span>
-          </div>
-          <p class="m-0 text-secondary">{{ review.officialReply }}</p>
-        </div>
-
-        <!-- Action Row -->
-        <div class="d-flex justify-content-end">
-          <button type="button" class="btn btn-sm btn-outline-primary" (click)="openReplyModal(review)">
-            <i class="fa-solid fa-reply me-1"></i>
-            {{ (review.officialReply ? 'Common:Edit' : 'Manager:Feedback:ReplyButton') | abpLocalization }}
-          </button>
-        </div>
-      </div>
-    </div>
-  </div>
+  }
 </div>
 
-<!-- Modal Đăng Phản Hồi Chính Thức -->
-<div *ngIf="isReplyModalOpen()" class="modal-backdrop fade show"></div>
-<div *ngIf="isReplyModalOpen()" class="modal fade show d-block" tabindex="-1">
-  <div class="modal-dialog modal-dialog-centered">
-    <div class="modal-content shadow">
-      <div class="modal-header">
-        <h5 class="modal-title">
-          <i class="fa-solid fa-reply me-2 text-primary"></i>
-          {{ 'Manager:Feedback:ReplyModalTitle' | abpLocalization }}
-        </h5>
-        <button type="button" class="btn-close" (click)="closeReplyModal()"></button>
+<!-- Official Reply Modal -->
+<bh-modal
+  [isOpen]="isReplyModalOpen()"
+  [config]="replyModalConfig"
+  [busy]="isSubmittingReply()"
+  (isOpenChange)="isReplyModalOpen.set($event)"
+  (confirm)="submitReply()"
+  (cancel)="closeReplyModal()"
+>
+  @if (selectedReview(); as rev) {
+    <div class="d-flex flex-column gap-3 small">
+      <div class="p-3 bg-light rounded border">
+        <div class="fw-bold text-dark">{{ rev.guestFullName }} ({{ rev.bookingCode }})</div>
+        <div class="text-muted fst-italic mt-1 pre-line-text">"{{ rev.comment }}"</div>
       </div>
 
-      <div class="modal-body">
-        <div *ngIf="selectedReview()" class="mb-3 p-3 bg-light rounded">
-          <div class="fw-bold">{{ selectedReview()?.guestFullName }} ({{ selectedReview()?.bookingCode }})</div>
-          <div class="text-muted fst-italic mt-1">"{{ selectedReview()?.comment }}"</div>
-        </div>
-
-        <form (ngSubmit)="submitReply()">
-          <div class="mb-3">
-            <label class="form-label fw-semibold">
-              {{ 'Manager:Feedback:ReplyContent' | abpLocalization }} <span class="text-danger">*</span>
-            </label>
-            <textarea
-              class="form-control"
-              rows="4"
-              [placeholder]="'Manager:Feedback:ReplyContent' | abpLocalization"
-              [ngModel]="replyContent()"
-              (ngModelChange)="replyContent.set($event)"
-              name="replyContent"
-              required>
-            </textarea>
-          </div>
-
-          <div *ngIf="errorMessage()" class="alert alert-danger py-2 small">
-            <i class="fa-solid fa-circle-exclamation me-1"></i>{{ errorMessage() }}
-          </div>
-
-          <div class="modal-footer px-0 pb-0">
-            <button type="button" class="btn btn-secondary" (click)="closeReplyModal()">
-              {{ 'Common:Cancel' | abpLocalization }}
-            </button>
-            <button type="submit" class="btn btn-primary" [disabled]="isSubmitting() || !replyContent().trim()">
-              <span *ngIf="isSubmitting()" class="spinner-border spinner-border-sm me-1"></span>
-              {{ 'Manager:Feedback:ReplyButton' | abpLocalization }}
-            </button>
-          </div>
-        </form>
+      <div>
+        <label class="form-label fw-semibold">
+          {{ 'Manager:Feedback:ReplyContent' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+        <textarea
+          class="form-control"
+          rows="4"
+          maxlength="2000"
+          [placeholder]="'Manager:Feedback:ReplyContent' | abpLocalization"
+          [ngModel]="replyContent()"
+          (ngModelChange)="replyContent.set($event)"
+        ></textarea>
       </div>
     </div>
-  </div>
-</div>
+  }
+</bh-modal>
+
+<!-- Hide Review Moderation Modal -->
+<bh-modal
+  [isOpen]="isHideModalOpen()"
+  [config]="hideModalConfig"
+  [busy]="isModerating()"
+  (isOpenChange)="isHideModalOpen.set($event)"
+  (confirm)="submitHideReview()"
+  (cancel)="closeHideModal()"
+>
+  @if (hideTargetReview(); as target) {
+    <div class="d-flex flex-column gap-3 small">
+      <div class="p-3 bg-light rounded border">
+        <div class="fw-bold text-dark">{{ target.guestFullName }} ({{ target.bookingCode }})</div>
+        <div class="text-muted fst-italic mt-1 pre-line-text">"{{ target.comment }}"</div>
+      </div>
+
+      <div>
+        <label class="form-label fw-semibold">
+          {{ 'Reviews:HideReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+        <textarea
+          class="form-control"
+          rows="3"
+          maxlength="500"
+          [placeholder]="'Reviews:HideReasonPlaceholder' | abpLocalization"
+          [ngModel]="hideReason()"
+          (ngModelChange)="hideReason.set($event)"
+        ></textarea>
+      </div>
+    </div>
+  }
+</bh-modal>

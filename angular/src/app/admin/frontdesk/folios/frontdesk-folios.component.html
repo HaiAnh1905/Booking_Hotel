@@ -1,0 +1,577 @@
+<div class="frontdesk-folios-page">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">
+        <i class="fa-solid fa-file-invoice-dollar me-2"></i>
+        {{ 'Folio:PageTitle' | abpLocalization }}
+      </h2>
+      <p class="page-subtitle">{{ 'Folio:PageSubtitle' | abpLocalization }}</p>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="filter-card">
+    <div class="filter-grid">
+      <div class="filter-field">
+        <label class="form-label">{{ 'Folio:ColStatus' | abpLocalization }}</label>
+        <bh-searchable-select
+          [options]="statusFilterOptions()"
+          [ngModel]="selectedStatus()"
+          (ngModelChange)="onStatusFilterChange($event)"
+          [searchable]="false"
+          [clearable]="false"
+        ></bh-searchable-select>
+      </div>
+
+      <div class="filter-field filter-search">
+        <label class="form-label">{{ 'Common:Search' | abpLocalization }}</label>
+        <div class="search-wrap">
+          <input
+            type="text"
+            class="form-control"
+            [ngModel]="keyword()"
+            (ngModelChange)="keyword.set($event)"
+            (keyup.enter)="onSearch()"
+            [placeholder]="'Folio:SearchPlaceholder' | abpLocalization"
+          />
+          <button type="button" class="btn-frontdesk-dark" (click)="onSearch()">
+            <i class="fa-solid fa-magnifying-glass"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="filter-field filter-checkbox">
+        <label class="balance-toggle">
+          <input
+            type="checkbox"
+            [ngModel]="onlyWithBalance()"
+            (ngModelChange)="onOnlyBalanceToggle($event)"
+          />
+          <span>{{ 'Folio:FilterOnlyBalance' | abpLocalization }}</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full-width Table Workspace -->
+  <div class="folios-workspace">
+    <div class="folios-list-panel">
+      @if (isLoading()) {
+        <div class="loading-box">
+          <bh-loading-spinner></bh-loading-spinner>
+        </div>
+      } @else if (folios().length === 0) {
+        <bh-empty-state
+          iconClass="fa-solid fa-file-invoice-dollar"
+          titleKey="Folio:EmptyTitle"
+          descriptionKey="Folio:EmptyDescription"
+        ></bh-empty-state>
+      } @else {
+        <div class="table-card">
+          <div class="table-responsive">
+            <table class="folios-table">
+              <thead>
+                <tr>
+                  <th>{{ 'Folio:ColFolioNumber' | abpLocalization }}</th>
+                  <th>{{ 'Folio:ColBooking' | abpLocalization }}</th>
+                  <th>{{ 'Folio:ColGuest' | abpLocalization }}</th>
+                  <th>{{ 'Folio:ColStayDates' | abpLocalization }}</th>
+                  <th class="text-end">{{ 'Folio:ColGrandTotal' | abpLocalization }}</th>
+                  <th class="text-end">{{ 'Folio:ColBalanceDue' | abpLocalization }}</th>
+                  <th>{{ 'Folio:ColStatus' | abpLocalization }}</th>
+                  <th class="text-end">{{ 'Folio:ColActions' | abpLocalization }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of folios(); track item.id) {
+                  <tr
+                    [class.selected-row]="selectedFolio()?.id === item.id"
+                    (click)="openFolioDetail(item)"
+                  >
+                    <td class="fw-bold">{{ item.folioNumber }}</td>
+                    <td>
+                      <div class="fw-semibold">{{ item.bookingCode }}</div>
+                      @if (item.assignedRoomNumbers) {
+                        <div class="small text-muted">{{ item.assignedRoomNumbers }}</div>
+                      }
+                    </td>
+                    <td>
+                      <div>{{ item.guestFullName }}</div>
+                      @if (item.guestPhone) {
+                        <div class="small text-muted">{{ item.guestPhone }}</div>
+                      }
+                    </td>
+                    <td class="small">
+                      {{ item.checkInDate | bhDate }} → {{ item.checkOutDate | bhDate }}
+                    </td>
+                    <td class="text-end fw-semibold">{{ item.grandTotal | number : '1.0-0' }} ₫</td>
+                    <td class="text-end">
+                      <span
+                        class="fw-bold"
+                        [class.text-danger]="item.balanceDue > 0"
+                        [class.text-success]="item.balanceDue === 0"
+                      >
+                        {{ item.balanceDue | number : '1.0-0' }} ₫
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        class="status-pill"
+                        [class.open]="item.status === FolioStatus.Open"
+                        [class.settled]="item.status === FolioStatus.Settled"
+                        [class.void]="item.status === FolioStatus.Void"
+                      >
+                        {{ getFolioStatusKey(item.status) | abpLocalization }}
+                      </span>
+                    </td>
+                    <td class="text-end">
+                      <button
+                        type="button"
+                        class="btn-open-detail"
+                        (click)="openFolioDetail(item); $event.stopPropagation()"
+                      >
+                        {{ 'Folio:OpenDetailBtn' | abpLocalization }}
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          @if (totalPages() > 1) {
+            <div class="pagination-bar">
+              <button
+                type="button"
+                class="btn-page"
+                [disabled]="currentPage() === 0"
+                (click)="goToPage(currentPage() - 1)"
+              >
+                <i class="fa-solid fa-chevron-left"></i>
+              </button>
+              <span class="page-info">{{ currentPage() + 1 }} / {{ totalPages() }}</span>
+              <button
+                type="button"
+                class="btn-page"
+                [disabled]="currentPage() + 1 >= totalPages()"
+                (click)="goToPage(currentPage() + 1)"
+              >
+                <i class="fa-solid fa-chevron-right"></i>
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Slide-over Detail Drawer -->
+    @if (selectedFolio(); as detail) {
+      <div class="folio-drawer-backdrop" (click)="closeDetail()">
+        <aside class="folio-detail-panel" (click)="$event.stopPropagation()">
+          @if (isDetailLoading()) {
+            <div class="loading-box">
+              <bh-loading-spinner></bh-loading-spinner>
+            </div>
+          } @else {
+          <div class="detail-header">
+            <div>
+              <div class="detail-folio-number">{{ detail.folioNumber }}</div>
+              <div class="detail-meta">
+                {{ detail.bookingCode }} · {{ detail.guestFullName }}
+                @if (detail.assignedRoomNumbers) {
+                  <span> · {{ detail.assignedRoomNumbers }}</span>
+                }
+              </div>
+            </div>
+            <button type="button" class="btn-close-detail" (click)="closeDetail()">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+
+          <!-- Summary Cards -->
+          <div class="summary-grid">
+            <div class="summary-card">
+              <span class="summary-label">{{ 'Folio:ColGrandTotal' | abpLocalization }}</span>
+              <span class="summary-value">{{ detail.grandTotal | number : '1.0-0' }} ₫</span>
+            </div>
+            <div class="summary-card">
+              <span class="summary-label">{{ 'Folio:ColPaidTotal' | abpLocalization }}</span>
+              <span class="summary-value text-success">{{ detail.paidTotal | number : '1.0-0' }} ₫</span>
+            </div>
+            <div class="summary-card">
+              <span class="summary-label">{{ 'Folio:ColBalanceDue' | abpLocalization }}</span>
+              <span class="summary-value" [class.text-danger]="detail.balanceDue > 0">
+                {{ detail.balanceDue | number : '1.0-0' }} ₫
+              </span>
+            </div>
+            @if (detail.overpaidAmount > 0) {
+              <div class="summary-card highlight-overpaid">
+                <span class="summary-label">{{ 'Folio:OverpaidLabel' | abpLocalization }}</span>
+                <span class="summary-value text-success">
+                  {{ detail.overpaidAmount | number : '1.0-0' }} ₫
+                </span>
+              </div>
+            }
+          </div>
+
+          <!-- Action Toolbar -->
+          <div class="detail-actions">
+            @if (detail.canAddServiceCharge) {
+              <button type="button" class="btn-frontdesk-primary" (click)="openAddServiceModal()">
+                <i class="fa-solid fa-plus me-1"></i>
+                {{ 'Folio:AddServiceBtn' | abpLocalization }}
+              </button>
+            }
+            @if (detail.balanceDue > 0 && detail.status !== FolioStatus.Void) {
+              <button type="button" class="btn-frontdesk-dark" (click)="openSettleModal()">
+                <i class="fa-solid fa-money-bill-wave me-1"></i>
+                {{ 'Folio:SettleBtn' | abpLocalization }}
+              </button>
+            }
+            @if (detail.overpaidAmount > 0) {
+              <button type="button" class="btn-refund" (click)="openRefundModal()">
+                <i class="fa-solid fa-rotate-left me-1"></i>
+                {{ 'Folio:RefundBtn' | abpLocalization }}
+              </button>
+            }
+            @if (detail.status === FolioStatus.Open) {
+              <button type="button" class="btn-outline" (click)="openAdjustmentModal()">
+                <i class="fa-solid fa-sliders me-1"></i>
+                {{ 'Folio:AdjustmentBtn' | abpLocalization }}
+              </button>
+            }
+            <button type="button" class="btn-outline" (click)="isPrintModalOpen.set(true)">
+              <i class="fa-solid fa-print me-1"></i>
+              {{ 'Folio:PrintInvoiceBtn' | abpLocalization }}
+            </button>
+          </div>
+
+          <!-- Pending Approvals Notice -->
+          @if (detail.pendingApprovals.length > 0) {
+            <div class="pending-approvals-box">
+              <div class="pending-title">
+                <i class="fa-solid fa-clock me-1"></i>
+                {{ 'Folio:PendingApprovalsTitle' | abpLocalization }} ({{ detail.pendingApprovals.length }})
+              </div>
+              @for (pa of detail.pendingApprovals; track pa.id) {
+                <div class="pending-row">
+                  <span>{{ pa.reason }}</span>
+                  @if (pa.amount) {
+                    <strong>{{ pa.amount | number : '1.0-0' }} ₫</strong>
+                  }
+                </div>
+              }
+            </div>
+          }
+
+          <!-- Charges Ledger -->
+          <div class="section-block">
+            <h4 class="section-title">{{ 'Folio:ChargesSectionTitle' | abpLocalization }}</h4>
+            <div class="table-responsive">
+              <table class="ledger-table">
+                <thead>
+                  <tr>
+                    <th>{{ 'Folio:ColServiceDate' | abpLocalization }}</th>
+                    <th>{{ 'Folio:ColDescription' | abpLocalization }}</th>
+                    <th class="text-center">{{ 'Folio:ColQuantity' | abpLocalization }}</th>
+                    <th class="text-end">{{ 'Folio:ColAmount' | abpLocalization }}</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of detail.lineItems; track line.id) {
+                    <tr [class.line-voided]="line.isVoided">
+                      <td class="small">{{ line.serviceDate | bhDate }}</td>
+                      <td>
+                        <div class="fw-semibold">{{ getLineDescription(line) }}</div>
+                        <div class="small text-muted">
+                          {{ getLineTypeKey(line.itemType) | abpLocalization }}
+                          @if (line.isVoided) {
+                            <span class="void-badge ms-1">{{ 'Folio:VoidedBadge' | abpLocalization }}</span>
+                          }
+                        </div>
+                        @if (line.internalNotes) {
+                          <div class="small text-muted fst-italic">{{ line.internalNotes }}</div>
+                        }
+                      </td>
+                      <td class="text-center">{{ line.quantity }}</td>
+                      <td class="text-end fw-semibold">{{ line.amount | number : '1.0-0' }} ₫</td>
+                      <td class="text-end">
+                        @if (
+                          !line.isVoided &&
+                          line.itemType === FolioLineItemType.ServiceCharge &&
+                          detail.status === FolioStatus.Open
+                        ) {
+                          <button
+                            type="button"
+                            class="btn-void-icon"
+                            (click)="openVoidModal(line)"
+                            [title]="'Folio:VoidLineBtn' | abpLocalization"
+                          >
+                            <i class="fa-solid fa-ban"></i>
+                          </button>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Payments History -->
+          <div class="section-block">
+            <h4 class="section-title">{{ 'Folio:PaymentsSectionTitle' | abpLocalization }}</h4>
+            @if (detail.payments.length === 0) {
+              <p class="small text-muted mb-0">{{ 'Folio:NoPaymentsYet' | abpLocalization }}</p>
+            } @else {
+              <div class="payments-list">
+                @for (p of detail.payments; track p.id) {
+                  <div class="payment-row">
+                    <div>
+                      <div class="fw-semibold">{{ p.transactionCode }}</div>
+                      <div class="small text-muted">
+                        {{ getPaymentMethodKey(p.method) | abpLocalization }} ·
+                        {{ (p.paidAt || p.creationTime) | bhDate : 'datetime' }}
+                      </div>
+                    </div>
+                    <div class="text-end">
+                      <div class="fw-bold" [class.text-danger]="p.status === 5" [class.text-success]="p.status === 2">
+                        {{ p.status === 5 ? '-' : '+' }}{{ p.amount | number : '1.0-0' }} ₫
+                      </div>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          }
+        </aside>
+      </div>
+    }
+  </div>
+</div>
+
+<!-- Add Service Modal -->
+<bh-modal
+  [isOpen]="isAddServiceModalOpen()"
+  [title]="'Folio:AddServiceModalTitle' | abpLocalization"
+  (closed)="isAddServiceModalOpen.set(false)"
+  size="md"
+>
+  <div class="modal-stack">
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'Folio:SelectServiceLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <bh-searchable-select
+        [options]="activeServiceOptions()"
+        [(ngModel)]="selectedExtraServiceId"
+        [searchable]="true"
+        [clearable]="false"
+      ></bh-searchable-select>
+    </div>
+
+    <div class="two-col">
+      <div class="form-group">
+        <label class="form-label">
+          {{ 'Folio:QuantityLabel' | abpLocalization }} <span class="text-danger">*</span>
+        </label>
+        <input type="number" class="form-control" [(ngModel)]="addServiceQuantity" min="1" max="99" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">{{ 'Folio:ServiceDateLabel' | abpLocalization }}</label>
+        <bh-date-input [(ngModel)]="addServiceDate"></bh-date-input>
+      </div>
+    </div>
+
+    <div class="estimate-box">
+      <span>{{ 'Folio:EstimatedAmountLabel' | abpLocalization }}</span>
+      <strong>{{ getEstimatedServiceAmount() | number : '1.0-0' }} ₫</strong>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">{{ 'Folio:InternalNotesLabel' | abpLocalization }}</label>
+      <textarea class="form-control" rows="2" [(ngModel)]="addServiceNotes" maxlength="500"></textarea>
+    </div>
+  </div>
+
+  <div modal-footer class="modal-footer-actions">
+    <button type="button" class="btn-outline" (click)="isAddServiceModalOpen.set(false)">
+      {{ 'Common:Cancel' | abpLocalization }}
+    </button>
+    <button type="button" class="btn-frontdesk-primary" [disabled]="isSubmitting()" (click)="submitAddService()">
+      {{ 'Common:Save' | abpLocalization }}
+    </button>
+  </div>
+</bh-modal>
+
+<!-- Void Line Item Modal -->
+<bh-modal
+  [isOpen]="isVoidModalOpen()"
+  [title]="'Folio:VoidModalTitle' | abpLocalization"
+  (closed)="isVoidModalOpen.set(false)"
+  size="sm"
+>
+  <div class="modal-stack">
+    @if (voidTargetLine(); as line) {
+      <div class="estimate-box">
+        <span>{{ getLineDescription(line) }}</span>
+        <strong>{{ line.amount | number : '1.0-0' }} ₫</strong>
+      </div>
+    }
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'Folio:ReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <textarea class="form-control" rows="3" [(ngModel)]="voidReason" maxlength="500"></textarea>
+    </div>
+  </div>
+
+  <div modal-footer class="modal-footer-actions">
+    <button type="button" class="btn-outline" (click)="isVoidModalOpen.set(false)">
+      {{ 'Common:Cancel' | abpLocalization }}
+    </button>
+    <button type="button" class="btn-frontdesk-dark" [disabled]="isSubmitting()" (click)="submitVoidLine()">
+      {{ 'Common:Confirm' | abpLocalization }}
+    </button>
+  </div>
+</bh-modal>
+
+<!-- Request Adjustment Modal -->
+<bh-modal
+  [isOpen]="isAdjustmentModalOpen()"
+  [title]="'Folio:AdjustmentModalTitle' | abpLocalization"
+  (closed)="isAdjustmentModalOpen.set(false)"
+  size="sm"
+>
+  <div class="modal-stack">
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'Folio:AdjustmentAmountLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <input type="number" class="form-control" [(ngModel)]="adjustmentAmount" min="1000" step="1000" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'Folio:ReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <textarea class="form-control" rows="3" [(ngModel)]="adjustmentReason" maxlength="500"></textarea>
+    </div>
+  </div>
+
+  <div modal-footer class="modal-footer-actions">
+    <button type="button" class="btn-outline" (click)="isAdjustmentModalOpen.set(false)">
+      {{ 'Common:Cancel' | abpLocalization }}
+    </button>
+    <button type="button" class="btn-frontdesk-dark" [disabled]="isSubmitting()" (click)="submitAdjustment()">
+      {{ 'Common:Confirm' | abpLocalization }}
+    </button>
+  </div>
+</bh-modal>
+
+<!-- Settle Payment Modal -->
+<bh-modal
+  [isOpen]="isSettleModalOpen()"
+  [title]="'Folio:SettleModalTitle' | abpLocalization"
+  (closed)="isSettleModalOpen.set(false)"
+  size="sm"
+>
+  <div class="modal-stack">
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'Folio:PaymentMethodLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <bh-searchable-select
+        [options]="paymentMethodOptions()"
+        [(ngModel)]="settleMethod"
+        [searchable]="false"
+        [clearable]="false"
+      ></bh-searchable-select>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'Folio:PaymentAmountLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <input type="number" class="form-control" [(ngModel)]="settleAmount" min="1000" step="1000" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">{{ 'Folio:ReferenceCodeLabel' | abpLocalization }}</label>
+      <input type="text" class="form-control" [(ngModel)]="settleReference" maxlength="128" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">{{ 'Folio:InternalNotesLabel' | abpLocalization }}</label>
+      <textarea class="form-control" rows="2" [(ngModel)]="settleNotes" maxlength="500"></textarea>
+    </div>
+  </div>
+
+  <div modal-footer class="modal-footer-actions">
+    <button type="button" class="btn-outline" (click)="isSettleModalOpen.set(false)">
+      {{ 'Common:Cancel' | abpLocalization }}
+    </button>
+    <button type="button" class="btn-frontdesk-primary" [disabled]="isSubmitting()" (click)="submitSettlePayment()">
+      {{ 'Common:Confirm' | abpLocalization }}
+    </button>
+  </div>
+</bh-modal>
+
+<!-- Record Refund Modal -->
+<bh-modal
+  [isOpen]="isRefundModalOpen()"
+  [title]="'Folio:RefundModalTitle' | abpLocalization"
+  (closed)="isRefundModalOpen.set(false)"
+  size="sm"
+>
+  <div class="modal-stack">
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'Folio:PaymentMethodLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <bh-searchable-select
+        [options]="paymentMethodOptions()"
+        [(ngModel)]="refundMethod"
+        [searchable]="false"
+        [clearable]="false"
+      ></bh-searchable-select>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'Folio:PaymentAmountLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <input type="number" class="form-control" [(ngModel)]="refundAmount" min="1000" step="1000" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">{{ 'Folio:ReferenceCodeLabel' | abpLocalization }}</label>
+      <input type="text" class="form-control" [(ngModel)]="refundReference" maxlength="128" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'Folio:ReasonLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <textarea class="form-control" rows="2" [(ngModel)]="refundReason" maxlength="500"></textarea>
+    </div>
+  </div>
+
+  <div modal-footer class="modal-footer-actions">
+    <button type="button" class="btn-outline" (click)="isRefundModalOpen.set(false)">
+      {{ 'Common:Cancel' | abpLocalization }}
+    </button>
+    <button type="button" class="btn-refund" [disabled]="isSubmitting()" (click)="submitRefund()">
+      {{ 'Common:Confirm' | abpLocalization }}
+    </button>
+  </div>
+</bh-modal>
+
+<!-- Print Invoice Modal -->
+<bh-folio-invoice-print-modal
+  [isOpen]="isPrintModalOpen()"
+  [folio]="selectedFolio()"
+  (closed)="isPrintModalOpen.set(false)"
+></bh-folio-invoice-print-modal>

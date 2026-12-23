@@ -285,7 +285,8 @@ Là Quản trị viên Tenant, tôi muốn xem và cập nhật hồ sơ thông 
 - **FR-005**: Hệ thống PHẢI bảo đảm tính duy nhất của `HotelCode` trong phạm vi từng Tenant (`TenantId`).
 - **FR-006**: Hệ thống PHẢI cho phép Tenant Admin cập nhật trạng thái hoạt động cơ sở theo 2 quy trình chuẩn:
   - *Tạm ngừng định kỳ (Scheduled Suspension)*: Bắt buộc đặt lịch trước tối thiểu 1 tháng ($\ge 30$ ngày), tự động kích hoạt mốc dừng nhận đặt phòng (cutoff) dựa theo cấu hình của cơ sở (`BookingCutoffDays`).
-  - *Tạm ngừng khẩn cấp (Emergency Suspension)*: Bắt buộc nhập lý do chi tiết; hệ thống tự động gửi thông báo đến toàn bộ khách hàng có booking bị ảnh hưởng và gửi thông báo khẩn cấp đến đội ngũ nhân sự để kích hoạt quy trình hỗ trợ đổi khách sạn trong chuỗi hoặc hoàn tiền theo chính sách.
+  - *Tạm ngừng khẩn cấp (Emergency Suspension)*: Bắt buộc nhập lý do chi tiết ($\ge 20$ ký tự).
+  - *Đếm & xử lý đơn bị ảnh hưởng (B4)*: Khi tạm ngừng cơ sở (`Scheduled` hoặc `Emergency`), máy chủ PHẢI **đếm chính xác số lượng đơn đang chiếm phòng (`PendingConfirmation`, `PendingPayment`, `Confirmed`, `CheckedIn`) có khoảng lưu trú giao cắt với `[StartDate, EndDate]`** (hoặc `CheckOutDate > StartDate` nếu chưa xác định `EndDate`), lưu vào `HotelSuspensionRecord.AffectedBookingsCount` và trả về trong `HotelSuspensionResultDto`. Khách sạn ngừng nhận đơn mới ngay lập tức trên Cổng Khách hàng; các đơn bị ảnh hưởng được xử lý đổi cơ sở trong chuỗi hoặc hủy hoàn **100%** số tiền đã thanh toán (do lỗi từ phía khách sạn, không tính phạt khách).
   - *Kích hoạt lại (`Activate`)*: Cho phép Tenant Admin mở lại cơ sở hoạt động bình thường khi hoàn thành bảo trì hoặc khắc phục xong sự cố.
 - **FR-007**: Hệ thống PHẢI hỗ trợ phân công một hoặc nhiều `HotelManager` quản lý cơ sở khách sạn trực tiếp từ màn hình quản lý khách sạn hoặc chi tiết khách sạn.
 
@@ -318,9 +319,9 @@ Là Quản trị viên Tenant, tôi muốn xem và cập nhật hồ sơ thông 
 
 ### Phân Hệ 7: Cấu Hình Tổ Chức (Organization Settings)
 - **FR-027**: Hệ thống PHẢI cho phép Tenant Admin xem và cập nhật hồ sơ tổ chức: Tên chuỗi/doanh nghiệp, Logo thương hiệu, Địa chỉ trụ sở chính, Thông tin liên hệ (Email, Hotline, Website).
-- **FR-028**: Hệ thống PHẢI cho phép Tenant Admin cấu hình các quy chuẩn vận hành chung của chuỗi bao gồm Giờ Check-in/Check-out chuẩn và Chính sách hoàn/hủy phòng. Hệ thống áp dụng cơ chế phân cấp linh hoạt (Hybrid):
-  - *Khung giờ Check-in/Check-out*: Áp dụng làm giá trị mặc định cho toàn chuỗi, nhưng cho phép từng cơ sở khách sạn tùy biến ghi đè (Override) để phù hợp với đặc thù vận hành tại địa phương.
-  - *Chính sách Hoàn/Hủy phòng (Cancellation Policy)*: Bắt buộc áp dụng đồng nhất 100% trên toàn bộ các cơ sở trực thuộc chuỗi của Tenant; các cơ sở chi nhánh không được phép tự ý thay đổi chính sách này.
+- **FR-028**: Hệ thống PHẢI cho phép Tenant Admin cấu hình các quy chuẩn vận hành chung của chuỗi bao gồm Giờ Check-in/Check-out chuẩn và giá trị mặc định cho Chính sách hoàn/hủy phòng. Hệ thống áp dụng cơ chế phân cấp linh hoạt (Hybrid):
+  - *Khung giờ Check-in/Check-out (B5)*: Khi tạo mới cơ sở khách sạn (`HotelAppService.CreateAsync`), nếu không nhập giờ riêng thì hệ thống tự động kế thừa `DefaultCheckInTime` / `DefaultCheckOutTime` từ `TenantOrganizationProfile` của chuỗi (fallback `14:00` / `12:00` nếu chưa cấu hình). Khi Tenant Admin thay đổi giờ mặc định của tổ chức về sau, **thay đổi chỉ áp dụng cho các cơ sở tạo mới — không tự động ghi đè giờ đang vận hành của các cơ sở hiện hữu** (mỗi cơ sở giữ quyền tùy biến riêng).
+  - *Chính sách Hoàn/Hủy phòng (Cancellation Policy)*: **Gói giá (`RatePlan` — Spec 009)** là nguồn chân lý duy nhất quy định `IsRefundable` và `CancellationCutoffHours` cho từng đơn đặt phòng; cấu hình chính sách hủy ở cấp tổ chức chuỗi chỉ đóng vai trò giá trị mặc định gợi ý khi Tenant Admin tạo gói giá mới.
 
 ---
 

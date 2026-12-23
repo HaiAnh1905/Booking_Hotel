@@ -161,6 +161,8 @@ public class FrontdeskGuestAppService : FrontdeskAppServiceBase, IFrontdeskGuest
 
         await CurrentUnitOfWork!.SaveChangesAsync();
 
+        await PublishHotelRealtimeAsync(input.HotelId, BookingHotel.Realtime.RealtimeEventType.GuestProfileUpdated, BookingHotel.Realtime.RealtimeModules.Guests, null, "Updated");
+
         var latest = targets.OrderByDescending(b => b.CheckInDate).First();
         var newGuestKey = _stayDomainService.NormalizeGuestKey(latest.GuestId, latest.GuestPhone, latest.Id);
         return await BuildGuestDetailAsync(input.HotelId, newGuestKey, matched.OrderByDescending(b => b.CheckInDate).ToList());

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using BookingHotel.Bookings;
 using BookingHotel.Hotels;
 using BookingHotel.PublicHotels.Dtos;
+using BookingHotel.Reviews;
 using BookingHotel.Rooms;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
@@ -33,6 +34,7 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
     private readonly IRepository<Booking, Guid> _bookingRepository;
     private readonly IRepository<RoomAssignment, Guid> _roomAssignmentRepository;
     private readonly PublicHotelDiscoveryDomainService _discoveryDomainService;
+    private readonly IRepository<Review, Guid>? _reviewRepository;
 
     public PublicHotelAppService(
         IRepository<Tenant, Guid> tenantRepository,
@@ -46,7 +48,8 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
         IRepository<RoomPriceOverride, Guid> priceOverrideRepository,
         IRepository<Booking, Guid> bookingRepository,
         IRepository<RoomAssignment, Guid> roomAssignmentRepository,
-        PublicHotelDiscoveryDomainService discoveryDomainService)
+        PublicHotelDiscoveryDomainService discoveryDomainService,
+        IRepository<Review, Guid>? reviewRepository = null)
     {
         _tenantRepository = tenantRepository;
         _hotelRepository = hotelRepository;
@@ -60,6 +63,7 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
         _bookingRepository = bookingRepository;
         _roomAssignmentRepository = roomAssignmentRepository;
         _discoveryDomainService = discoveryDomainService;
+        _reviewRepository = reviewRepository;
     }
 
     public async Task<PublicFeaturedHotelsDto> GetFeaturedAsync(int maxCount = 6)
@@ -147,8 +151,21 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
         {
             var operatingHotels = await GetActiveOperatingHotelsAsync();
             var availableCities = ExtractSortedCities(operatingHotels);
+            var availableAmenities = operatingHotels
+                .SelectMany(h => _discoveryDomainService.ParseAmenitiesJson(h.GetProperty<string>("AmenitiesJson")))
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Select(a => a.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(a => a, StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
             IEnumerable<Hotel> candidateHotels = operatingHotels;
+
+            if (input.HotelIds != null)
+            {
+                var idSet = new HashSet<Guid>(input.HotelIds);
+                candidateHotels = candidateHotels.Where(h => idSet.Contains(h.Id));
+            }
 
             if (!string.IsNullOrWhiteSpace(input.Keyword))
             {
@@ -167,17 +184,46 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                     string.Equals(h.City.Trim(), cityFilter, StringComparison.OrdinalIgnoreCase));
             }
 
-            if (input.MinStarRating.HasValue)
+            var preStarCandidates = candidateHotels.ToList();
+            var starFacetCounts = new Dictionary<int, int>
             {
-                candidateHotels = candidateHotels.Where(h => h.StarRating >= input.MinStarRating.Value);
+                [5] = 0,
+                [4] = 0,
+                [3] = 0,
+                [2] = 0,
+                [1] = 0
+            };
+            foreach (var h in preStarCandidates)
+            {
+                var star = Math.Clamp(h.StarRating, 1, 5);
+                starFacetCounts[star] = starFacetCounts.GetValueOrDefault(star) + 1;
             }
 
-            if (input.MaxStarRating.HasValue)
+            IEnumerable<Hotel> starFiltered = preStarCandidates;
+            var requestedStars = input.StarRatings?
+                .Where(s => s >= 1 && s <= 5)
+                .Distinct()
+                .ToList();
+
+            if (requestedStars != null && requestedStars.Count > 0)
             {
-                candidateHotels = candidateHotels.Where(h => h.StarRating <= input.MaxStarRating.Value);
+                var starSet = new HashSet<int>(requestedStars);
+                starFiltered = starFiltered.Where(h => starSet.Contains(h.StarRating));
+            }
+            else
+            {
+                if (input.MinStarRating.HasValue)
+                {
+                    starFiltered = starFiltered.Where(h => h.StarRating >= input.MinStarRating.Value);
+                }
+
+                if (input.MaxStarRating.HasValue)
+                {
+                    starFiltered = starFiltered.Where(h => h.StarRating <= input.MaxStarRating.Value);
+                }
             }
 
-            var filteredHotels = candidateHotels.ToList();
+            var filteredHotels = starFiltered.ToList();
             if (filteredHotels.Count == 0)
             {
                 return new PublicHotelListResultDto
@@ -189,26 +235,57 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                     Nights = stayWindow.Nights,
                     Guests = stayWindow.Guests,
                     Rooms = stayWindow.Rooms,
-                    AvailableCities = availableCities
+                    AvailableCities = availableCities,
+                    AvailableAmenities = availableAmenities,
+                    StarFacetCounts = starFacetCounts
                 };
             }
 
             var summaries = await BuildHotelSummariesAsync(filteredHotels, stayWindow);
 
-            IEnumerable<PublicHotelSummaryDto> priceFiltered = summaries;
+            IEnumerable<PublicHotelSummaryDto> postFiltered = summaries;
             if (input.MinPrice.HasValue)
             {
-                priceFiltered = priceFiltered.Where(h =>
+                postFiltered = postFiltered.Where(h =>
                     h.StartingNightlyPrice.HasValue && h.StartingNightlyPrice.Value >= input.MinPrice.Value);
             }
 
             if (input.MaxPrice.HasValue)
             {
-                priceFiltered = priceFiltered.Where(h =>
+                postFiltered = postFiltered.Where(h =>
                     h.StartingNightlyPrice.HasValue && h.StartingNightlyPrice.Value <= input.MaxPrice.Value);
             }
 
-            var sorted = ApplySorting(priceFiltered, input.SortBy).ToList();
+            var requestedAmenities = input.Amenities?
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Select(a => a.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (requestedAmenities != null && requestedAmenities.Count > 0)
+            {
+                postFiltered = postFiltered.Where(h =>
+                {
+                    var hotelAmenitySet = new HashSet<string>(h.Amenities, StringComparer.OrdinalIgnoreCase);
+                    return requestedAmenities.All(req => hotelAmenitySet.Contains(req));
+                });
+            }
+
+            if (input.FreeCancellationOnly == true)
+            {
+                postFiltered = postFiltered.Where(h => h.HasFreeCancellation);
+            }
+
+            if (input.BreakfastIncludedOnly == true)
+            {
+                postFiltered = postFiltered.Where(h => h.HasBreakfastIncluded);
+            }
+
+            if (input.PayAtHotelOnly == true)
+            {
+                postFiltered = postFiltered.Where(h => h.HasPayAtHotel);
+            }
+
+            var sorted = ApplySorting(postFiltered, input.SortBy).ToList();
             var totalCount = sorted.Count;
             var pagedItems = sorted.Skip(skipCount).Take(maxResultCount).ToList();
 
@@ -221,7 +298,9 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                 Nights = stayWindow.Nights,
                 Guests = stayWindow.Guests,
                 Rooms = stayWindow.Rooms,
-                AvailableCities = availableCities
+                AvailableCities = availableCities,
+                AvailableAmenities = availableAmenities,
+                StarFacetCounts = starFacetCounts
             };
         }
     }
@@ -266,10 +345,7 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
 
             var activeBookings = await _bookingRepository.GetListAsync(b =>
                 b.HotelId == hotel.Id &&
-                (b.BookingStatus == BookingStatus.PendingConfirmation ||
-                 b.BookingStatus == BookingStatus.PendingPayment ||
-                 b.BookingStatus == BookingStatus.Confirmed ||
-                 b.BookingStatus == BookingStatus.CheckedIn) &&
+                BookingStatusExtensions.InventoryOccupyingStatuses.Contains(b.BookingStatus) &&
                 b.CheckInDate < stayWindow.CheckOutDate &&
                 b.CheckOutDate > stayWindow.CheckInDate);
 
@@ -305,11 +381,6 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                     activeBookings,
                     activeAssignments);
 
-                if (availability.IsCapacitySufficient)
-                {
-                    totalAvailableRoomCount += availability.AvailableRoomCount;
-                }
-
                 var quotes = _discoveryDomainService.BuildRatePlanQuotes(
                     hotel.TenantId,
                     rt,
@@ -318,6 +389,17 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                     masterRatePlans,
                     hotelRatePlans,
                     priceOverrides);
+
+                // RM-031 Q1: Ẩn hạng phòng chưa có gói giá mở bán phù hợp khỏi danh sách đặt công khai.
+                if (quotes.Count == 0)
+                {
+                    continue;
+                }
+
+                if (availability.IsCapacitySufficient)
+                {
+                    totalAvailableRoomCount += availability.AvailableRoomCount;
+                }
 
                 allHotelQuotes.AddRange(quotes);
 
@@ -467,10 +549,39 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
         var activeTenantIds = new HashSet<Guid>(
             await AsyncExecuter.ToListAsync(tenantQuery.Select(t => t.Id)));
 
+        var roomQuery = await _roomRepository.GetQueryableAsync();
+        var activeRoomTypePairs = await AsyncExecuter.ToListAsync(
+            roomQuery
+                .Where(r => r.IsActive && r.OperationalStatus == RoomOperationalStatus.Active)
+                .Select(r => new { r.HotelId, r.RoomTypeId })
+                .Distinct());
+
+        var activeHotelPlanQuery = await _hotelRatePlanRepository.GetQueryableAsync();
+        var ratePlanQuery = await _ratePlanRepository.GetQueryableAsync();
+        var activeRatePlanIds = new HashSet<Guid>(
+            await AsyncExecuter.ToListAsync(ratePlanQuery.Select(rp => rp.Id)));
+
+        var activeLinkedPairs = await AsyncExecuter.ToListAsync(
+            activeHotelPlanQuery
+                .Where(hp => hp.IsActive)
+                .Select(hp => new { hp.HotelId, hp.RoomTypeId, hp.RatePlanId }));
+
+        var sellableRoomTypesByHotel = new HashSet<(Guid HotelId, Guid RoomTypeId)>(
+            activeLinkedPairs
+                .Where(hp => activeRatePlanIds.Contains(hp.RatePlanId))
+                .Select(hp => (hp.HotelId, hp.RoomTypeId)));
+
+        var sellableHotelIds = new HashSet<Guid>(
+            activeRoomTypePairs
+                .Where(p => sellableRoomTypesByHotel.Contains((p.HotelId, p.RoomTypeId)))
+                .Select(p => p.HotelId));
+
         var hotels = await _hotelRepository.GetListAsync(h => h.Status == HotelStatus.Operating);
 
         return hotels
-            .Where(h => !h.TenantId.HasValue || activeTenantIds.Contains(h.TenantId.Value))
+            .Where(h =>
+                (!h.TenantId.HasValue || activeTenantIds.Contains(h.TenantId.Value)) &&
+                sellableHotelIds.Contains(h.Id))
             .ToList();
     }
 
@@ -498,10 +609,7 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
 
         var allActiveBookings = await _bookingRepository.GetListAsync(b =>
             hotelIds.Contains(b.HotelId) &&
-            (b.BookingStatus == BookingStatus.PendingConfirmation ||
-             b.BookingStatus == BookingStatus.PendingPayment ||
-             b.BookingStatus == BookingStatus.Confirmed ||
-             b.BookingStatus == BookingStatus.CheckedIn) &&
+            BookingStatusExtensions.InventoryOccupyingStatuses.Contains(b.BookingStatus) &&
             b.CheckInDate < stayWindow.CheckOutDate &&
             b.CheckOutDate > stayWindow.CheckInDate);
 
@@ -524,14 +632,32 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             o.StartDate <= stayWindow.CheckOutDate &&
             o.EndDate >= stayWindow.CheckInDate);
 
-        var thumbnailByHotel = allHotelImages
-            .GroupBy(img => img.HotelId)
-            .ToDictionary(
-                g => g.Key,
-                g => g.OrderByDescending(i => i.IsPrimary)
-                    .ThenBy(i => i.SortOrder)
-                    .ThenBy(i => i.CreationTime)
-                    .First().Url);
+        // RM-033 + RM-036: Batch query real visible reviews (Zero N+1)
+        var reviewStatsByHotel = new Dictionary<Guid, (double AverageScore, int Count)>();
+        if (_reviewRepository != null && hotelIds.Count > 0)
+        {
+            var visibleReviews = await _reviewRepository.GetListAsync(r =>
+                hotelIds.Contains(r.HotelId) && !r.IsHidden);
+
+            foreach (var grp in visibleReviews.GroupBy(r => r.HotelId))
+            {
+                var count = grp.Count();
+                if (count > 0)
+                {
+                    var avg = Math.Round(grp.Average(r => r.OverallScore), 1, MidpointRounding.AwayFromZero);
+                    reviewStatsByHotel[grp.Key] = (avg, count);
+                }
+            }
+        }
+
+        var imagesByHotel = allHotelImages.GroupBy(img => img.HotelId).ToDictionary(g => g.Key, g => g.ToList());
+        var thumbnailByHotel = imagesByHotel.ToDictionary(
+            kv => kv.Key,
+            kv => kv.Value
+                .OrderByDescending(i => i.IsPrimary)
+                .ThenBy(i => i.SortOrder)
+                .ThenBy(i => i.CreationTime)
+                .First().Url);
         var roomTypesByHotel = allRoomTypes.GroupBy(rt => rt.HotelId).ToDictionary(g => g.Key, g => g.ToList());
         var roomsByHotel = allRooms.GroupBy(r => r.HotelId).ToDictionary(g => g.Key, g => g.ToList());
         var closuresByHotel = allClosures.GroupBy(c => c.HotelId).ToDictionary(g => g.Key, g => g.ToList());
@@ -557,6 +683,8 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             var hotelOverrides = overridesByHotel.GetValueOrDefault(hotel.Id) ?? new List<RoomPriceOverride>();
 
             var allQuotes = new List<PublicRatePlanQuoteResult>();
+            var quotedRoomPairs = new List<(RoomType RoomType, PublicRatePlanQuoteResult Quote)>();
+            var roomPreviews = new List<PublicHotelRoomPreviewDto>();
             var availableRoomCount = 0;
             var totalAvailableCapacity = 0;
             var hasUnblockedPositiveQuoteOnAvailableRoom = false;
@@ -581,6 +709,12 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                     hotelPlans,
                     hotelOverrides);
 
+                // RM-031 Q1: Chỉ tính phòng trống & giá khởi điểm từ các hạng phòng có gói giá mở bán tường minh.
+                if (quotes.Count == 0)
+                {
+                    continue;
+                }
+
                 if (availability.IsCapacitySufficient && availability.AvailableRoomCount > 0)
                 {
                     availableRoomCount += availability.AvailableRoomCount;
@@ -593,15 +727,66 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                 }
 
                 allQuotes.AddRange(quotes);
+                foreach (var q in quotes)
+                {
+                    quotedRoomPairs.Add((rt, q));
+                }
+
+                var bedTypes = rtRooms
+                    .Where(r => r.IsActive && !string.IsNullOrWhiteSpace(r.BedType))
+                    .Select(r => r.BedType!.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Take(2)
+                    .ToList();
+
+                roomPreviews.Add(new PublicHotelRoomPreviewDto
+                {
+                    RoomTypeId = rt.Id,
+                    RoomTypeName = rt.Name,
+                    BedTypeSummary = bedTypes.Count > 0 ? string.Join(" / ", bedTypes) : null,
+                    MaxOccupancy = rt.MaxOccupancy,
+                    SizeSquareMeters = rt.SizeSquareMeters,
+                    AvailableRoomCount = availability.AvailableRoomCount,
+                    StartingNightlyPrice = _discoveryDomainService.ComputeStartingNightlyPrice(quotes)
+                });
             }
 
-            var startingPrice = _discoveryDomainService.ComputeStartingNightlyPrice(allQuotes);
+            var bestPair = quotedRoomPairs
+                .Where(p => p.Quote.IsAvailableForSelection && p.Quote.AverageNightlyPrice > 0m)
+                .OrderBy(p => p.Quote.AverageNightlyPrice)
+                .ThenBy(p => p.Quote.TotalPayableAmount)
+                .FirstOrDefault();
+
+            if (bestPair.Quote == null)
+            {
+                bestPair = quotedRoomPairs
+                    .Where(p => p.Quote.AverageNightlyPrice > 0m)
+                    .OrderBy(p => p.Quote.AverageNightlyPrice)
+                    .ThenBy(p => p.Quote.TotalPayableAmount)
+                    .FirstOrDefault();
+            }
+
+            var startingPrice = bestPair.Quote?.AverageNightlyPrice
+                ?? _discoveryDomainService.ComputeStartingNightlyPrice(allQuotes);
+            var startingTotalStayPrice = bestPair.Quote?.TotalPayableAmount;
+            var cheapestRoomTypeName = bestPair.RoomType?.Name;
+            var isTaxAndFeeIncluded = bestPair.Quote?.IsTaxAndFeeIncluded ?? true;
+
             var hasBookableRooms =
                 availableRoomCount >= stayWindow.Rooms &&
                 totalAvailableCapacity >= stayWindow.Guests &&
                 hasUnblockedPositiveQuoteOnAvailableRoom;
             var description = hotel.GetProperty<string>("Description");
             var amenitiesJson = hotel.GetProperty<string>("AmenitiesJson");
+            var fullAmenities = _discoveryDomainService.ParseAmenitiesJson(amenitiesJson);
+            var hasReviewStats = reviewStatsByHotel.TryGetValue(hotel.Id, out var revStats);
+
+            var topRoomPreviews = roomPreviews
+                .OrderByDescending(rp => rp.AvailableRoomCount > 0)
+                .ThenBy(rp => rp.StartingNightlyPrice ?? decimal.MaxValue)
+                .ThenBy(rp => rp.RoomTypeName, StringComparer.OrdinalIgnoreCase)
+                .Take(3)
+                .ToList();
 
             result.Add(new PublicHotelSummaryDto
             {
@@ -612,12 +797,22 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                 Address = hotel.Address,
                 StarRating = hotel.StarRating,
                 ThumbnailUrl = thumbnailByHotel.GetValueOrDefault(hotel.Id),
+                PhotoCount = imagesByHotel.GetValueOrDefault(hotel.Id)?.Count ?? 0,
                 ShortDescription = _discoveryDomainService.BuildShortDescription(description),
-                Amenities = _discoveryDomainService.ParseAmenitiesJson(amenitiesJson).Take(5).ToList(),
+                Amenities = fullAmenities,
                 RoomTypeCount = rtList.Count,
                 AvailableRoomCount = availableRoomCount,
+                CheapestRoomTypeName = cheapestRoomTypeName,
                 StartingNightlyPrice = startingPrice,
-                HasBookableRooms = hasBookableRooms
+                StartingTotalStayPrice = startingTotalStayPrice,
+                IsTaxAndFeeIncluded = isTaxAndFeeIncluded,
+                HasBookableRooms = hasBookableRooms,
+                HasFreeCancellation = allQuotes.Any(q => q.IsRefundable),
+                HasBreakfastIncluded = allQuotes.Any(q => q.IncludesBreakfast),
+                HasPayAtHotel = allQuotes.Any(q => q.PaymentPolicy == PublicRatePaymentPolicy.PayAtHotel),
+                ReviewScore = hasReviewStats ? revStats.AverageScore : null,
+                ReviewCount = hasReviewStats ? revStats.Count : 0,
+                RoomPreviews = topRoomPreviews
             });
         }
 
@@ -643,6 +838,14 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             PublicHotelSortBy.StarRatingDesc => source
                 .OrderByDescending(h => h.StarRating)
                 .ThenByDescending(h => h.StartingNightlyPrice.HasValue)
+                .ThenBy(h => h.StartingNightlyPrice ?? decimal.MaxValue)
+                .ThenBy(h => h.Name, StringComparer.OrdinalIgnoreCase),
+
+            PublicHotelSortBy.ReviewScoreDesc => source
+                .OrderByDescending(h => h.ReviewCount > 0)
+                .ThenByDescending(h => h.ReviewScore ?? 0d)
+                .ThenByDescending(h => h.ReviewCount)
+                .ThenByDescending(h => h.StarRating)
                 .ThenBy(h => h.StartingNightlyPrice ?? decimal.MaxValue)
                 .ThenBy(h => h.Name, StringComparer.OrdinalIgnoreCase),
 
@@ -693,6 +896,8 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             TotalPayableAmount = q.TotalPayableAmount,
             Nights = q.Nights,
             RoomsCount = q.RoomsCount,
+            MinNights = q.MinNights,
+            MaxNights = q.MaxNights,
             IsBlockedByCta = q.IsBlockedByCta,
             IsBlockedByCtd = q.IsBlockedByCtd,
             IsAvailableForSelection = q.IsAvailableForSelection,

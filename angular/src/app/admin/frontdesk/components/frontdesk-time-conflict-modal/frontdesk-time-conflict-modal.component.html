@@ -23,27 +23,44 @@
       <div class="current-window-box">
         <span class="lbl">{{ 'Frontdesk:TimeConflictCurrentWindow' | abpLocalization }}:</span>
         <strong>
-          {{ currentCheckInDateTime | date:'dd/MM/yyyy HH:mm' }} → {{ currentCheckOutDateTime | date:'dd/MM/yyyy HH:mm' }}
+          {{ currentCheckInDateTime | bhDate:'datetime' }} → {{ currentCheckOutDateTime | bhDate:'datetime' }}
         </strong>
       </div>
 
-      <!-- Proposed Time Controls -->
+      <!-- Proposed Time Controls (Custom BhDateInput + BhTimeInput 24h) -->
       <div class="time-inputs-grid">
-        <div class="form-field">
-          <label class="form-label">{{ 'Frontdesk:TimeConflictProposedCheckIn' | abpLocalization }}</label>
-          <input
-            type="datetime-local"
-            class="form-control"
-            [ngModel]="proposedCheckInLocal()"
-            (ngModelChange)="proposedCheckInLocal.set($event)" />
+        <div class="form-field datetime-field-card">
+          <label class="form-label">
+            <i class="fa-regular fa-calendar-check me-1 text-primary"></i>
+            {{ 'Frontdesk:TimeConflictProposedCheckIn' | abpLocalization }}
+          </label>
+          <div class="datetime-split-group">
+            <bh-date-input
+              [ngModel]="proposedCheckInDate()"
+              (ngModelChange)="updateProposedCheckInDate($event)">
+            </bh-date-input>
+            <bh-time-input
+              [ngModel]="proposedCheckInTime()"
+              (ngModelChange)="updateProposedCheckInTime($event)">
+            </bh-time-input>
+          </div>
         </div>
-        <div class="form-field">
-          <label class="form-label">{{ 'Frontdesk:TimeConflictProposedCheckOut' | abpLocalization }}</label>
-          <input
-            type="datetime-local"
-            class="form-control"
-            [ngModel]="proposedCheckOutLocal()"
-            (ngModelChange)="proposedCheckOutLocal.set($event)" />
+        <div class="form-field datetime-field-card">
+          <label class="form-label">
+            <i class="fa-regular fa-calendar-xmark me-1 text-danger"></i>
+            {{ 'Frontdesk:TimeConflictProposedCheckOut' | abpLocalization }}
+          </label>
+          <div class="datetime-split-group">
+            <bh-date-input
+              [min]="proposedCheckInDate()"
+              [ngModel]="proposedCheckOutDate()"
+              (ngModelChange)="updateProposedCheckOutDate($event)">
+            </bh-date-input>
+            <bh-time-input
+              [ngModel]="proposedCheckOutTime()"
+              (ngModelChange)="updateProposedCheckOutTime($event)">
+            </bh-time-input>
+          </div>
         </div>
       </div>
 
@@ -105,7 +122,7 @@
 
             <div class="conflict-window">
               <i class="fa-regular fa-clock me-1"></i>
-              {{ c.conflictingCheckInDateTime | date:'dd/MM/yyyy HH:mm' }} → {{ c.conflictingCheckOutDateTime | date:'dd/MM/yyyy HH:mm' }}
+              {{ c.conflictingCheckInDateTime | bhDate:'datetime' }} → {{ c.conflictingCheckOutDateTime | bhDate:'datetime' }}
             </div>
 
             <div class="suggestions-box" *ngIf="c.canReassignConflictingBooking">
@@ -146,7 +163,7 @@
               </div>
             </div>
             <div class="conflict-window">
-              {{ cl.startDate | date:'dd/MM/yyyy' }} → {{ cl.endDate ? (cl.endDate | date:'dd/MM/yyyy') : '∞' }}
+              {{ cl.startDate | bhDate }} → {{ cl.endDate ? (cl.endDate | bhDate) : '∞' }}
             </div>
           </div>
         </div>

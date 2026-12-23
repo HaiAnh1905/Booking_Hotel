@@ -3,6 +3,7 @@ export enum PublicHotelSortBy {
   PriceAsc = 1,
   PriceDesc = 2,
   StarRatingDesc = 3,
+  ReviewScoreDesc = 4,
 }
 
 export enum PublicRateUnavailableReason {
@@ -39,6 +40,12 @@ export interface GetPublicHotelsInput {
   city?: string;
   minStarRating?: number;
   maxStarRating?: number;
+  starRatings?: number[];
+  amenities?: string[];
+  freeCancellationOnly?: boolean;
+  breakfastIncludedOnly?: boolean;
+  payAtHotelOnly?: boolean;
+  hotelIds?: string[];
   minPrice?: number;
   maxPrice?: number;
   checkInDate?: string;
@@ -65,6 +72,16 @@ export interface PublicHotelImageDto {
   sortOrder: number;
 }
 
+export interface PublicHotelRoomPreviewDto {
+  roomTypeId: string;
+  roomTypeName: string;
+  bedTypeSummary?: string | null;
+  maxOccupancy: number;
+  sizeSquareMeters: number;
+  availableRoomCount: number;
+  startingNightlyPrice?: number | null;
+}
+
 export interface PublicHotelSummaryDto {
   id: string;
   name: string;
@@ -73,12 +90,22 @@ export interface PublicHotelSummaryDto {
   address: string;
   starRating: number;
   thumbnailUrl?: string | null;
+  photoCount?: number;
   shortDescription?: string | null;
   amenities: string[];
   roomTypeCount: number;
   availableRoomCount: number;
+  cheapestRoomTypeName?: string | null;
   startingNightlyPrice?: number | null;
+  startingTotalStayPrice?: number | null;
+  isTaxAndFeeIncluded?: boolean;
   hasBookableRooms: boolean;
+  hasFreeCancellation?: boolean;
+  hasBreakfastIncluded?: boolean;
+  hasPayAtHotel?: boolean;
+  reviewScore?: number | null;
+  reviewCount?: number;
+  roomPreviews?: PublicHotelRoomPreviewDto[];
 }
 
 export interface PublicFeaturedHotelsDto {
@@ -99,6 +126,8 @@ export interface PublicHotelListResultDto {
   guests: number;
   rooms: number;
   availableCities: string[];
+  availableAmenities?: string[];
+  starFacetCounts?: Record<number, number>;
 }
 
 export interface PublicRatePlanQuoteDto {
@@ -124,6 +153,8 @@ export interface PublicRatePlanQuoteDto {
   totalPayableAmount: number;
   nights: number;
   roomsCount: number;
+  minNights?: number | null;
+  maxNights?: number | null;
   isBlockedByCta: boolean;
   isBlockedByCtd: boolean;
   isAvailableForSelection: boolean;

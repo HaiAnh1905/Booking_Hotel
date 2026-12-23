@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
@@ -8,10 +15,22 @@ import { BhStatusBadgeComponent } from '../../../shared/components/status-badge/
 import { BhEmptyStateComponent } from '../../../shared/components/empty-state/bh-empty-state.component';
 import { BhLoadingSpinnerComponent } from '../../../shared/components/loading-spinner/bh-loading-spinner.component';
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
-import { BhSearchableSelectComponent, SelectOption } from '../../../shared/components/searchable-select/bh-searchable-select.component';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../shared/components/searchable-select/bh-searchable-select.component';
+import { BhDateInputComponent } from '../../../shared/components/date-input/bh-date-input.component';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
-import { BhDataTableColumn, BhModalConfig, BhPageChangeEvent, BhPaginationState, StatusBadgeVariant } from '../../../shared/models/ui-models';
+import {
+  BhDataTableColumn,
+  BhModalConfig,
+  BhPageChangeEvent,
+  BhPaginationState,
+  StatusBadgeVariant,
+} from '../../../shared/models/ui-models';
 import { PropertyContextService } from '../../services/property-context.service';
+import { bindRealtimeRefresh } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import { FrontdeskExtendStayModalComponent } from '../components/frontdesk-extend-stay-modal/frontdesk-extend-stay-modal.component';
 import {
   FrontdeskCheckoutModalComponent,
@@ -30,10 +49,12 @@ import {
   RoomAssignmentStatus,
 } from '../../services/frontdesk/frontdesk.service';
 
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'bh-room-rack',
   standalone: true,
   imports: [
+    BhDatePipe,
     CommonModule,
     FormsModule,
     RouterModule,
@@ -44,6 +65,7 @@ import {
     BhLoadingSpinnerComponent,
     BhModalComponent,
     BhSearchableSelectComponent,
+    BhDateInputComponent,
     FrontdeskExtendStayModalComponent,
     FrontdeskCheckoutModalComponent,
     FrontdeskAddRoomModalComponent,
@@ -62,7 +84,12 @@ export class RoomRackComponent {
   private alertsRefresh = inject(FrontdeskAlertsRefreshService);
 
   readonly isAddRoomModalOpen = signal<boolean>(false);
-  readonly addRoomTarget = signal<{ id: string; bookingCode: string; guestFullName: string; checkOutDate: string } | null>(null);
+  readonly addRoomTarget = signal<{
+    id: string;
+    bookingCode: string;
+    guestFullName: string;
+    checkOutDate: string;
+  } | null>(null);
 
   openAddRoomModal(room: FrontdeskRoomRackItemDto): void {
     const b = room.currentBooking;
@@ -124,6 +151,80 @@ export class RoomRackComponent {
   readonly isCheckOutModalOpen = signal<boolean>(false);
   readonly checkOutTarget = signal<FrontdeskCheckoutTarget | null>(null);
 
+  // Mark No-Show Modal
+  readonly isNoShowModalOpen = signal<boolean>(false);
+  readonly isMarkingNoShow = signal<boolean>(false);
+  readonly noShowReason = signal<string>('');
+
+  // Emergency Room Closure Modal (Receptionist)
+  readonly isEmergencyModalOpen = signal<boolean>(false);
+  readonly isSubmittingEmergency = signal<boolean>(false);
+  readonly emergencyReason = signal<string>('');
+  readonly emergencyDescription = signal<string>('');
+  readonly emergencyEstimatedDate = signal<string>('');
+  readonly emergencyAlternativeRoomId = signal<string>('');
+  readonly isLoadingEmergencyRooms = signal<boolean>(false);
+  readonly emergencyAvailableRooms = signal<FrontdeskAvailableRoomDto[]>([]);
+
+  readonly emergencyReasonPresets = [
+    'Vỡ đường ống nước / rò rỉ',
+    'Sự cố điện / chập cháy',
+    'Hỏng điều hòa nghiêm trọng',
+    'Hư hại nội thất / kính vỡ',
+    'Sự cố an toàn khẩn cấp',
+  ];
+
+  readonly emergencyModalConfig: BhModalConfig = {
+    titleKey: 'Dừng phòng khẩn cấp',
+    confirmTextKey: 'Xác nhận dừng phòng',
+    cancelTextKey: 'Common:Cancel',
+    confirmVariant: 'danger',
+    size: 'lg',
+    iconClass: 'fa-solid fa-triangle-exclamation',
+  };
+
+  // Reopen Room Modal (Receptionist)
+  readonly isReopenModalOpen = signal<boolean>(false);
+  readonly isReopeningRoom = signal<boolean>(false);
+  readonly reopenTarget = signal<FrontdeskRoomRackItemDto | null>(null);
+  readonly reopenNote = signal<string>('');
+
+  readonly reopenModalConfig: BhModalConfig = {
+    titleKey: 'Frontdesk:ReopenRoomModalTitle',
+    confirmTextKey: 'Frontdesk:ReopenRoomConfirmBtn',
+    cancelTextKey: 'Common:Cancel',
+    confirmVariant: 'primary',
+    size: 'md',
+    iconClass: 'fa-solid fa-rotate-left',
+  };
+
+  readonly emergencyRoomOptions = computed<SelectOption[]>(() => [
+    {
+      value: '',
+      label: 'Chưa chuyển phòng ngay (Quản lý xử lý sau)',
+      sublabel: 'Phòng vẫn được dừng ngay lập tức và gửi cảnh báo cho Quản lý',
+    },
+    ...this.emergencyAvailableRooms().map(r => ({
+      value: r.roomId,
+      label: `Phòng ${r.roomNumber} (${r.roomTypeName})`,
+      sublabel: this.localization.instant('RoomRack:FloorX', String(r.floor)),
+    })),
+  ]);
+
+  readonly todayIso = (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  })();
+
+  readonly noShowModalConfig: BhModalConfig = {
+    titleKey: 'Frontdesk:MarkNoShowTitle',
+    confirmTextKey: 'Frontdesk:ActionMarkNoShow',
+    cancelTextKey: 'Common:Cancel',
+    confirmVariant: 'danger',
+    size: 'md',
+    iconClass: 'fa-solid fa-user-slash',
+  };
+
   readonly changeRoomModalConfig: BhModalConfig = {
     titleKey: 'Frontdesk:AssignRoomModalTitle',
     confirmTextKey: 'Common:Save',
@@ -138,7 +239,7 @@ export class RoomRackComponent {
       value: r.roomId,
       label: `${r.roomNumber} (${r.roomTypeName})`,
       sublabel: this.localization.instant('RoomRack:FloorX', String(r.floor)),
-    }))
+    })),
   );
 
   readonly tableColumns: BhDataTableColumn<FrontdeskRoomRackItemDto>[] = [
@@ -171,7 +272,7 @@ export class RoomRackComponent {
           r.roomNumber.toLowerCase().includes(q) ||
           r.roomTypeName.toLowerCase().includes(q) ||
           (r.currentBooking?.guestFullName?.toLowerCase().includes(q) ?? false) ||
-          (r.currentBooking?.bookingCode?.toLowerCase().includes(q) ?? false)
+          (r.currentBooking?.bookingCode?.toLowerCase().includes(q) ?? false),
       );
     }
     return list;
@@ -186,10 +287,20 @@ export class RoomRackComponent {
   readonly groupedRooms = computed(() => {
     const list = this.filteredRooms();
     const mode = this.groupBy();
-    const map = new Map<string, { key: string; title: string; rooms: FrontdeskRoomRackItemDto[]; readyCount: number; occupiedCount: number }>();
+    const map = new Map<
+      string,
+      {
+        key: string;
+        title: string;
+        rooms: FrontdeskRoomRackItemDto[];
+        readyCount: number;
+        occupiedCount: number;
+      }
+    >();
 
     for (const room of list) {
-      const key = mode === 'floor' ? `floor_${room.floor}` : `rt_${room.roomTypeId || room.roomTypeName}`;
+      const key =
+        mode === 'floor' ? `floor_${room.floor}` : `rt_${room.roomTypeId || room.roomTypeName}`;
       const title =
         mode === 'floor'
           ? this.localization.instant('RoomRack:FloorX', String(room.floor))
@@ -224,7 +335,7 @@ export class RoomRackComponent {
     () =>
       this.selectedFloor() !== null ||
       this.selectedStatus() !== null ||
-      this.searchQuery().trim().length > 0
+      this.searchQuery().trim().length > 0,
   );
 
   readonly counts = computed(() => {
@@ -240,6 +351,15 @@ export class RoomRackComponent {
   });
 
   constructor() {
+    bindRealtimeRefresh(
+      [RealtimeModules.Rooms, RealtimeModules.StayOperations, RealtimeModules.Bookings],
+      () => {
+        const hotelId = this.propertyService.currentHotelId();
+        if (hotelId) {
+          this.loadRooms(hotelId);
+        }
+      },
+    );
     effect(() => {
       const hotelId = this.propertyService.currentHotelId();
       if (hotelId) {
@@ -273,7 +393,7 @@ export class RoomRackComponent {
         this.isLoading.set(false);
         this.toastr.error(
           err?.error?.error?.message || this.localization.instant('RoomRack:LoadError'),
-          this.localization.instant('Toastr:Error')
+          this.localization.instant('Toastr:Error'),
         );
       },
     });
@@ -337,8 +457,9 @@ export class RoomRackComponent {
         next: res => {
           const matching = (res.items || []).filter(
             b =>
-              (b.bookingStatus === BookingStatus.Confirmed || b.bookingStatus === BookingStatus.PendingConfirmation) &&
-              (!b.roomTypeId || b.roomTypeId === room.roomTypeId)
+              (b.bookingStatus === BookingStatus.Confirmed ||
+                b.bookingStatus === BookingStatus.PendingConfirmation) &&
+              (!b.roomTypeId || b.roomTypeId === room.roomTypeId),
           );
           this.unassignedBookings.set(matching);
           this.isLoadingUnassigned.set(false);
@@ -366,7 +487,7 @@ export class RoomRackComponent {
         this.assigningBookingId.set(null);
         this.toastr.error(
           err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
-          this.localization.instant('Toastr:Error')
+          this.localization.instant('Toastr:Error'),
         );
       },
     });
@@ -466,25 +587,25 @@ export class RoomRackComponent {
         booking.bookingId,
         hotelId,
         booking.bookingStatus === BookingStatus.CheckedIn,
-        room.roomId
+        room.roomId,
       )
       .subscribe({
-      next: rooms => {
-        const filtered = (rooms || []).filter(r => r.roomId !== room.roomId);
-        this.availableRoomsForChange.set(filtered);
-        if (filtered.length > 0) {
-          this.selectedNewRoomId.set(filtered[0].roomId);
-        }
-        this.isLoadingAvailableRooms.set(false);
-      },
-      error: err => {
-        this.isLoadingAvailableRooms.set(false);
-        this.toastr.error(
-          err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
-          this.localization.instant('Toastr:Error')
-        );
-      },
-    });
+        next: rooms => {
+          const filtered = (rooms || []).filter(r => r.roomId !== room.roomId);
+          this.availableRoomsForChange.set(filtered);
+          if (filtered.length > 0) {
+            this.selectedNewRoomId.set(filtered[0].roomId);
+          }
+          this.isLoadingAvailableRooms.set(false);
+        },
+        error: err => {
+          this.isLoadingAvailableRooms.set(false);
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+            this.localization.instant('Toastr:Error'),
+          );
+        },
+      });
   }
 
   submitChangeRoom(): void {
@@ -502,21 +623,21 @@ export class RoomRackComponent {
         toRoomId: newRoomId,
       })
       .subscribe({
-      next: () => {
-        this.isChangingRoom.set(false);
-        this.isChangeRoomModalOpen.set(false);
-        this.toastr.success(this.localization.instant('Frontdesk:AssignRoomSuccess'));
-        this.selectedRoom.set(null);
-        this.loadRooms(hotelId);
-      },
-      error: err => {
-        this.isChangingRoom.set(false);
-        this.toastr.error(
-          err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
-          this.localization.instant('Toastr:Error')
-        );
-      },
-    });
+        next: () => {
+          this.isChangingRoom.set(false);
+          this.isChangeRoomModalOpen.set(false);
+          this.toastr.success(this.localization.instant('Frontdesk:AssignRoomSuccess'));
+          this.selectedRoom.set(null);
+          this.loadRooms(hotelId);
+        },
+        error: err => {
+          this.isChangingRoom.set(false);
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+            this.localization.instant('Toastr:Error'),
+          );
+        },
+      });
   }
 
   goToReservationsList(): void {
@@ -530,6 +651,203 @@ export class RoomRackComponent {
     const co = (checkOutDate || '').split('T')[0];
     if (!ci || !co) return false;
     return todayIso >= ci && todayIso < co;
+  }
+
+  isCheckInExpired(checkOutDate: string): boolean {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const co = (checkOutDate || '').split('T')[0];
+    if (!co) return false;
+    return todayIso >= co;
+  }
+
+  canMarkNoShow(bookingStatus: BookingStatus, checkInDate: string): boolean {
+    if (bookingStatus !== BookingStatus.Confirmed) return false;
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const ci = (checkInDate || '').split('T')[0];
+    if (!ci) return false;
+    return todayIso >= ci;
+  }
+
+  openNoShowModal(): void {
+    this.noShowReason.set('');
+    this.isNoShowModalOpen.set(true);
+  }
+
+  canTriggerEmergencyClosure(room: FrontdeskRoomRackItemDto | null): boolean {
+    return !!room && room.operationalStatus !== 3; // 3 = OutOfService
+  }
+
+  canReopenRoom(room: FrontdeskRoomRackItemDto | null): boolean {
+    return (
+      !!room &&
+      (room.operationalStatus === 2 || room.operationalStatus === 3 || room.occupancyStatus === 4)
+    );
+  }
+
+  openReopenRoomModal(room: FrontdeskRoomRackItemDto): void {
+    if (!this.canReopenRoom(room)) return;
+    this.reopenTarget.set(room);
+    this.reopenNote.set('');
+    this.isReopenModalOpen.set(true);
+  }
+
+  submitReopenRoom(): void {
+    const room = this.reopenTarget();
+    const hotelId = this.propertyService.currentHotelId();
+    if (!room || !hotelId || this.isReopeningRoom()) return;
+
+    this.isReopeningRoom.set(true);
+    this.frontdeskService
+      .reopenRoom({
+        hotelId,
+        roomId: room.roomId,
+        recoveryNote: this.reopenNote().trim() || null,
+      })
+      .subscribe({
+        next: res => {
+          this.isReopeningRoom.set(false);
+          this.isReopenModalOpen.set(false);
+          this.reopenTarget.set(null);
+          if (this.selectedRoom()?.roomId === room.roomId) {
+            this.selectedRoom.set(null);
+          }
+          this.toastr.success(
+            this.localization.instant('Frontdesk:ReopenRoomSuccess', res.roomNumber),
+            this.localization.instant('Toastr:Success'),
+          );
+          this.loadRooms(hotelId);
+          this.alertsRefresh.triggerRefresh();
+        },
+        error: err => {
+          this.isReopeningRoom.set(false);
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:ReopenRoomFailed'),
+            this.localization.instant('Toastr:Error'),
+          );
+        },
+      });
+  }
+
+  openEmergencyClosureModal(room: FrontdeskRoomRackItemDto): void {
+    if (!this.canTriggerEmergencyClosure(room)) return;
+    this.emergencyReason.set('');
+    this.emergencyDescription.set('');
+    this.emergencyEstimatedDate.set('');
+    this.emergencyAlternativeRoomId.set('');
+    this.emergencyAvailableRooms.set([]);
+    this.isEmergencyModalOpen.set(true);
+
+    const booking = room.currentBooking;
+    const hotelId = this.propertyService.currentHotelId();
+    if (booking && hotelId) {
+      this.isLoadingEmergencyRooms.set(true);
+      this.frontdeskService
+        .getAvailableRooms(
+          booking.bookingId,
+          hotelId,
+          booking.bookingStatus === BookingStatus.CheckedIn,
+          room.roomId,
+        )
+        .subscribe({
+          next: rooms => {
+            this.emergencyAvailableRooms.set(rooms);
+            this.isLoadingEmergencyRooms.set(false);
+          },
+          error: () => {
+            this.emergencyAvailableRooms.set([]);
+            this.isLoadingEmergencyRooms.set(false);
+          },
+        });
+    }
+  }
+
+  selectEmergencyPreset(preset: string): void {
+    this.emergencyReason.set(preset);
+  }
+
+  submitEmergencyClosure(): void {
+    const room = this.selectedRoom();
+    const hotelId = this.propertyService.currentHotelId();
+    if (!room || !hotelId || this.isSubmittingEmergency()) return;
+
+    const reason = this.emergencyReason().trim();
+    const description = this.emergencyDescription().trim();
+    if (!reason) {
+      this.toastr.warning('Vui lòng nhập hoặc chọn lý do sự cố khẩn cấp.', this.localization.instant('Toastr:Warning'));
+      return;
+    }
+    if (!description) {
+      this.toastr.warning('Vui lòng mô tả chi tiết sự cố để Quản lý nắm thông tin.', this.localization.instant('Toastr:Warning'));
+      return;
+    }
+
+    const estDate = this.emergencyEstimatedDate().trim();
+    const altRoomId = this.emergencyAlternativeRoomId().trim();
+
+    this.isSubmittingEmergency.set(true);
+    this.frontdeskService
+      .emergencyCloseRoom({
+        hotelId,
+        roomId: room.roomId,
+        reason,
+        incidentDescription: description,
+        estimatedRecoveryTime: estDate ? `${estDate}T18:00:00` : null,
+        alternativeRoomId: altRoomId || null,
+      })
+      .subscribe({
+        next: res => {
+          this.isSubmittingEmergency.set(false);
+          this.isEmergencyModalOpen.set(false);
+          this.selectedRoom.set(null);
+
+          let msg = `Đã dừng phòng ${res.roomNumber} khẩn cấp và gửi cảnh báo cho Quản lý.`;
+          if (res.reassignedImmediately && res.reassignedToRoomNumber) {
+            msg = `Đã dừng phòng ${res.roomNumber} và chuyển khách (${res.reassignedBookingCode}) sang phòng ${res.reassignedToRoomNumber}.`;
+          }
+          this.toastr.success(msg, this.localization.instant('Toastr:Success'));
+          this.loadRooms(hotelId);
+          this.alertsRefresh.triggerRefresh();
+        },
+        error: err => {
+          this.isSubmittingEmergency.set(false);
+          this.toastr.error(
+            err?.error?.error?.message || 'Không thể thực hiện dừng phòng khẩn cấp.',
+            this.localization.instant('Toastr:Error'),
+          );
+        },
+      });
+  }
+
+  submitMarkNoShow(): void {
+    const room = this.selectedRoom();
+    const booking = room?.currentBooking;
+    const hotelId = this.propertyService.currentHotelId();
+    if (!room || !booking || !hotelId || this.isMarkingNoShow()) return;
+
+    this.isMarkingNoShow.set(true);
+    this.frontdeskService
+      .markNoShow(booking.bookingId, hotelId, this.noShowReason().trim() || undefined)
+      .subscribe({
+        next: () => {
+          this.isMarkingNoShow.set(false);
+          this.isNoShowModalOpen.set(false);
+          this.selectedRoom.set(null);
+          this.toastr.success(
+            this.localization.instant('Frontdesk:MarkNoShowSuccess'),
+            this.localization.instant('Toastr:Success'),
+          );
+          this.loadRooms(hotelId);
+        },
+        error: err => {
+          this.isMarkingNoShow.set(false);
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+            this.localization.instant('Toastr:Error'),
+          );
+        },
+      });
   }
 
   formatDateShort(dateStr: string): string {
@@ -557,31 +875,46 @@ export class RoomRackComponent {
 
   getStatusCssClass(status: FrontdeskRoomRackStatus): string {
     switch (status) {
-      case FrontdeskRoomRackStatus.Ready: return 'status-available';
-      case FrontdeskRoomRackStatus.Reserved: return 'status-reserved';
-      case FrontdeskRoomRackStatus.Occupied: return 'status-occupied';
-      case FrontdeskRoomRackStatus.NotReady: return 'status-dirty';
-      default: return 'status-unavailable';
+      case FrontdeskRoomRackStatus.Ready:
+        return 'status-available';
+      case FrontdeskRoomRackStatus.Reserved:
+        return 'status-reserved';
+      case FrontdeskRoomRackStatus.Occupied:
+        return 'status-occupied';
+      case FrontdeskRoomRackStatus.NotReady:
+        return 'status-dirty';
+      default:
+        return 'status-unavailable';
     }
   }
 
   getBadgeVariant(status: FrontdeskRoomRackStatus): StatusBadgeVariant {
     switch (status) {
-      case FrontdeskRoomRackStatus.Ready: return 'available';
-      case FrontdeskRoomRackStatus.Reserved: return 'pending';
-      case FrontdeskRoomRackStatus.Occupied: return 'occupied';
-      case FrontdeskRoomRackStatus.NotReady: return 'dirty';
-      default: return 'maintenance';
+      case FrontdeskRoomRackStatus.Ready:
+        return 'available';
+      case FrontdeskRoomRackStatus.Reserved:
+        return 'pending';
+      case FrontdeskRoomRackStatus.Occupied:
+        return 'occupied';
+      case FrontdeskRoomRackStatus.NotReady:
+        return 'dirty';
+      default:
+        return 'maintenance';
     }
   }
 
   getStatusText(status: FrontdeskRoomRackStatus): string {
     switch (status) {
-      case FrontdeskRoomRackStatus.Ready: return this.localization.instant('Frontdesk:RackStatusReady');
-      case FrontdeskRoomRackStatus.Reserved: return this.localization.instant('Frontdesk:RackStatusReserved');
-      case FrontdeskRoomRackStatus.Occupied: return this.localization.instant('Frontdesk:RackStatusOccupied');
-      case FrontdeskRoomRackStatus.NotReady: return this.localization.instant('Frontdesk:RackStatusNotReady');
-      default: return this.localization.instant('Frontdesk:RackStatusUnavailable');
+      case FrontdeskRoomRackStatus.Ready:
+        return this.localization.instant('Frontdesk:RackStatusReady');
+      case FrontdeskRoomRackStatus.Reserved:
+        return this.localization.instant('Frontdesk:RackStatusReserved');
+      case FrontdeskRoomRackStatus.Occupied:
+        return this.localization.instant('Frontdesk:RackStatusOccupied');
+      case FrontdeskRoomRackStatus.NotReady:
+        return this.localization.instant('Frontdesk:RackStatusNotReady');
+      default:
+        return this.localization.instant('Frontdesk:RackStatusUnavailable');
     }
   }
 }

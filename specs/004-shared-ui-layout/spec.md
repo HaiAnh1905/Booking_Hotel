@@ -222,7 +222,7 @@ Là Lập trình viên xây dựng các tính năng tiếp theo (RM-005 Quản l
   - Khối tài khoản / Đăng nhập / Đăng ký đồng bộ với luồng xác thực RM-001/RM-002.
   - Footer chứa bản quyền, thông tin liên hệ và liên kết tiện ích.
 - **FR-004**: Hệ thống PHẢI tái cấu trúc `HomeComponent` thành Customer Booking Landing Page theo concept Đỏ sẫm & Đen, có Hero Banner tìm kiếm phòng, tiện ích và thẻ phòng mẫu.
-- **FR-005**: Hệ thống PHẢI xây dựng `ManagementLayoutComponent` độc lập cho các vai trò quản trị (Host Admin, Tenant Admin, Hotel Manager):
+- **FR-005**: Hệ thống PHẢI xây dựng `ManagementLayoutComponent` nền tảng ban đầu cho các vai trò quản trị (Host Admin, Tenant Admin, Hotel Manager). *(Lưu ý tiến hóa kiến trúc: ở `RM-006 / Spec 006 FR-001`, khung quản trị dùng chung này đã được nâng cấp và tách thành **4 Layout Shells độc lập** tương ứng 4 vai trò quản lý: `SystemAdminLayoutComponent`, `TenantAdminLayoutComponent`, `HotelManagerLayoutComponent`, `ReceptionistLayoutComponent`, kết hợp `CustomerLayoutComponent` thành tổng 5 layout shell độc lập trong ứng dụng.)*
   - Sidebar cố định bên trái màu đen `#000000`, hỗ trợ thu gọn/mở rộng.
   - Menu phân cấp hiển thị các chức năng dựa trên quyền hạn đã được khai báo ở RM-003.
   - Điểm nhấn Cyan `#00FFFF` khi hover hoặc kích hoạt mục menu.

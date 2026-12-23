@@ -23,4 +23,16 @@ public class FrontdeskRoomRackController : BookingHotelController, IFrontdeskRoo
     {
         return _service.GetAsync(input);
     }
+
+    [HttpPost("emergency-closure")]
+    public Task<FrontdeskEmergencyCloseRoomResultDto> EmergencyCloseRoomAsync([FromBody] FrontdeskEmergencyCloseRoomInputDto input)
+    {
+        return _service.EmergencyCloseRoomAsync(input);
+    }
+
+    [HttpPost("reopen")]
+    public Task<FrontdeskReopenRoomResultDto> ReopenRoomAsync([FromBody] FrontdeskReopenRoomInputDto input)
+    {
+        return _service.ReopenRoomAsync(input);
+    }
 }

@@ -16,36 +16,63 @@
         <p class="page-subtitle mb-0">{{ 'Manager:Rates:Subtitle' | abpLocalization }}</p>
       </div>
 
-      <div class="header-actions">
-        <div class="room-type-picker">
-          <label class="picker-label">
-            {{ 'Manager:Room:Type' | abpLocalization }} <span class="text-danger">*</span>
-          </label>
-          <bh-searchable-select
-            class="room-type-select"
-            [ngModel]="selectedRoomTypeId()"
-            (ngModelChange)="onRoomTypeChange($event)"
-            [options]="roomTypeOptions()"
-            [placeholder]="roomTypes().length === 0 ? ('Manager:Room:NoRoomTypesAvailable' | abpLocalization) : ('Manager:Room:SelectRoomType' | abpLocalization)"
-            [emptyText]="'Manager:Room:NoRoomTypesAvailable' | abpLocalization"
-            [clearable]="false"
-            [searchable]="roomTypes().length > 5"
-          ></bh-searchable-select>
+      <div class="header-bottom-bar">
+        <!-- RM-030 (Q1): 2-Tab Switcher (Left) -->
+        <div class="rates-tab-bar">
+          <button
+            type="button"
+            class="rates-tab-btn"
+            [class.active]="activeTab() === 'mappings'"
+            (click)="activeTab.set('mappings')"
+          >
+            <i class="fa-solid fa-table-cells me-2"></i>
+            {{ 'Manager:RateMapping:TabTitle' | abpLocalization }}
+          </button>
+          <button
+            type="button"
+            class="rates-tab-btn"
+            [class.active]="activeTab() === 'calendar'"
+            (click)="activeTab.set('calendar')"
+          >
+            <i class="fa-regular fa-calendar-days me-2"></i>
+            {{ 'Manager:RateMapping:TabDailyCalendar' | abpLocalization }}
+          </button>
         </div>
 
-        <button
-          type="button"
-          class="btn btn-dark text-info fw-semibold audit-btn"
-          [disabled]="!propertyService.currentHotelId()"
-          (click)="auditDrawerOpen.set(true)"
-        >
-          <i class="fa-solid fa-clock-rotate-left me-2"></i>
-          {{ 'Manager:Rates:AuditLogButton' | abpLocalization }}
-        </button>
+        <!-- Right Actions: Room Type Picker (Tab 2) + Audit Log Button -->
+        <div class="header-actions-right">
+          @if (activeTab() === 'calendar') {
+            <div class="room-type-picker">
+              <label class="picker-label">
+                {{ 'Manager:Room:Type' | abpLocalization }} <span class="text-danger">*</span>
+              </label>
+              <bh-searchable-select
+                class="room-type-select"
+                [ngModel]="selectedRoomTypeId()"
+                (ngModelChange)="onRoomTypeChange($event)"
+                [options]="roomTypeOptions()"
+                [placeholder]="roomTypes().length === 0 ? ('Manager:Room:NoRoomTypesAvailable' | abpLocalization) : ('Manager:Room:SelectRoomType' | abpLocalization)"
+                [emptyText]="'Manager:Room:NoRoomTypesAvailable' | abpLocalization"
+                [clearable]="false"
+                [searchable]="roomTypes().length > 5"
+              ></bh-searchable-select>
+            </div>
+          }
+
+          <button
+            type="button"
+            class="btn btn-dark text-info fw-semibold audit-btn"
+            [disabled]="!propertyService.currentHotelId()"
+            (click)="auditDrawerOpen.set(true)"
+          >
+            <i class="fa-solid fa-clock-rotate-left me-2"></i>
+            {{ 'Manager:Rates:AuditLogButton' | abpLocalization }}
+          </button>
+        </div>
       </div>
     </div>
 
-    @if (pricingContext(); as ctx) {
+    @if (activeTab() === 'calendar' && pricingContext(); as ctx) {
       <div class="kpi-strip mt-3">
         <div class="kpi-tile">
           <span class="kpi-label">{{ 'Manager:Rates:KpiReferenceBasePrice' | abpLocalization }}</span>
@@ -66,7 +93,13 @@
     }
   </div>
 
-  @if (isLoadingContext() && !pricingContext()) {
+  @if (activeTab() === 'mappings') {
+    <bh-rate-plan-mapping-matrix
+      [hotelId]="propertyService.currentHotelId()"
+      (openCalendar)="openCalendarForMapping($event)"
+      (mappingChanged)="onMappingMatrixChanged()"
+    ></bh-rate-plan-mapping-matrix>
+  } @else if (isLoadingContext() && !pricingContext()) {
     <div class="py-5 text-center text-muted">
       <i class="fa-solid fa-spinner fa-spin fa-2x mb-2"></i>
       <p class="mb-0">{{ 'Common:Loading' | abpLocalization }}</p>
@@ -95,6 +128,8 @@
           iconClass="fa-solid fa-tags"
           titleKey="Manager:Rates:EmptyRatePlansTitle"
           descriptionKey="Manager:Rates:EmptyRatePlansDesc"
+          actionButtonKey="Manager:Rates:GoToMappingsBtn"
+          (action)="activeTab.set('mappings')"
         ></bh-empty-state>
       } @else {
         <div class="table-responsive table-shell">
@@ -146,6 +181,18 @@
                           {{ 'Manager:Rates:NonRefundable' | abpLocalization }}
                         }
                       </span>
+                      @if (p.minNights || p.maxNights) {
+                        <span class="policy-tag tag-neutral">
+                          <i class="fa-solid fa-moon"></i>
+                          @if (p.minNights && p.maxNights) {
+                            {{ 'Manager:Rates:StayNightsRange' | abpLocalization: p.minNights.toString() : p.maxNights.toString() }}
+                          } @else if (p.minNights) {
+                            {{ 'Manager:Rates:MinNightsLabel' | abpLocalization: p.minNights.toString() }}
+                          } @else if (p.maxNights) {
+                            {{ 'Manager:Rates:MaxNightsLabel' | abpLocalization: p.maxNights.toString() }}
+                          }
+                        </span>
+                      }
                     </div>
                   </td>
 
@@ -268,8 +315,8 @@
             <tbody>
               @for (item of overrides(); track item.id) {
                 <tr [class.past-row]="item.isPastOnly">
-                  <td class="fw-semibold text-nowrap">{{ item.startDate | date: 'dd/MM/yyyy' }}</td>
-                  <td class="fw-semibold text-nowrap">{{ item.endDate | date: 'dd/MM/yyyy' }}</td>
+                  <td class="fw-semibold text-nowrap">{{ item.startDate | bhDate }}</td>
+                  <td class="fw-semibold text-nowrap">{{ item.endDate | bhDate }}</td>
                   <td>
                     @if (item.adjustmentType === PriceAdjustmentType.FixedPrice) {
                       <span class="badge bg-light text-dark border">{{ 'Manager:Rates:ModeFixedPrice' | abpLocalization }}</span>
@@ -306,7 +353,7 @@
                       <span class="text-muted small">-</span>
                     }
                   </td>
-                  <td class="small text-nowrap">{{ item.creationTime | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td class="small text-nowrap">{{ item.creationTime | bhDate:'datetime' }}</td>
                   <td class="small">{{ item.creatorName }}</td>
                   <td class="text-end text-nowrap">
                     <button

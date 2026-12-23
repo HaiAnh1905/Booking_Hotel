@@ -11,6 +11,9 @@ export interface RatePlanDto {
   includesBreakfast: boolean;
   cancellationCutoffHours: number;
   defaultPriceAdjustmentPercent: number;
+  linkedHotelsCount: number;
+  linkedRoomTypesCount: number;
+  activeMappingsCount: number;
   creationTime?: string;
 }
 

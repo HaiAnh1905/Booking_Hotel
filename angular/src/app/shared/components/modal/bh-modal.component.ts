@@ -19,7 +19,11 @@ import { BhModalConfig } from '../../models/ui-models';
   imports: [CommonModule, LocalizationPipe],
   template: `
     @if (isOpen) {
-      <div class="bh-modal-backdrop" (click)="onBackdropClick($event)">
+      <div
+        class="bh-modal-backdrop"
+        (mousedown)="onBackdropMouseDown($event)"
+        (click)="onBackdropClick($event)"
+      >
         <div
           class="bh-modal-dialog"
           [ngClass]="'modal-' + (config.size || 'md')"
@@ -91,6 +95,7 @@ import { BhModalConfig } from '../../models/ui-models';
 export class BhModalComponent implements OnChanges, OnDestroy {
   private static openModalCount = 0;
   private wasOpen = false;
+  private backdropMouseDownTarget: EventTarget | null = null;
 
   @Input() isOpen: boolean = false;
   @Input() config: BhModalConfig = { titleKey: 'Common:Confirm' };
@@ -142,8 +147,21 @@ export class BhModalComponent implements OnChanges, OnDestroy {
     }
   }
 
+  onBackdropMouseDown(event: MouseEvent) {
+    this.backdropMouseDownTarget = event.target;
+  }
+
   onBackdropClick(event: MouseEvent) {
+    const startedOnBackdrop = this.backdropMouseDownTarget === event.currentTarget;
+    this.backdropMouseDownTarget = null;
+
     if (this.busy) return;
+
+    // Chỉ đóng modal khi cả nhấn chuột (mousedown) lẫn nhả chuột (click) đều nằm trực tiếp trên nền backdrop;
+    // bỏ qua nếu người dùng đang kéo chọn chữ từ bên trong modal rồi lỡ thả chuột ra ngoài.
+    if (!startedOnBackdrop || event.target !== event.currentTarget) {
+      return;
+    }
 
     // Không đóng modal nếu người dùng click hoặc kéo thanh cuộn của backdrop (vùng cuộn bên phải)
     const target = event.target as HTMLElement;

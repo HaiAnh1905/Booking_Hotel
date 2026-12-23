@@ -180,6 +180,7 @@ export interface MarkFrontdeskBookingPaidDto {
   amount?: number | null;
   referenceCode?: string | null;
   notes?: string | null;
+  includePendingLateCheckOutFee?: boolean;
 }
 
 export interface PreviewExtendStayInputDto {
@@ -433,6 +434,39 @@ export interface FrontdeskRoomRackDto {
   unavailableCount: number;
   floors: number[];
   rooms: FrontdeskRoomRackItemDto[];
+}
+
+export interface FrontdeskEmergencyCloseRoomInputDto {
+  hotelId: string;
+  roomId: string;
+  reason: string;
+  incidentDescription: string;
+  estimatedRecoveryTime?: string | null;
+  alternativeRoomId?: string | null;
+}
+
+export interface FrontdeskEmergencyCloseRoomResultDto {
+  closureId: string;
+  roomId: string;
+  roomNumber: string;
+  affectedBookingsCount: number;
+  reassignedImmediately: boolean;
+  reassignedToRoomNumber?: string | null;
+  reassignedBookingCode?: string | null;
+  isCustomerNotified: boolean;
+}
+
+export interface FrontdeskReopenRoomInputDto {
+  hotelId: string;
+  roomId: string;
+  recoveryNote?: string | null;
+}
+
+export interface FrontdeskReopenRoomResultDto {
+  roomId: string;
+  roomNumber: string;
+  resolvedClosuresCount: number;
+  rackStatus: FrontdeskRoomRackStatus;
 }
 
 export interface GetFrontdeskRoomRackInput {
@@ -850,6 +884,55 @@ export interface UpdateFrontdeskGuestDto {
   identityNumber?: string | null;
 }
 
+export interface FrontdeskNoShowPreviewDto {
+  bookingId: string;
+  bookingCode: string;
+  bookingStatus: number;
+  canMarkNoShow: boolean;
+  blockReason?: string;
+  isBeforeCutoff: boolean;
+  effectiveCutoffLocal: string;
+  isLateArrivalGuaranteed: boolean;
+  lateArrivalHoldUntil?: string;
+  ratePlanName: string;
+  isRefundable: boolean;
+  totalAmount: number;
+  totalPaidAmount: number;
+  estimatedPenaltyAmount: number;
+  estimatedRefundDueAmount: number;
+  assignedRoomNumbersToRelease: string[];
+}
+
+export interface SetLateArrivalHoldInput {
+  hotelId: string;
+  isLateArrivalGuaranteed: boolean;
+  holdUntil?: string;
+  notes?: string;
+}
+
+export interface ReinstateNoShowPreviewDto {
+  bookingId: string;
+  bookingCode: string;
+  roomTypeName: string;
+  roomsCount: number;
+  originalCheckInDate: string;
+  originalCheckOutDate: string;
+  remainingFromDate: string;
+  remainingToDate: string;
+  isAvailable: boolean;
+  availableRoomCount: number;
+  canReinstateDirectly: boolean;
+  hasPendingApprovalTicket: boolean;
+  unavailableReason?: string;
+}
+
+export interface ReinstateNoShowResultDto {
+  requiresApproval: boolean;
+  approvalTicketId?: string;
+  reinstated: boolean;
+  bookingStatus: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class FrontdeskService {
   private rest = inject(RestService);
@@ -873,6 +956,32 @@ export class FrontdeskService {
       method: 'GET',
       url: '/api/app/frontdesk/room-rack',
       params,
+    });
+  }
+
+  emergencyCloseRoom(
+    input: FrontdeskEmergencyCloseRoomInputDto
+  ): Observable<FrontdeskEmergencyCloseRoomResultDto> {
+    return this.rest.request<
+      FrontdeskEmergencyCloseRoomInputDto,
+      FrontdeskEmergencyCloseRoomResultDto
+    >({
+      method: 'POST',
+      url: '/api/app/frontdesk/room-rack/emergency-closure',
+      body: input,
+    });
+  }
+
+  reopenRoom(
+    input: FrontdeskReopenRoomInputDto
+  ): Observable<FrontdeskReopenRoomResultDto> {
+    return this.rest.request<
+      FrontdeskReopenRoomInputDto,
+      FrontdeskReopenRoomResultDto
+    >({
+      method: 'POST',
+      url: '/api/app/frontdesk/room-rack/reopen',
+      body: input,
     });
   }
 
@@ -967,6 +1076,46 @@ export class FrontdeskService {
     return this.rest.request<{ hotelId: string; reason: string }, FrontdeskReservationDetailDto>({
       method: 'POST',
       url: `/api/app/frontdesk/reservations/${id}/cancel`,
+      body: { hotelId, reason },
+    });
+  }
+
+  markNoShow(id: string, hotelId: string, reason?: string): Observable<FrontdeskReservationDetailDto> {
+    return this.rest.request<{ hotelId: string; reason?: string }, FrontdeskReservationDetailDto>({
+      method: 'POST',
+      url: `/api/app/frontdesk/reservations/${id}/mark-no-show`,
+      body: { hotelId, reason },
+    });
+  }
+
+  previewNoShow(id: string, hotelId: string): Observable<FrontdeskNoShowPreviewDto> {
+    return this.rest.request<void, FrontdeskNoShowPreviewDto>({
+      method: 'GET',
+      url: `/api/app/frontdesk/reservations/${id}/noshow-preview`,
+      params: { hotelId },
+    });
+  }
+
+  setLateArrivalHold(id: string, input: SetLateArrivalHoldInput): Observable<FrontdeskReservationDetailDto> {
+    return this.rest.request<SetLateArrivalHoldInput, FrontdeskReservationDetailDto>({
+      method: 'POST',
+      url: `/api/app/frontdesk/reservations/${id}/late-arrival-hold`,
+      body: input,
+    });
+  }
+
+  previewReinstateNoShow(id: string, hotelId: string): Observable<ReinstateNoShowPreviewDto> {
+    return this.rest.request<void, ReinstateNoShowPreviewDto>({
+      method: 'GET',
+      url: `/api/app/frontdesk/reservations/${id}/reinstate-preview`,
+      params: { hotelId },
+    });
+  }
+
+  reinstateNoShow(id: string, hotelId: string, reason: string): Observable<ReinstateNoShowResultDto> {
+    return this.rest.request<{ hotelId: string; reason: string }, ReinstateNoShowResultDto>({
+      method: 'POST',
+      url: `/api/app/frontdesk/reservations/${id}/reinstate-noshow`,
       body: { hotelId, reason },
     });
   }

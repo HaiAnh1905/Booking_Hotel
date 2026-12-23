@@ -7,6 +7,7 @@ using System.Security.Claims;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Volo.Abp.DependencyInjection;
 
@@ -19,6 +20,9 @@ public class GoogleTokenInfo
 
     [JsonPropertyName("email")]
     public string Email { get; set; } = default!;
+
+    [JsonPropertyName("aud")]
+    public string? Audience { get; set; }
 
     [JsonPropertyName("name")]
     public string? Name { get; set; }
@@ -39,11 +43,16 @@ public class GoogleTokenValidator : IGoogleTokenValidator, ITransientDependency
     private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(10) };
     private readonly IConfiguration _configuration;
     private readonly ILogger<GoogleTokenValidator> _logger;
+    private readonly IHostEnvironment? _hostEnvironment;
 
-    public GoogleTokenValidator(IConfiguration configuration, ILogger<GoogleTokenValidator> logger)
+    public GoogleTokenValidator(
+        IConfiguration configuration,
+        ILogger<GoogleTokenValidator> logger,
+        IHostEnvironment? hostEnvironment = null)
     {
         _configuration = configuration;
         _logger = logger;
+        _hostEnvironment = hostEnvironment;
     }
 
     public async Task<GoogleTokenInfo?> ValidateAsync(string idToken)
@@ -53,54 +62,79 @@ public class GoogleTokenValidator : IGoogleTokenValidator, ITransientDependency
             return null;
         }
 
-        // 1. Kiểm tra cấu hình Bypass/Development
-        var bypass = _configuration.GetValue<bool>("Authentication:Google:BypassInDevelopment");
+        // 1. Chỉ cho phép bypass khi đang ở môi trường Development VÀ cờ BypassInDevelopment = true
+        var isDevelopment = _hostEnvironment?.IsDevelopment() == true;
+        var bypass = isDevelopment && _configuration.GetValue<bool>("Authentication:Google:BypassInDevelopment", false);
         if (bypass)
         {
-            return ParseJwtClaims(idToken);
+            _logger.LogWarning("Google ID token validation bypassed in Development environment.");
+            return ParseJwtClaimsForDevelopment(idToken);
+        }
+
+        var expectedClientId = _configuration["Authentication:Google:ClientId"]?.Trim();
+        if (string.IsNullOrWhiteSpace(expectedClientId))
+        {
+            _logger.LogError("Authentication:Google:ClientId is not configured. Rejecting Google ID token.");
+            return null;
         }
 
         try
         {
-            // 2. Xác thực online qua Google tokeninfo endpoint
+            // 2. Xác thực online qua Google tokeninfo endpoint (fail-closed, không fallback)
             var url = $"https://oauth2.googleapis.com/tokeninfo?id_token={Uri.EscapeDataString(idToken)}";
             var response = await HttpClient.GetAsync(url);
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogWarning("Google tokeninfo validation failed with status {StatusCode}, falling back to JWT claims parse", response.StatusCode);
-                return ParseJwtClaims(idToken);
+                _logger.LogWarning("Google tokeninfo validation failed with status {StatusCode}.", response.StatusCode);
+                return null;
             }
 
-            return await response.Content.ReadFromJsonAsync<GoogleTokenInfo>();
+            var tokenInfo = await response.Content.ReadFromJsonAsync<GoogleTokenInfo>();
+            if (tokenInfo == null ||
+                string.IsNullOrWhiteSpace(tokenInfo.Subject) ||
+                string.IsNullOrWhiteSpace(tokenInfo.Email))
+            {
+                _logger.LogWarning("Google tokeninfo payload missing required sub/email claims.");
+                return null;
+            }
+
+            if (!string.Equals(tokenInfo.Audience?.Trim(), expectedClientId, StringComparison.Ordinal))
+            {
+                _logger.LogWarning("Google ID token audience mismatch. Expected ClientId does not match token aud.");
+                return null;
+            }
+
+            if (!tokenInfo.IsEmailVerified)
+            {
+                _logger.LogWarning("Google ID token rejected because email_verified is not true.");
+                return null;
+            }
+
+            return tokenInfo;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Exception when validating Google ID Token");
-            return ParseJwtClaims(idToken);
+            _logger.LogError(ex, "Exception when validating Google ID Token. Rejecting token.");
+            return null;
         }
     }
 
-    private GoogleTokenInfo? ParseJwtClaims(string idToken)
+    private GoogleTokenInfo? ParseJwtClaimsForDevelopment(string idToken)
     {
         try
         {
             var handler = new JwtSecurityTokenHandler();
             if (!handler.CanReadToken(idToken))
             {
-                // Cho phép test token dạng mock plain text
-                return new GoogleTokenInfo
-                {
-                    Subject = "mock-google-id",
-                    Email = idToken.Contains('@') ? idToken : "test.google@hotel.com",
-                    Name = "Google Test User",
-                    EmailVerifiedString = "true"
-                };
+                return null;
             }
 
             var token = handler.ReadJwtToken(idToken);
             var sub = token.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Sub || c.Type == ClaimTypes.NameIdentifier)?.Value;
             var email = token.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Email || c.Type == ClaimTypes.Email)?.Value;
             var name = token.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Name || c.Type == ClaimTypes.Name)?.Value;
+            var aud = token.Claims.FirstOrDefault(c => c.Type == JwtRegisteredClaimNames.Aud)?.Value;
+            var emailVerified = token.Claims.FirstOrDefault(c => c.Type == "email_verified")?.Value;
 
             if (string.IsNullOrWhiteSpace(sub) || string.IsNullOrWhiteSpace(email))
             {
@@ -111,8 +145,9 @@ public class GoogleTokenValidator : IGoogleTokenValidator, ITransientDependency
             {
                 Subject = sub,
                 Email = email,
+                Audience = aud,
                 Name = name,
-                EmailVerifiedString = "true"
+                EmailVerifiedString = emailVerified ?? "true"
             };
         }
         catch

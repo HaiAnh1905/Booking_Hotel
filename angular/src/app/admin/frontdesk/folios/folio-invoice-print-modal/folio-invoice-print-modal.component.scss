@@ -1,0 +1,242 @@
+.invoice-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 1200;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow-y: auto;
+  padding: 2rem 1rem;
+}
+
+.invoice-dialog {
+  width: 100%;
+  max-width: 840px;
+  background: #ffffff;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+}
+
+.invoice-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.9rem 1.25rem;
+  background: #000000;
+  color: #ffffff;
+}
+
+.toolbar-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.btn-print {
+  background: #990000;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+
+  &:hover {
+    background: #b91c1c;
+  }
+}
+
+.btn-close-modal {
+  background: transparent;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  width: 34px;
+  height: 34px;
+  cursor: pointer;
+}
+
+.invoice-sheet {
+  padding: 2rem 2.25rem;
+  color: #000000;
+  background: #ffffff;
+}
+
+.invoice-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 2px solid #990000;
+}
+
+.brand-name {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #990000;
+  letter-spacing: 0.02em;
+}
+
+.hotel-name {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-top: 0.2rem;
+}
+
+.hotel-meta {
+  font-size: 0.84rem;
+  color: #4b5563;
+  margin-top: 0.15rem;
+}
+
+.invoice-title-block {
+  text-align: right;
+}
+
+.invoice-heading {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #000000;
+  margin: 0 0 0.5rem;
+}
+
+.meta-row {
+  font-size: 0.85rem;
+  color: #374151;
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+
+.guest-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+
+.info-box {
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+}
+
+.info-label {
+  font-size: 0.76rem;
+  text-transform: uppercase;
+  color: #6b7280;
+  font-weight: 700;
+  margin-bottom: 0.25rem;
+}
+
+.info-value {
+  font-size: 0.95rem;
+  color: #000000;
+}
+
+.info-sub {
+  font-size: 0.84rem;
+  color: #4b5563;
+  margin-top: 0.15rem;
+}
+
+.invoice-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1rem;
+
+  th {
+    background: #111827;
+    color: #ffffff;
+    font-size: 0.8rem;
+    padding: 0.65rem 0.75rem;
+    text-align: left;
+  }
+
+  td {
+    padding: 0.65rem 0.75rem;
+    border-bottom: 1px solid #e5e7eb;
+    font-size: 0.88rem;
+  }
+}
+
+.invoice-totals {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1.25rem;
+}
+
+.totals-card {
+  width: 340px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 0.9rem 1.1rem;
+  background: #fafafa;
+}
+
+.total-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.3rem 0;
+  font-size: 0.88rem;
+
+  &.grand {
+    border-top: 1px solid #d1d5db;
+    margin-top: 0.4rem;
+    padding-top: 0.55rem;
+    font-size: 1rem;
+    font-weight: 800;
+    color: #000000;
+  }
+
+  &.balance {
+    font-weight: 700;
+    color: #990000;
+  }
+
+  &.overpaid {
+    font-weight: 700;
+    color: #047857;
+  }
+}
+
+.invoice-footer {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px dashed #d1d5db;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  .invoice-backdrop {
+    position: static;
+    background: #ffffff;
+    padding: 0;
+  }
+
+  .invoice-dialog {
+    box-shadow: none;
+    max-width: 100%;
+    border-radius: 0;
+  }
+
+  .invoice-sheet {
+    padding: 0;
+  }
+}

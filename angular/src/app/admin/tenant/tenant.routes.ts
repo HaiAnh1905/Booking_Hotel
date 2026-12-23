@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { TenantAdminLayoutComponent } from './tenant-admin-layout/tenant-admin-layout.component';
 import { systemAdminGuard, tenantAdminGuard } from '../guards/role-guards';
 import { firstLoginPasswordChangeGuard } from '../../auth/guards/first-login-password-change.guard';
+import { StaffNotificationTargetRole } from '../services/notifications/staff-notification.service';
 
 export const TENANT_ROUTES: Routes = [
   {
@@ -54,6 +55,14 @@ export const TENANT_ROUTES: Routes = [
         path: 'organization',
         loadComponent: () =>
           import('./settings/organization-settings.component').then(c => c.OrganizationSettingsComponent),
+      },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('../../shared/components/role-notifications/bh-role-notification-list.component').then(
+            c => c.BhRoleNotificationListComponent
+          ),
+        data: { targetRole: StaffNotificationTargetRole.TenantAdmin, themeVariant: 'management' },
       },
       // Hỗ trợ alias tương thích
       { path: 'tenant/dashboard', redirectTo: 'dashboard', pathMatch: 'full' },

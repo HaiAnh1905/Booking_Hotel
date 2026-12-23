@@ -82,6 +82,12 @@
       flex: 1;
       padding: 16px 8px;
       overflow-y: auto;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
 
       .nav-list {
         list-style: none;

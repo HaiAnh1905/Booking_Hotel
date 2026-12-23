@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -9,8 +16,16 @@ import { BhLoadingSpinnerComponent } from '../../../shared/components/loading-sp
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
 import { BhStatusBadgeComponent } from '../../../shared/components/status-badge/bh-status-badge.component';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
-import { BhDataTableColumn, BhModalConfig, BhPageChangeEvent, BhPaginationState, StatusBadgeVariant } from '../../../shared/models/ui-models';
+import {
+  BhDataTableColumn,
+  BhModalConfig,
+  BhPageChangeEvent,
+  BhPaginationState,
+  StatusBadgeVariant,
+} from '../../../shared/models/ui-models';
 import { PropertyContextService } from '../../services/property-context.service';
+import { bindRealtimeRefresh } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import {
   BookingStatus,
   FrontdeskGuestDetailDto,
@@ -18,10 +33,12 @@ import {
   FrontdeskService,
 } from '../../services/frontdesk/frontdesk.service';
 
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'bh-frontdesk-guests',
   standalone: true,
   imports: [
+    BhDatePipe,
     CommonModule,
     FormsModule,
     LocalizationPipe,
@@ -87,6 +104,12 @@ export class FrontdeskGuestsComponent {
   };
 
   constructor() {
+    bindRealtimeRefresh([RealtimeModules.Guests, RealtimeModules.Bookings], () => {
+      const hotelId = this.propertyService.currentHotelId();
+      if (hotelId) {
+        this.loadGuests(hotelId);
+      }
+    });
     effect(() => {
       const hotelId = this.propertyService.currentHotelId();
       if (hotelId) {
@@ -121,7 +144,9 @@ export class FrontdeskGuestsComponent {
           this.items.set([]);
           this.totalCount.set(0);
           this.isLoading.set(false);
-          this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+          );
         },
       });
   }
@@ -149,7 +174,9 @@ export class FrontdeskGuestsComponent {
       },
       error: err => {
         this.isLoadingDetail.set(false);
-        this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
+        this.toastr.error(
+          err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+        );
       },
     });
   }
@@ -197,7 +224,9 @@ export class FrontdeskGuestsComponent {
         },
         error: err => {
           this.isBusy.set(false);
-          this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+          );
         },
       });
   }
@@ -210,11 +239,16 @@ export class FrontdeskGuestsComponent {
 
   getStatusVariant(status: BookingStatus): StatusBadgeVariant {
     switch (status) {
-      case BookingStatus.PendingConfirmation: return 'pending';
-      case BookingStatus.Confirmed: return 'available';
-      case BookingStatus.CheckedIn: return 'occupied';
-      case BookingStatus.Completed: return 'active';
-      default: return 'inactive';
+      case BookingStatus.PendingConfirmation:
+        return 'pending';
+      case BookingStatus.Confirmed:
+        return 'available';
+      case BookingStatus.CheckedIn:
+        return 'occupied';
+      case BookingStatus.Completed:
+        return 'active';
+      default:
+        return 'inactive';
     }
   }
 }

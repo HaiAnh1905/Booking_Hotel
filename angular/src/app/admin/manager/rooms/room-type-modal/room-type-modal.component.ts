@@ -8,19 +8,30 @@ export interface RoomAmenityItem {
   id: string;
   key: string;
   legacyVi: string;
+  icon?: string;
 }
 
 export const AVAILABLE_ROOM_AMENITIES: RoomAmenityItem[] = [
-  { id: 'HighSpeedWifi', key: 'Manager:RoomAmenity:HighSpeedWifi', legacyVi: 'WiFi tốc độ cao' },
-  { id: 'Bathtub', key: 'Manager:RoomAmenity:Bathtub', legacyVi: 'Bồn tắm nằm' },
-  { id: 'SmartTv55', key: 'Manager:RoomAmenity:SmartTv55', legacyVi: 'Smart TV 55 inch' },
-  { id: 'CoffeeMaker', key: 'Manager:RoomAmenity:CoffeeMaker', legacyVi: 'Máy pha cà phê' },
-  { id: 'LakeBalcony', key: 'Manager:RoomAmenity:LakeBalcony', legacyVi: 'Ban công hướng hồ' },
-  { id: 'MiniFridge', key: 'Manager:RoomAmenity:MiniFridge', legacyVi: 'Tủ lạnh mini' },
-  { id: 'ElectronicSafe', key: 'Manager:RoomAmenity:ElectronicSafe', legacyVi: 'Két an toàn điện tử' },
-  { id: 'WorkDesk', key: 'Manager:RoomAmenity:WorkDesk', legacyVi: 'Bàn làm việc' },
-  { id: 'Jacuzzi', key: 'Manager:RoomAmenity:Jacuzzi', legacyVi: 'Bồn tắm sục Jacuzzi' },
-  { id: 'PrivateLivingRoom', key: 'Manager:RoomAmenity:PrivateLivingRoom', legacyVi: 'Phòng khách riêng' },
+  { id: 'StandingShower', key: 'Manager:RoomAmenity:StandingShower', legacyVi: 'Vòi tắm đứng', icon: 'fa-shower' },
+  { id: 'Bathtub', key: 'Manager:RoomAmenity:Bathtub', legacyVi: 'Bồn tắm nằm', icon: 'fa-bath' },
+  { id: 'SeatingArea', key: 'Manager:RoomAmenity:SeatingArea', legacyVi: 'Khu vực chờ', icon: 'fa-couch' },
+  { id: 'HotWater', key: 'Manager:RoomAmenity:HotWater', legacyVi: 'Nước nóng', icon: 'fa-temperature-high' },
+  { id: 'AirConditioner', key: 'Manager:RoomAmenity:AirConditioner', legacyVi: 'Máy lạnh', icon: 'fa-wind' },
+  { id: 'FreeWifi', key: 'Manager:RoomAmenity:FreeWifi', legacyVi: 'WiFi miễn phí', icon: 'fa-wifi' },
+  { id: 'Kitchenette', key: 'Manager:RoomAmenity:Kitchenette', legacyVi: 'Nhà bếp mini', icon: 'fa-kitchen-set' },
+  { id: 'PrivatePool', key: 'Manager:RoomAmenity:PrivatePool', legacyVi: 'Hồ bơi riêng', icon: 'fa-water-ladder' },
+  { id: 'BalconyTerrace', key: 'Manager:RoomAmenity:BalconyTerrace', legacyVi: 'Ban công / sân hiên', icon: 'fa-door-open' },
+  { id: 'SeparateDiningArea', key: 'Manager:RoomAmenity:SeparateDiningArea', legacyVi: 'Khu ẩm thực riêng biệt', icon: 'fa-utensils' },
+  { id: 'Refrigerator', key: 'Manager:RoomAmenity:Refrigerator', legacyVi: 'Tủ lạnh', icon: 'fa-snowflake' },
+  { id: 'HighSpeedWifi', key: 'Manager:RoomAmenity:HighSpeedWifi', legacyVi: 'WiFi tốc độ cao', icon: 'fa-wifi' },
+  { id: 'SmartTv55', key: 'Manager:RoomAmenity:SmartTv55', legacyVi: 'Smart TV 55 inch', icon: 'fa-tv' },
+  { id: 'CoffeeMaker', key: 'Manager:RoomAmenity:CoffeeMaker', legacyVi: 'Máy pha cà phê', icon: 'fa-mug-hot' },
+  { id: 'LakeBalcony', key: 'Manager:RoomAmenity:LakeBalcony', legacyVi: 'Ban công hướng hồ', icon: 'fa-water' },
+  { id: 'MiniFridge', key: 'Manager:RoomAmenity:MiniFridge', legacyVi: 'Tủ lạnh mini', icon: 'fa-box' },
+  { id: 'ElectronicSafe', key: 'Manager:RoomAmenity:ElectronicSafe', legacyVi: 'Két an toàn điện tử', icon: 'fa-vault' },
+  { id: 'WorkDesk', key: 'Manager:RoomAmenity:WorkDesk', legacyVi: 'Bàn làm việc', icon: 'fa-laptop' },
+  { id: 'Jacuzzi', key: 'Manager:RoomAmenity:Jacuzzi', legacyVi: 'Bồn tắm sục Jacuzzi', icon: 'fa-hot-tub-person' },
+  { id: 'PrivateLivingRoom', key: 'Manager:RoomAmenity:PrivateLivingRoom', legacyVi: 'Phòng khách riêng', icon: 'fa-chair' },
 ];
 
 @Component({
@@ -71,7 +82,7 @@ export const AVAILABLE_ROOM_AMENITIES: RoomAmenityItem[] = [
                 <!-- Diện tích m2 -->
                 <div class="col-md-6 mb-3">
                   <label class="form-label">
-                    {{ 'Manager:Room:SizeSquareMeters' | abpLocalization }} (m²)
+                    {{ 'Manager:Room:SizeSquareMeters' | abpLocalization }}
                     <span class="text-danger">*</span>
                   </label>
                   <input type="number" class="form-control" formControlName="sizeSquareMeters" min="10" />
@@ -108,6 +119,7 @@ export const AVAILABLE_ROOM_AMENITIES: RoomAmenityItem[] = [
                     [class.selected]="isAmenitySelected(am)"
                     (click)="toggleAmenity(am)">
                     <i class="fa-solid fa-check me-1" *ngIf="isAmenitySelected(am)"></i>
+                    <i class="fa-solid me-1" [ngClass]="am.icon" *ngIf="!isAmenitySelected(am) && am.icon"></i>
                     {{ am.key | abpLocalization }}
                   </span>
                 </div>
@@ -140,14 +152,16 @@ export const AVAILABLE_ROOM_AMENITIES: RoomAmenityItem[] = [
       top: 0; left: 0; right: 0; bottom: 0;
       background: rgba(15, 23, 42, 0.6);
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: center;
+      overflow-y: auto;
+      padding: 24px 16px;
       z-index: 1050;
     }
     .modal-dialog {
       width: 100%;
-      max-width: 600px;
-      margin: 20px;
+      max-width: 640px;
+      margin: auto;
     }
     .modal-content {
       background: #ffffff;
@@ -227,7 +241,8 @@ export class RoomTypeModalComponent implements OnChanges {
   });
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['roomType']) {
+    if (changes['roomType'] || (changes['isOpen'] && this.isOpen)) {
+      this.errorMessage.set(null);
       this.selectedAmenities.clear();
       if (this.roomType) {
         this.form.patchValue({

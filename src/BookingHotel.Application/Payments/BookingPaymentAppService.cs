@@ -6,7 +6,11 @@ using System.Net;
 using System.Threading.Tasks;
 using BookingHotel.Bookings;
 using BookingHotel.Concurrency;
+using BookingHotel.Hotels;
+using BookingHotel.Identity;
+using BookingHotel.Notifications;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Volo.Abp;
@@ -21,10 +25,13 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
 {
     private readonly IRepository<Booking, Guid> _bookingRepository;
     private readonly IRepository<PaymentTransaction, Guid> _paymentTransactionRepository;
+    private readonly IRepository<Hotel, Guid>? _hotelRepository;
     private readonly BookingPaymentDomainService _paymentDomainService;
     private readonly IStayInventoryLockProvider _lockProvider;
     private readonly IDataFilter _dataFilter;
     private readonly VnPayOptions _vnPayOptions;
+    private readonly IHostEnvironment? _hostEnvironment;
+    private readonly ICustomerNotificationPublisher? _notificationPublisher;
 
     public BookingPaymentAppService(
         IRepository<Booking, Guid> bookingRepository,
@@ -32,19 +39,52 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
         BookingPaymentDomainService paymentDomainService,
         IStayInventoryLockProvider lockProvider,
         IDataFilter dataFilter,
-        IOptions<VnPayOptions> vnPayOptions)
+        IOptions<VnPayOptions> vnPayOptions,
+        IHostEnvironment? hostEnvironment = null,
+        IRepository<Hotel, Guid>? hotelRepository = null,
+        ICustomerNotificationPublisher? notificationPublisher = null)
     {
         _bookingRepository = bookingRepository;
         _paymentTransactionRepository = paymentTransactionRepository;
+        _hotelRepository = hotelRepository;
         _paymentDomainService = paymentDomainService;
         _lockProvider = lockProvider;
         _dataFilter = dataFilter;
         _vnPayOptions = vnPayOptions.Value;
+        _hostEnvironment = hostEnvironment;
+        _notificationPublisher = notificationPublisher;
+    }
+
+    private bool IsDevelopmentSimulationAllowed =>
+        !_vnPayOptions.IsVnPayConfigured &&
+        _hostEnvironment?.IsDevelopment() == true &&
+        !string.IsNullOrWhiteSpace(_vnPayOptions.SimulatedSecret);
+
+    private string? GetEffectiveSigningSecret() =>
+        _vnPayOptions.GetEffectiveSigningSecret(IsDevelopmentSimulationAllowed);
+
+    private void EnsureCustomerOnlyForBooking()
+    {
+        if (!CurrentUser.IsAuthenticated || CurrentUser.TenantId.HasValue)
+        {
+            throw new BusinessException("BookingHotel:CustomerOnlyBookingAllowed");
+        }
+
+        var roles = CurrentUser.Roles ?? Array.Empty<string>();
+        var isCustomerOnly = roles.Length > 0 && roles.All(r =>
+            string.Equals(r, BookingHotelRoleConsts.Customer, StringComparison.OrdinalIgnoreCase));
+
+        if (!isCustomerOnly)
+        {
+            throw new BusinessException("BookingHotel:CustomerOnlyBookingAllowed");
+        }
     }
 
     [Authorize]
     public async Task<InitiateBookingPaymentResultDto> InitiateOnlinePaymentAsync(InitiateBookingPaymentDto input)
     {
+        EnsureCustomerOnlyForBooking();
+
         using (_dataFilter.Disable<IMultiTenant>())
         {
             var booking = await GetOwnedBookingOrThrowAsync(input.BookingId);
@@ -59,6 +99,11 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
             var nowUtc = Clock.Now;
             var transactionCode = _paymentDomainService.GenerateTransactionCode(nowUtc);
             var isVnPay = _vnPayOptions.IsVnPayConfigured;
+            if (!isVnPay && !IsDevelopmentSimulationAllowed)
+            {
+                Logger.LogError("Online payment initiation rejected: VNPay is not configured and simulated mode is disabled outside Development.");
+                throw new BusinessException("BookingHotel:PaymentGatewayNotConfigured");
+            }
 
             var tx = new PaymentTransaction(
                 id: GuidGenerator.Create(),
@@ -84,20 +129,26 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
             }
             else
             {
+                var signingSecret = GetEffectiveSigningSecret()
+                    ?? throw new BusinessException("BookingHotel:PaymentGatewayNotConfigured");
                 var sig = VnPaySignatureHelper.ComputeSimulatedSessionSignature(
-                    _vnPayOptions.EffectiveSigningSecret,
+                    signingSecret,
                     tx.TransactionCode,
                     tx.Amount,
                     booking.BookingCode);
 
                 var baseReturnUri = new Uri(_vnPayOptions.ReturnUrl);
                 var angularOrigin = $"{baseReturnUri.Scheme}://{baseReturnUri.Authority}";
+                var expiresAt = booking.BookingStatus == BookingStatus.PendingPayment
+                    ? booking.CreationTime.AddMinutes(Math.Max(1, _vnPayOptions.PendingPaymentExpirationMinutes))
+                    : nowUtc.AddMinutes(Math.Max(1, _vnPayOptions.PendingPaymentExpirationMinutes));
                 paymentUrl =
                     $"{angularOrigin}/booking/payment/simulated" +
                     $"?txnCode={WebUtility.UrlEncode(tx.TransactionCode)}" +
                     $"&bookingId={booking.Id}" +
                     $"&bookingCode={WebUtility.UrlEncode(booking.BookingCode)}" +
                     $"&amount={(long)Math.Round(tx.Amount, 0)}" +
+                    $"&expiresAt={WebUtility.UrlEncode(expiresAt.ToString("O", CultureInfo.InvariantCulture))}" +
                     $"&sig={WebUtility.UrlEncode(sig)}";
             }
 
@@ -118,10 +169,15 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
     [Authorize]
     public async Task<CompleteSimulatedPaymentResultDto> CompleteSimulatedPaymentAsync(CompleteSimulatedPaymentDto input)
     {
-        if (_vnPayOptions.IsVnPayConfigured)
+        EnsureCustomerOnlyForBooking();
+
+        if (!IsDevelopmentSimulationAllowed)
         {
             throw new BusinessException("BookingHotel:PaymentMethodInvalid");
         }
+
+        var signingSecret = GetEffectiveSigningSecret()
+            ?? throw new BusinessException("BookingHotel:PaymentGatewayNotConfigured");
 
         using (_dataFilter.Disable<IMultiTenant>())
         {
@@ -134,7 +190,7 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
             var booking = await GetOwnedBookingOrThrowAsync(tx.BookingId);
 
             if (!VnPaySignatureHelper.VerifySimulatedSessionSignature(
-                    _vnPayOptions.EffectiveSigningSecret,
+                    signingSecret,
                     tx.TransactionCode,
                     tx.Amount,
                     booking.BookingCode,
@@ -165,7 +221,7 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
                 ["vnp_TxnRef"] = tx.TransactionCode
             };
 
-            var signedQuery = VnPaySignatureHelper.BuildSignedQueryString(parameters, _vnPayOptions.EffectiveSigningSecret);
+            var signedQuery = VnPaySignatureHelper.BuildSignedQueryString(parameters, signingSecret);
             return new CompleteSimulatedPaymentResultDto
             {
                 ReturnUrl = $"/booking/payment/return?{signedQuery}"
@@ -177,7 +233,9 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
     public async Task<VerifyPaymentReturnResultDto> VerifyReturnAsync(VerifyPaymentReturnDto input)
     {
         var query = input.QueryParameters ?? new Dictionary<string, string>();
-        var isSignatureValid = VnPaySignatureHelper.VerifySignedParameters(query, _vnPayOptions.EffectiveSigningSecret);
+        var signingSecret = GetEffectiveSigningSecret();
+        var isSignatureValid = !string.IsNullOrWhiteSpace(signingSecret) &&
+            VnPaySignatureHelper.VerifySignedParameters(query, signingSecret);
 
         query.TryGetValue("vnp_TxnRef", out var txnRef);
         query.TryGetValue("vnp_ResponseCode", out var responseCode);
@@ -258,6 +316,33 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
                     }
                     await _bookingRepository.UpdateAsync(booking, autoSave: true);
 
+                    if (_notificationPublisher != null && booking.GuestId.HasValue)
+                    {
+                        var hotelName = _hotelRepository != null
+                            ? (await _hotelRepository.FindAsync(booking.HotelId))?.Name ?? "Booking Hotel"
+                            : "Booking Hotel";
+                        var paymentSummary = _paymentDomainService.CalculatePaymentSummary(booking.TotalAmount, allBookingTransactions);
+                        var outstanding = paymentSummary.OutstandingAmount;
+                        await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+                        {
+                            CustomerUserId = booking.GuestId,
+                            EventType = CustomerNotificationEventType.OnlinePaymentSucceeded,
+                            BookingId = booking.Id,
+                            BookingCode = booking.BookingCode,
+                            HotelTenantId = booking.TenantId,
+                            HotelId = booking.HotelId,
+                            DeduplicationKey = CustomerNotificationDomainService.BuildPaymentTxDedupKey(
+                                CustomerNotificationEventType.OnlinePaymentSucceeded, tx.Id),
+                            Parameters = new Dictionary<string, string>
+                            {
+                                ["bookingCode"] = booking.BookingCode,
+                                ["hotelName"] = hotelName,
+                                ["amount"] = CustomerNotificationDomainService.FormatVnd(verifiedAmount),
+                                ["outstandingAmount"] = CustomerNotificationDomainService.FormatVnd(outstanding)
+                            }
+                        });
+                    }
+
                     return BuildReturnResult(tx, booking, isSuccess: true, isSignatureValid: true, "Payment:ResultSuccessMessage");
                 }
                 catch (BusinessException ex) when (ex.Code == "BookingHotel:PaymentAmountMismatch")
@@ -273,6 +358,30 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
             _paymentDomainService.ApplyOnlinePaymentFailure(tx, responseCode, isCancelled);
             await _paymentTransactionRepository.UpdateAsync(tx, autoSave: true);
 
+            if (_notificationPublisher != null && booking.GuestId.HasValue)
+            {
+                var hotelName = _hotelRepository != null
+                    ? (await _hotelRepository.FindAsync(booking.HotelId))?.Name ?? "Booking Hotel"
+                    : "Booking Hotel";
+                await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+                {
+                    CustomerUserId = booking.GuestId,
+                    EventType = CustomerNotificationEventType.OnlinePaymentFailed,
+                    BookingId = booking.Id,
+                    BookingCode = booking.BookingCode,
+                    HotelTenantId = booking.TenantId,
+                    HotelId = booking.HotelId,
+                    DeduplicationKey = CustomerNotificationDomainService.BuildPaymentTxDedupKey(
+                        CustomerNotificationEventType.OnlinePaymentFailed, tx.Id),
+                    Parameters = new Dictionary<string, string>
+                    {
+                        ["bookingCode"] = booking.BookingCode,
+                        ["hotelName"] = hotelName,
+                        ["amount"] = CustomerNotificationDomainService.FormatVnd(tx.Amount)
+                    }
+                });
+            }
+
             var msgKey = isCancelled ? "Payment:ResultCancelledMessage" : "Payment:ResultFailedMessage";
             return BuildReturnResult(tx, booking, isSuccess: false, isSignatureValid: true, msgKey);
         }
@@ -281,7 +390,9 @@ public class BookingPaymentAppService : BookingHotelAppService, IBookingPaymentA
     [AllowAnonymous]
     public async Task<VnPayIpnResponseDto> HandleVnPayIpnAsync(Dictionary<string, string> queryParameters)
     {
-        if (!VnPaySignatureHelper.VerifySignedParameters(queryParameters, _vnPayOptions.EffectiveSigningSecret))
+        var signingSecret = GetEffectiveSigningSecret();
+        if (string.IsNullOrWhiteSpace(signingSecret) ||
+            !VnPaySignatureHelper.VerifySignedParameters(queryParameters, signingSecret))
         {
             return new VnPayIpnResponseDto { RspCode = "97", Message = "Invalid signature" };
         }

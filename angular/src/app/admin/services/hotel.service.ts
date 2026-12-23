@@ -18,6 +18,13 @@ export enum SuspensionType {
   Emergency = 2
 }
 
+export interface HotelLookupDto {
+  id: string;
+  code: string;
+  name: string;
+  status: HotelStatus;
+}
+
 export interface HotelDto {
   id: string;
   tenantId?: string;
@@ -91,6 +98,13 @@ export class HotelService {
       method: 'GET',
       url: '/api/app/hotels',
       params: input
+    }, { skipHandleError: true });
+  }
+
+  getLookup(): Observable<HotelLookupDto[]> {
+    return this.restService.request<void, HotelLookupDto[]>({
+      method: 'GET',
+      url: '/api/app/hotels/lookup'
     }, { skipHandleError: true });
   }
 

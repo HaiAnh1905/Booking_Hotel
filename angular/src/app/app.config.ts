@@ -22,6 +22,7 @@ import { FOOTER_PROVIDER } from './footer/footer.config';
 import { LAYOUT_PROVIDER } from './layout/layout.config';
 import { CustomAuthService } from './auth/services/custom-auth.service';
 import { AuthHeaderInterceptor } from './auth/services/auth-header.interceptor';
+import { InMemoryOAuthStorage } from './auth/services/in-memory-oauth-storage';
 import { CustomLocalizationService } from './shared/services/custom-localization.service';
 
 export const appConfig: ApplicationConfig = {
@@ -44,7 +45,7 @@ export const appConfig: ApplicationConfig = {
     },
     {
       provide: OAuthStorage,
-      useFactory: () => (typeof window !== 'undefined' ? window.localStorage : ({} as any)),
+      useExisting: InMemoryOAuthStorage,
     },
     {
       provide: HTTP_INTERCEPTORS,

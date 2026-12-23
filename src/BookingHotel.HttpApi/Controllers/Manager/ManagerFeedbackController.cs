@@ -32,6 +32,12 @@ public class ManagerFeedbackController : BookingHotelController, IManagerFeedbac
         return _feedbackAppService.ReplyToReviewAsync(reviewId, input);
     }
 
+    [HttpPost("reviews/{reviewId}/visibility")]
+    public Task<ReviewDto> SetReviewVisibilityAsync(Guid reviewId, [FromBody] SetReviewVisibilityDto input)
+    {
+        return _feedbackAppService.SetReviewVisibilityAsync(reviewId, input);
+    }
+
     [HttpGet("complaints")]
     public Task<List<ComplaintDto>> GetComplaintsAsync([FromQuery] Guid hotelId, [FromQuery] ComplaintStatus? status = null)
     {

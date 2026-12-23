@@ -22,6 +22,11 @@ public interface IFrontdeskReservationAppService : IApplicationService
     Task<FrontdeskReservationDetailDto> ReassignRoomAsync(Guid id, ReassignFrontdeskRoomDto input);
     Task<FrontdeskReservationDetailDto> UpdateAsync(Guid id, UpdateFrontdeskReservationDto input);
     Task<FrontdeskReservationDetailDto> CancelAsync(Guid id, CancelFrontdeskReservationDto input);
+    Task<FrontdeskReservationDetailDto> MarkNoShowAsync(Guid id, MarkFrontdeskNoShowDto input);
+    Task<FrontdeskNoShowPreviewDto> PreviewNoShowAsync(Guid id, Guid hotelId);
+    Task<FrontdeskReservationDetailDto> SetLateArrivalHoldAsync(Guid id, SetLateArrivalHoldInput input);
+    Task<ReinstateNoShowPreviewDto> PreviewReinstateNoShowAsync(Guid id, Guid hotelId);
+    Task<ReinstateNoShowResultDto> ReinstateNoShowAsync(Guid id, ReinstateNoShowInput input);
     Task<FrontdeskReservationDetailDto> MarkPaidAsync(Guid id, MarkFrontdeskBookingPaidDto input);
     Task<PreviewFrontdeskCheckInResultDto> PreviewCheckInAsync(Guid id, PreviewFrontdeskCheckInInputDto input);
     Task<FrontdeskReservationDetailDto> CheckInAsync(Guid id, FrontdeskCheckInDto input);

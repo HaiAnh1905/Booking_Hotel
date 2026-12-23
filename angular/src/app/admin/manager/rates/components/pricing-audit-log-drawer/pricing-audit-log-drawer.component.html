@@ -31,22 +31,12 @@
 
     <div class="col-md-2">
       <label class="form-label small mb-1">{{ 'Common:FromDate' | abpLocalization }}</label>
-      <input
-        type="date"
-        class="form-control audit-date-input"
-        [ngModel]="fromDate()"
-        (ngModelChange)="fromDate.set($event)"
-      />
+      <bh-date-input [ngModel]="fromDate()" (ngModelChange)="fromDate.set($event)"></bh-date-input>
     </div>
 
     <div class="col-md-2">
       <label class="form-label small mb-1">{{ 'Common:ToDate' | abpLocalization }}</label>
-      <input
-        type="date"
-        class="form-control audit-date-input"
-        [ngModel]="toDate()"
-        (ngModelChange)="toDate.set($event)"
-      />
+      <bh-date-input [ngModel]="toDate()" (ngModelChange)="toDate.set($event)"></bh-date-input>
     </div>
 
     <div class="col-md-2">
@@ -84,7 +74,7 @@
           @for (log of logs(); track log.id) {
             <tr>
               <td class="col-actor-time">
-                <div class="audit-time">{{ log.actionTime | date: 'dd/MM/yyyy HH:mm' }}</div>
+                <div class="audit-time">{{ log.actionTime | bhDate:'datetime' }}</div>
                 <div class="audit-actor">
                   <i class="fa-regular fa-user me-1"></i>{{ log.actorName }}
                 </div>
@@ -100,9 +90,9 @@
                   <div class="scope-dates">
                     <i class="fa-regular fa-calendar me-1"></i>
                     @if (isSingleAffectedDate(log)) {
-                      {{ log.affectedStartDate | date: 'dd/MM/yyyy' }}
+                      {{ log.affectedStartDate | bhDate }}
                     } @else {
-                      {{ log.affectedStartDate | date: 'dd/MM/yyyy' }} → {{ log.affectedEndDate | date: 'dd/MM/yyyy' }}
+                      {{ log.affectedStartDate | bhDate }} → {{ log.affectedEndDate | bhDate }}
                     }
                   </div>
                 }

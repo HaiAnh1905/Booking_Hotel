@@ -68,112 +68,177 @@
     <table class="table modern-table mb-0">
       <thead>
         <tr>
-          <th>{{ 'Manager:Booking:Code' | abpLocalization }}</th>
-          <th>{{ 'Manager:Guest:Name' | abpLocalization }}</th>
-          <th>{{ 'Manager:Room:Type' | abpLocalization }}</th>
-          <th>{{ 'Manager:Booking:StayDates' | abpLocalization }}</th>
-          <th>{{ 'Manager:Booking:TotalAmount' | abpLocalization }}</th>
-          <th>{{ 'Manager:Booking:Status' | abpLocalization }}</th>
-          <th>{{ 'Manager:Booking:PaymentStatus' | abpLocalization }}</th>
-          <th>{{ 'Manager:Booking:RoomAssignment' | abpLocalization }}</th>
-          <th class="text-end">{{ 'Common:Actions' | abpLocalization }}</th>
+          <th class="col-code">{{ 'Manager:Booking:Code' | abpLocalization }}</th>
+          <th class="col-guest">{{ 'Manager:Guest:Name' | abpLocalization }}</th>
+          <th class="col-room">{{ 'Manager:Room:Type' | abpLocalization }}</th>
+          <th class="col-dates">{{ 'Manager:Booking:StayDates' | abpLocalization }}</th>
+          <th class="col-amount text-end">{{ 'Manager:Booking:TotalAmount' | abpLocalization }}</th>
+          <th class="col-status">{{ 'Manager:Booking:Status' | abpLocalization }}</th>
+          <th class="col-actions text-end">{{ 'Common:Actions' | abpLocalization }}</th>
         </tr>
       </thead>
       <tbody>
         <tr *ngFor="let b of bookings()">
-          <td>
-            <span class="booking-code fw-bold text-primary">{{ b.bookingCode }}</span>
-            <span *ngIf="b.isDirectBooking" class="badge-direct ms-1">{{ 'Manager:Bookings:DirectBadge' | abpLocalization }}</span>
+          <td class="col-code">
+            <div class="code-cell">
+              <span class="booking-code fw-bold text-primary">{{ b.bookingCode }}</span>
+              <span *ngIf="b.isDirectBooking" class="badge-direct">{{ 'Manager:Bookings:DirectBadge' | abpLocalization }}</span>
+            </div>
           </td>
-          <td>
+          <td class="col-guest">
             <div class="guest-info">
-              <span class="guest-name fw-bold">{{ b.guestFullName }}</span>
-              <span class="guest-phone text-muted small">{{ b.guestPhone }}</span>
+              <span class="guest-name fw-semibold" [title]="b.guestFullName">{{ b.guestFullName }}</span>
+              <span class="guest-phone text-muted">{{ b.guestPhone }}</span>
             </div>
           </td>
-          <td>{{ b.roomTypeName }}</td>
-          <td>
-            <div class="stay-dates small">
-              <span>{{ b.checkInDate | date:'dd/MM' }}</span> → <span>{{ b.checkOutDate | date:'dd/MM/yyyy' }}</span>
+          <td class="col-room">
+            <div class="room-cell">
+              <div class="room-type-row">
+                <span class="room-type-name" [title]="b.roomTypeName">{{ b.roomTypeName }}</span>
+                <span *ngIf="(b.roomsCount ?? 1) > 1" class="room-count-pill">×{{ b.roomsCount }}</span>
+              </div>
+              <div class="room-assign-row">
+                <span *ngIf="b.assignedRoomNumber" class="badge-room assigned" [title]="b.assignedRoomNumber">
+                  <i class="fa-solid fa-door-closed"></i> {{ b.assignedRoomNumber }}
+                </span>
+                <span
+                  *ngIf="b.roomAssignmentStatus === RoomAssignmentStatus.PartiallyAssigned"
+                  class="badge-room partial">
+                  <i class="fa-solid fa-triangle-exclamation"></i>
+                  {{ 'Manager:Booking:RoomAssignment_PartiallyAssigned' | abpLocalization: (getAssignedRoomCount(b) + ''): ((b.roomsCount ?? 1) + '') }}
+                </span>
+                <span
+                  *ngIf="!b.assignedRoomNumber && b.bookingStatus !== BookingStatus.Cancelled && b.bookingStatus !== BookingStatus.NoShow"
+                  class="badge-room unassigned">
+                  <i class="fa-solid fa-circle-question"></i> {{ 'Manager:Booking:RoomAssignment_Unassigned' | abpLocalization }}
+                </span>
+              </div>
             </div>
           </td>
-          <td>
+          <td class="col-dates">
+            <div class="stay-dates">
+              <span>{{ b.checkInDate | date:'dd/MM' }}</span>
+              <span class="date-sep">→</span>
+              <span>{{ b.checkOutDate | bhDate }}</span>
+            </div>
+          </td>
+          <td class="col-amount text-end">
             <div class="amount-col">
-              <span class="fw-bold">{{ b.totalAmount | number:'1.0-0' }} VNĐ</span>
-              <span class="text-muted small d-block">Cọc: {{ b.depositAmount | number:'1.0-0' }} VNĐ</span>
+              <span class="amount-total fw-bold">{{ b.totalAmount | number:'1.0-0' }} VNĐ</span>
+              <span class="amount-deposit text-muted">Cọc: {{ b.depositAmount | number:'1.0-0' }} VNĐ</span>
             </div>
           </td>
-          <td>
-            <span class="status-badge" [ngClass]="getBookingBadgeClass(b.bookingStatus)">
-              {{ getBookingStatusKey(b.bookingStatus) | abpLocalization }}
-            </span>
-          </td>
-          <td>
-            <span class="status-badge" [ngClass]="getPaymentBadgeClass(b.paymentStatus)">
-              {{ getPaymentStatusKey(b.paymentStatus) | abpLocalization }}
-            </span>
-          </td>
-          <td>
-            <div class="d-flex flex-column gap-1 align-items-start">
-              <span *ngIf="b.assignedRoomNumber" class="badge-room assigned">
-                <i class="fa-solid fa-door-closed"></i> {{ b.assignedRoomNumber }}
+          <td class="col-status">
+            <div class="status-stack">
+              <span class="status-badge" [ngClass]="getBookingBadgeClass(b.bookingStatus)">
+                {{ getBookingStatusKey(b.bookingStatus) | abpLocalization }}
               </span>
-              <span
-                *ngIf="b.roomAssignmentStatus === RoomAssignmentStatus.PartiallyAssigned"
-                class="badge bg-warning text-dark"
-                style="font-size: 0.72rem;">
-                <i class="fa-solid fa-triangle-exclamation me-1"></i>
-                {{ 'Manager:Booking:RoomAssignment_PartiallyAssigned' | abpLocalization: (getAssignedRoomCount(b) + ''): ((b.roomsCount ?? 1) + '') }}
-              </span>
-              <span
-                *ngIf="!b.assignedRoomNumber && (b.bookingStatus === BookingStatus.Cancelled || b.bookingStatus === BookingStatus.NoShow)"
-                class="text-muted">
-                —
-              </span>
-              <span
-                *ngIf="!b.assignedRoomNumber && b.bookingStatus !== BookingStatus.Cancelled && b.bookingStatus !== BookingStatus.NoShow"
-                class="badge-room unassigned text-warning">
-                <i class="fa-solid fa-circle-question"></i> {{ 'Manager:Booking:RoomAssignment_Unassigned' | abpLocalization }}
+              <span class="status-badge is-sub" [ngClass]="getPaymentBadgeClass(b.paymentStatus)">
+                {{ getPaymentStatusKey(b.paymentStatus) | abpLocalization }}
               </span>
             </div>
           </td>
-          <td class="text-end">
-            <!-- Xem chi tiết -->
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-primary me-1"
-              [title]="'Common:View' | abpLocalization"
-              (click)="openDetailModal(b)">
-              <i class="fa-solid fa-eye"></i>
-            </button>
-            <!-- Duyệt nhanh nếu Pending -->
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-success me-1"
-              *ngIf="b.bookingStatus === BookingStatus.PendingConfirmation"
-              [title]="'Manager:Booking:Confirm' | abpLocalization"
-              (click)="quickConfirm(b)">
-              <i class="fa-solid fa-check"></i>
-            </button>
-            <!-- No-Show nếu Confirmed -->
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-warning"
-              *ngIf="b.bookingStatus === BookingStatus.Confirmed"
-              [title]="'Manager:Booking:MarkNoShow' | abpLocalization"
-              (click)="openNoShowModal(b)">
-              <i class="fa-solid fa-user-xmark"></i>
-            </button>
+          <td class="col-actions text-end">
+            <div class="action-buttons">
+              <!-- Xem chi tiết -->
+              <button
+                type="button"
+                class="btn btn-icon btn-outline-primary"
+                [title]="'Common:View' | abpLocalization"
+                (click)="openDetailModal(b)">
+                <i class="fa-solid fa-eye"></i>
+              </button>
+              <!-- Đổi / Gán phòng khi Confirmed hoặc CheckedIn -->
+              <button
+                type="button"
+                class="btn btn-icon btn-outline-info"
+                *ngIf="canReassignRoom(b)"
+                [title]="b.assignedRoomNumber ? 'Đổi phòng' : 'Gán phòng'"
+                (click)="openReassignModal(b)">
+                <i class="fa-solid fa-right-left"></i>
+              </button>
+              <!-- Duyệt nhanh nếu Pending -->
+              <button
+                type="button"
+                class="btn btn-icon btn-outline-success"
+                *ngIf="b.bookingStatus === BookingStatus.PendingConfirmation"
+                [title]="'Manager:Booking:Confirm' | abpLocalization"
+                (click)="quickConfirm(b)">
+                <i class="fa-solid fa-check"></i>
+              </button>
+              <!-- No-Show chỉ hiện khi Confirmed và đã đến giờ Check-in tiêu chuẩn -->
+              <button
+                type="button"
+                class="btn btn-icon btn-outline-warning"
+                *ngIf="b.canMarkNoShow"
+                [title]="'Manager:Booking:MarkNoShow' | abpLocalization"
+                (click)="openNoShowModal(b)">
+                <i class="fa-solid fa-user-xmark"></i>
+              </button>
+            </div>
           </td>
         </tr>
         <tr *ngIf="bookings().length === 0">
-          <td colspan="9" class="text-center py-5 text-muted">
+          <td colspan="7" class="text-center py-5 text-muted">
             <i class="fa-solid fa-calendar-xmark fa-3x mb-2 d-block"></i>
             {{ 'Common:NoData' | abpLocalization }}
           </td>
         </tr>
       </tbody>
     </table>
+
+    <!-- Pagination Bar -->
+    <div class="pagination-bar" *ngIf="totalCount() > 0">
+      <div class="pagination-info">
+        Hiển thị <strong>{{ rangeStart() }}–{{ rangeEnd() }}</strong> / <strong>{{ totalCount() }}</strong> đơn đặt phòng
+        <span class="page-size-tag">(tối đa {{ pageSize }} đơn/trang)</span>
+      </div>
+
+      <div class="pagination-controls" *ngIf="totalPages() > 1">
+        <button
+          type="button"
+          class="page-btn"
+          [disabled]="currentPage() === 1"
+          (click)="goToPage(currentPage() - 1)">
+          <i class="fa-solid fa-chevron-left"></i>
+        </button>
+
+        <button
+          type="button"
+          class="page-btn"
+          *ngIf="visiblePages()[0] > 1"
+          (click)="goToPage(1)">
+          1
+        </button>
+        <span class="page-ellipsis" *ngIf="visiblePages()[0] > 2">…</span>
+
+        <button
+          type="button"
+          class="page-btn"
+          *ngFor="let p of visiblePages()"
+          [class.active]="p === currentPage()"
+          (click)="goToPage(p)">
+          {{ p }}
+        </button>
+
+        <span class="page-ellipsis" *ngIf="visiblePages()[visiblePages().length - 1] < totalPages() - 1">…</span>
+        <button
+          type="button"
+          class="page-btn"
+          *ngIf="visiblePages()[visiblePages().length - 1] < totalPages()"
+          (click)="goToPage(totalPages())">
+          {{ totalPages() }}
+        </button>
+
+        <button
+          type="button"
+          class="page-btn"
+          [disabled]="currentPage() === totalPages()"
+          (click)="goToPage(currentPage() + 1)">
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- Modals -->
@@ -201,4 +266,61 @@
     (closed)="isNoShowModalOpen.set(false)"
     (processed)="onNoShowProcessed($event)">
   </bh-no-show-modal>
+
+  <!-- Reassign Room Modal -->
+  <bh-modal
+    [isOpen]="isReassignModalOpen()"
+    [config]="reassignModalConfig"
+    [busy]="isSubmittingReassign()"
+    (confirm)="submitReassignRoom()"
+    (cancel)="isReassignModalOpen.set(false)">
+    <div class="reassign-modal-body" *ngIf="selectedBookingForReassign() as bk">
+      <div class="reassign-booking-summary">
+        <div class="summary-top">
+          <strong>{{ bk.bookingCode }}</strong>
+          <span class="current-room-pill">
+            <i class="fa-solid fa-door-open me-1"></i>
+            {{ bk.assignedRoomNumber ? 'Phòng hiện tại: ' + bk.assignedRoomNumber : 'Chưa gán phòng' }}
+          </span>
+        </div>
+        <div class="summary-meta">
+          <span>{{ bk.guestFullName }}</span>
+          <span>•</span>
+          <span>{{ bk.checkInDate | bhDate }} → {{ bk.checkOutDate | bhDate }}</span>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Chọn phòng mới <span class="text-danger">*</span></label>
+        <div *ngIf="isLoadingReassignRooms()" class="py-2 text-muted small">
+          <i class="fa-solid fa-spinner fa-spin me-1"></i> Đang kiểm tra danh sách phòng trống...
+        </div>
+        <div *ngIf="!isLoadingReassignRooms() && availableRoomsForReassign().length === 0" class="alert alert-warning mb-0 small">
+          <i class="fa-solid fa-circle-info me-1"></i>
+          Hiện không còn phòng trống phù hợp trong khoảng thời gian lưu trú này.
+        </div>
+        <bh-searchable-select
+          *ngIf="!isLoadingReassignRooms() && availableRoomsForReassign().length > 0"
+          [options]="reassignRoomOptions()"
+          [ngModel]="selectedReassignRoomId()"
+          (ngModelChange)="selectedReassignRoomId.set($event || '')"
+          placeholder="Tìm theo số phòng hoặc hạng phòng...">
+        </bh-searchable-select>
+      </div>
+
+      <div class="form-group mb-0">
+        <label class="form-label">Ghi chú / Lý do đổi phòng (tùy chọn)</label>
+        <input
+          type="text"
+          class="form-control"
+          [ngModel]="reassignReason()"
+          (ngModelChange)="reassignReason.set($event)"
+          placeholder="VD: Khách yêu cầu tầng cao, nâng hạng hỗ trợ..."
+          maxlength="500" />
+        <small class="text-muted mt-1 d-block">
+          Hệ thống sẽ tự động cập nhật trạng thái phòng cũ/mới và gửi thông báo đổi phòng tới khách hàng.
+        </small>
+      </div>
+    </div>
+  </bh-modal>
 </div>

@@ -177,7 +177,7 @@ public class PublicHotelDiscoveryDomainServiceTests
     }
 
     [Fact]
-    public void Should_Fallback_To_Standard_Base_Rate_When_No_Active_RatePlans_Exist()
+    public void Should_Return_Empty_Quotes_When_No_Explicit_Active_HotelRatePlan_Exists()
     {
         var roomType = new RoomType(Guid.NewGuid(), _hotelId, "Superior", 1_500_000m, 2, 2, 28, tenantId: _tenantId);
         var window = _service.NormalizeStayWindow(_today.AddDays(1), _today.AddDays(4), 2, _today);
@@ -189,23 +189,64 @@ public class PublicHotelDiscoveryDomainServiceTests
             IsCapacitySufficient = true
         };
 
+        var unlinkedMasterPlan = new RatePlan(Guid.NewGuid(), "Unlinked Flex", "FLEX", "Not linked", true, true, 24, 0m, _tenantId);
+
+        // RM-031 Q1: Unlinked master plan & empty HotelRatePlan must NOT produce any fallback Standard Base Rate quote
         var quotes = _service.BuildRatePlanQuotes(
             _tenantId,
             roomType,
             availability,
             window,
-            Array.Empty<RatePlan>(),
+            new List<RatePlan> { unlinkedMasterPlan },
             Array.Empty<HotelRatePlan>(),
             Array.Empty<RoomPriceOverride>());
 
+        quotes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Should_Hide_RatePlans_Violating_MinNights_Or_MaxNights_And_Expose_Constraints()
+    {
+        var roomType = new RoomType(Guid.NewGuid(), _hotelId, "Deluxe", 1_200_000m, 2, 2, 30, tenantId: _tenantId);
+        var windowTwoNights = _service.NormalizeStayWindow(_today.AddDays(1), _today.AddDays(3), 2, _today);
+        var availability = new PublicRoomTypeAvailabilityResult
+        {
+            RoomTypeId = roomType.Id,
+            TotalActiveRoomCount = 2,
+            AvailableRoomCount = 2,
+            IsCapacitySufficient = true
+        };
+
+        var longStayPlan = new RatePlan(Guid.NewGuid(), "Long Stay", "LONG3", "", true, false, 24, -15m, _tenantId);
+        var weekendPlan = new RatePlan(Guid.NewGuid(), "Weekend Deal", "WKND", "", true, true, 24, 0m, _tenantId);
+
+        var hotelPlans = new List<HotelRatePlan>
+        {
+            new(Guid.NewGuid(), _hotelId, roomType.Id, longStayPlan.Id, isActive: true, customBasePrice: 1_000_000m, tenantId: _tenantId)
+            {
+                MinNights = 3
+            },
+            new(Guid.NewGuid(), _hotelId, roomType.Id, weekendPlan.Id, isActive: true, customBasePrice: 1_200_000m, tenantId: _tenantId)
+            {
+                MinNights = 2,
+                MaxNights = 4
+            }
+        };
+
+        // RM-031 Q2: 2-night stay hides LONG3 (MinNights = 3) and returns WKND with MinNights=2, MaxNights=4
+        var quotes = _service.BuildRatePlanQuotes(
+            _tenantId,
+            roomType,
+            availability,
+            windowTwoNights,
+            new List<RatePlan> { longStayPlan, weekendPlan },
+            hotelPlans,
+            Array.Empty<RoomPriceOverride>());
+
         quotes.Count.ShouldBe(1);
-        quotes[0].IsStandardBaseRate.ShouldBeTrue();
-        quotes[0].RatePlanId.ShouldBeNull();
-        quotes[0].RatePlanCode.ShouldBe(PublicHotelDiscoveryDomainService.StandardBaseRateCode);
-        quotes[0].AverageNightlyPrice.ShouldBe(1_500_000m);
-        quotes[0].TotalStayPrice.ShouldBe(4_500_000m);
-        quotes[0].IsAvailableForSelection.ShouldBeTrue();
-        quotes[0].UnavailableReason.ShouldBe(PublicRateUnavailableReason.None);
+        quotes[0].RatePlanCode.ShouldBe("WKND");
+        quotes[0].MinNights.ShouldBe(2);
+        quotes[0].MaxNights.ShouldBe(4);
     }
 
     [Fact]
@@ -213,6 +254,11 @@ public class PublicHotelDiscoveryDomainServiceTests
     {
         var roomType = new RoomType(Guid.NewGuid(), _hotelId, "Twin", 900_000m, 2, 2, 25, tenantId: _tenantId);
         var window = _service.NormalizeStayWindow(_today.AddDays(1), _today.AddDays(2), 4, _today);
+        var stdPlan = new RatePlan(Guid.NewGuid(), "Standard", "STD", "", true, false, 24, 0m, _tenantId);
+        var hotelPlans = new List<HotelRatePlan>
+        {
+            new(Guid.NewGuid(), _hotelId, roomType.Id, stdPlan.Id, isActive: true, customBasePrice: null, tenantId: _tenantId)
+        };
 
         var overCapacity = new PublicRoomTypeAvailabilityResult
         {
@@ -224,7 +270,7 @@ public class PublicHotelDiscoveryDomainServiceTests
 
         var capQuotes = _service.BuildRatePlanQuotes(
             _tenantId, roomType, overCapacity, window,
-            Array.Empty<RatePlan>(), Array.Empty<HotelRatePlan>(), Array.Empty<RoomPriceOverride>());
+            new List<RatePlan> { stdPlan }, hotelPlans, Array.Empty<RoomPriceOverride>());
 
         capQuotes[0].IsAvailableForSelection.ShouldBeFalse();
         capQuotes[0].UnavailableReason.ShouldBe(PublicRateUnavailableReason.ExceedsMaxOccupancy);
@@ -239,7 +285,7 @@ public class PublicHotelDiscoveryDomainServiceTests
 
         var soldOutQuotes = _service.BuildRatePlanQuotes(
             _tenantId, roomType, soldOut, window,
-            Array.Empty<RatePlan>(), Array.Empty<HotelRatePlan>(), Array.Empty<RoomPriceOverride>());
+            new List<RatePlan> { stdPlan }, hotelPlans, Array.Empty<RoomPriceOverride>());
 
         soldOutQuotes[0].IsAvailableForSelection.ShouldBeFalse();
         soldOutQuotes[0].UnavailableReason.ShouldBe(PublicRateUnavailableReason.SoldOut);
@@ -295,9 +341,15 @@ public class PublicHotelDiscoveryDomainServiceTests
         onlyOneAvailable.IsCapacitySufficient.ShouldBeTrue();
         onlyOneAvailable.HasEnoughRooms.ShouldBeFalse();
 
+        var stdPlan = new RatePlan(Guid.NewGuid(), "Standard", "STD", "", true, false, 24, 0m, _tenantId);
+        var hotelPlans = new List<HotelRatePlan>
+        {
+            new(Guid.NewGuid(), _hotelId, roomType.Id, stdPlan.Id, isActive: true, customBasePrice: null, tenantId: _tenantId)
+        };
+
         var insufficientQuotes = _service.BuildRatePlanQuotes(
             _tenantId, roomType, onlyOneAvailable, multiRoomWindow,
-            Array.Empty<RatePlan>(), Array.Empty<HotelRatePlan>(), Array.Empty<RoomPriceOverride>());
+            new List<RatePlan> { stdPlan }, hotelPlans, Array.Empty<RoomPriceOverride>());
 
         insufficientQuotes[0].IsAvailableForSelection.ShouldBeFalse();
         insufficientQuotes[0].UnavailableReason.ShouldBe(PublicRateUnavailableReason.InsufficientRooms);
@@ -327,13 +379,19 @@ public class PublicHotelDiscoveryDomainServiceTests
             PriceAdjustmentType.FixedPrice, 1_300_000m, 1_300_000m,
             false, false, "Manager", _tenantId);
 
+        var hotelPlans = new List<HotelRatePlan>
+        {
+            new(Guid.NewGuid(), _hotelId, roomType.Id, nonRefundPlan.Id, isActive: true, customBasePrice: null, tenantId: _tenantId),
+            new(Guid.NewGuid(), _hotelId, roomType.Id, bbPlan.Id, isActive: true, customBasePrice: null, tenantId: _tenantId)
+        };
+
         var quotes = _service.BuildRatePlanQuotes(
             _tenantId,
             roomType,
             availability,
             window,
             new List<RatePlan> { nonRefundPlan, bbPlan },
-            Array.Empty<HotelRatePlan>(),
+            hotelPlans,
             new List<RoomPriceOverride> { day1Override });
 
         var nr = quotes.Find(q => q.RatePlanCode == "NON_REFUND")!;

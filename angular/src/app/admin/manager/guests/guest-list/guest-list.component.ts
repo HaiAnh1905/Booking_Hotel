@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { PropertyContextService } from '../../../services/property-context.service';
+import { bindRealtimeRefresh } from '../../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../../shared/services/realtime/realtime.models';
 import {
   ManagerGuestService,
   ManagerGuestDto,
@@ -10,10 +12,11 @@ import {
 } from '../../../services/manager/manager-guest.service';
 import { GuestNotesModalComponent } from '../guest-notes-modal/guest-notes-modal.component';
 
+import { BhDatePipe } from '../../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'bh-guest-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe, GuestNotesModalComponent],
+  imports: [BhDatePipe, CommonModule, FormsModule, LocalizationPipe, GuestNotesModalComponent],
   templateUrl: './guest-list.component.html',
   styleUrls: ['./guest-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +40,12 @@ export class GuestListComponent implements OnInit {
   isHistoryLoading = signal<boolean>(false);
 
   constructor() {
+    bindRealtimeRefresh([RealtimeModules.Guests, RealtimeModules.Bookings], () => {
+      const hotelId = this.propertyService.currentHotelId();
+      if (hotelId) {
+        this.loadGuests(hotelId);
+      }
+    });
     effect(() => {
       const hotelId = this.propertyService.currentHotelId();
       if (hotelId) {

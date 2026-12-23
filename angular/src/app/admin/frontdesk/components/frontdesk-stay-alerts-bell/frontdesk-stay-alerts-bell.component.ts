@@ -25,6 +25,8 @@ import {
   FrontdeskStayAlertsDto,
 } from '../../../services/frontdesk/frontdesk.service';
 import { FrontdeskAlertsRefreshService } from '../../services/frontdesk-alerts-refresh.service';
+import { RealtimeConnectionService } from '../../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../../shared/services/realtime/realtime.models';
 
 @Component({
   selector: 'bh-frontdesk-stay-alerts-bell',
@@ -37,6 +39,7 @@ import { FrontdeskAlertsRefreshService } from '../../services/frontdesk-alerts-r
 export class FrontdeskStayAlertsBellComponent implements OnInit, OnChanges {
   private readonly frontdeskService = inject(FrontdeskService);
   private readonly refreshBus = inject(FrontdeskAlertsRefreshService);
+  private readonly realtime = inject(RealtimeConnectionService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly elementRef = inject(ElementRef<HTMLElement>);
@@ -51,7 +54,13 @@ export class FrontdeskStayAlertsBellComponent implements OnInit, OnChanges {
   readonly Severity = FrontdeskStayAlertSeverity;
 
   ngOnInit(): void {
-    merge(timer(0, 60000), this.refreshBus.refresh$)
+    // Q3: Keep 60s clock-based polling for RM-020 stay alerts + instant refresh on StayOperations / Bookings
+    merge(
+      timer(0, 60000),
+      this.refreshBus.refresh$,
+      this.realtime.onModules$([RealtimeModules.StayOperations, RealtimeModules.Bookings], 300),
+      this.realtime.reconnected$
+    )
       .pipe(
         switchMap(() => {
           if (!this.hotelId) {
@@ -101,7 +110,12 @@ export class FrontdeskStayAlertsBellComponent implements OnInit, OnChanges {
     });
   }
 
-  navigateAction(item: FrontdeskStayAlertItemDto, action: 'checkout' | 'late-checkout' | 'extend' | 'detail'): void {
+  navigateAction(
+    item: FrontdeskStayAlertItemDto,
+    action: 'checkout' | 'late-checkout' | 'extend' | 'detail',
+    event?: Event,
+  ): void {
+    event?.stopPropagation();
     this.isOpen.set(false);
     if (action === 'checkout') {
       this.router.navigate(['/frontdesk/check-in-out'], {

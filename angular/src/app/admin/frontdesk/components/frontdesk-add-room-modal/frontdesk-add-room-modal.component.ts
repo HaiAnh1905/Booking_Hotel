@@ -27,10 +27,12 @@ import {
   PreviewAddRoomResultDto,
 } from '../../../services/frontdesk/frontdesk.service';
 
+import { BhDatePipe } from '../../../../shared/pipes/bh-date.pipe';
+import { BhDateInputComponent } from '../../../../shared/components/date-input/bh-date-input.component';
 @Component({
   selector: 'bh-frontdesk-add-room-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, CoreModule, BhModalComponent, BhSearchableSelectComponent],
+  imports: [ BhDateInputComponent,  BhDatePipe, CommonModule, FormsModule, CoreModule, BhModalComponent, BhSearchableSelectComponent],
   templateUrl: './frontdesk-add-room-modal.component.html',
   styleUrls: ['./frontdesk-add-room-modal.component.scss'],
 })

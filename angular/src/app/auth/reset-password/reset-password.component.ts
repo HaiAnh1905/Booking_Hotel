@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, ChangeDetectorRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -23,6 +24,7 @@ export class ResetPasswordComponent implements OnInit {
   private oAuthStorage = inject(OAuthStorage);
   private localization = inject(LocalizationService);
   private cdr = inject(ChangeDetectorRef);
+  private destroyRef = inject(DestroyRef);
 
   resetForm!: FormGroup;
   userId = '';
@@ -45,7 +47,7 @@ export class ResetPasswordComponent implements OnInit {
       return;
     }
 
-    this.route.queryParams.subscribe(params => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       this.userId = params['userId'] || '';
       this.resetToken = params['token'] || '';
       const emailParam = params['email'] || '';

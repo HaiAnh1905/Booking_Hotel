@@ -151,8 +151,9 @@
                     <i class="fa-solid fa-pen"></i>
                   </button>
 
-                  <!-- Transfer Branch -->
+                  <!-- Transfer Branch (chỉ áp dụng cho nhân sự vận hành cơ sở: HotelManager / Receptionist đã gán chi nhánh) -->
                   <button
+                    *ngIf="canTransferBranch(u)"
                     type="button"
                     class="btn-action btn-transfer"
                     (click)="openTransferModal(u)"

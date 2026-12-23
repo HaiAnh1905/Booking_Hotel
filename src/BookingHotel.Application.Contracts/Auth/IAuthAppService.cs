@@ -28,5 +28,9 @@ public interface IAuthAppService : IApplicationService
     Task UnlockUserAsync(Guid userId);
 
     Task<LoginResultDto> ChangePasswordAsync(ChangePasswordInputDto input);
+
+    Task<LoginResultDto> RefreshAsync();
+
+    Task LogoutAsync(LogoutInputDto? input = null);
 }
 

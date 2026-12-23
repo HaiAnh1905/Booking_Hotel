@@ -145,7 +145,8 @@ public abstract class IdentityUserManagementAppServiceTests<TStartupModule> : Bo
             userDto.ShouldChangePasswordOnNextLogin.ShouldBeTrue();
             userDto.RoleNames.ShouldContain(BookingHotelRoleConsts.HotelManager);
             userDto.AssignedHotels.Count.ShouldBe(2);
-            userDto.AssignedHotels.ShouldContain(h => h.HotelId == hotel1 && h.IsPrimary);
+            // 005 Q2: IsPrimary chỉ áp dụng cho Receptionist; HotelManager quản lý ngang hàng nhiều chi nhánh (IsPrimary = false)
+            userDto.AssignedHotels.ShouldContain(h => h.HotelId == hotel1 && !h.IsPrimary);
             userDto.AssignedHotels.ShouldContain(h => h.HotelId == hotel2 && !h.IsPrimary);
         }
     }

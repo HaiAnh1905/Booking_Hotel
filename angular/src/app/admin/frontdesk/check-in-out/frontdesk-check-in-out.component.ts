@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -6,10 +16,15 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { BhEmptyStateComponent } from '../../../shared/components/empty-state/bh-empty-state.component';
 import { BhLoadingSpinnerComponent } from '../../../shared/components/loading-spinner/bh-loading-spinner.component';
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
-import { BhSearchableSelectComponent, SelectOption } from '../../../shared/components/searchable-select/bh-searchable-select.component';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../shared/components/searchable-select/bh-searchable-select.component';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
 import { BhModalConfig } from '../../../shared/models/ui-models';
 import { PropertyContextService } from '../../services/property-context.service';
+import { bindRealtimeRefresh } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import { ApprovalTicketType } from '../../services/operational-approval.service';
 import { FrontdeskApprovalModalComponent } from '../components/frontdesk-approval-modal.component';
 import {
@@ -28,10 +43,12 @@ import {
   RoomAssignmentStatus,
 } from '../../services/frontdesk/frontdesk.service';
 
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'bh-frontdesk-check-in-out',
   standalone: true,
   imports: [
+    BhDatePipe,
     CommonModule,
     FormsModule,
     LocalizationPipe,
@@ -52,6 +69,7 @@ export class FrontdeskCheckInOutComponent implements OnInit {
   private toastr = inject(BhToastrService);
   private localization = inject(LocalizationService);
   private route = inject(ActivatedRoute);
+  private destroyRef = inject(DestroyRef);
   private router = inject(Router);
 
   readonly RoomAssignmentStatus = RoomAssignmentStatus;
@@ -91,8 +109,8 @@ export class FrontdeskCheckInOutComponent implements OnInit {
 
   readonly assignedUnavailableRooms = computed<CheckInRoomCandidateDto[]>(() =>
     (this.checkInPreview()?.roomCandidates || []).filter(
-      r => r.isAssignedToThisBooking && !r.isEligibleForCheckIn
-    )
+      r => r.isAssignedToThisBooking && !r.isEligibleForCheckIn,
+    ),
   );
 
   readonly effectiveFeeForSubmission = computed<number>(() => {
@@ -133,7 +151,7 @@ export class FrontdeskCheckInOutComponent implements OnInit {
       value: r.roomId,
       label: `${r.roomNumber} (${r.roomTypeName})`,
       sublabel: this.localization.instant('RoomRack:FloorX', String(r.floor)),
-    }))
+    })),
   );
 
   readonly checkInModalConfig: BhModalConfig = {
@@ -164,6 +182,13 @@ export class FrontdeskCheckInOutComponent implements OnInit {
         this.checkOutList.set([]);
       }
     });
+
+    bindRealtimeRefresh([RealtimeModules.Bookings, RealtimeModules.StayOperations, RealtimeModules.Rooms], () => {
+      const hotelId = this.propertyService.currentHotelId();
+      if (hotelId) {
+        this.loadData(hotelId);
+      }
+    });
   }
 
   ngOnInit(): void {
@@ -172,7 +197,7 @@ export class FrontdeskCheckInOutComponent implements OnInit {
       this.activeTab.set(initialTab);
     }
 
-    this.route.queryParams.subscribe(params => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       if (params['tab'] === 'checkin' || params['tab'] === 'checkout') {
         this.activeTab.set(params['tab']);
       }
@@ -193,7 +218,8 @@ export class FrontdeskCheckInOutComponent implements OnInit {
     if (!targetHotelId) return;
 
     this.isLoading.set(true);
-    const status = this.activeTab() === 'checkin' ? BookingStatus.Confirmed : BookingStatus.CheckedIn;
+    const status =
+      this.activeTab() === 'checkin' ? BookingStatus.Confirmed : BookingStatus.CheckedIn;
 
     this.frontdeskService
       .getReservations({
@@ -215,7 +241,9 @@ export class FrontdeskCheckInOutComponent implements OnInit {
         },
         error: err => {
           this.isLoading.set(false);
-          this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+          );
         },
       });
   }
@@ -265,7 +293,9 @@ export class FrontdeskCheckInOutComponent implements OnInit {
   }
 
   canCheckInNow(item: FrontdeskReservationListItemDto): boolean {
-    return !this.isBeforeCheckInDate(item.checkInDate) && !this.isPastCheckOutDate(item.checkOutDate);
+    return (
+      !this.isBeforeCheckInDate(item.checkInDate) && !this.isPastCheckOutDate(item.checkOutDate)
+    );
   }
 
   formatDateShort(dateStr: string): string {
@@ -276,13 +306,19 @@ export class FrontdeskCheckInOutComponent implements OnInit {
   openCheckInModal(item: FrontdeskReservationListItemDto): void {
     if (this.isBeforeCheckInDate(item.checkInDate)) {
       this.toastr.warning(
-        this.localization.instant('Frontdesk:CheckInNotYetAvailable', this.formatDateShort(item.checkInDate))
+        this.localization.instant(
+          'Frontdesk:CheckInNotYetAvailable',
+          this.formatDateShort(item.checkInDate),
+        ),
       );
       return;
     }
     if (this.isPastCheckOutDate(item.checkOutDate)) {
       this.toastr.warning(
-        this.localization.instant('Frontdesk:CheckInExpired', this.formatDateShort(item.checkOutDate))
+        this.localization.instant(
+          'Frontdesk:CheckInExpired',
+          this.formatDateShort(item.checkOutDate),
+        ),
       );
       return;
     }
@@ -323,44 +359,44 @@ export class FrontdeskCheckInOutComponent implements OnInit {
     this.isPreviewLoading.set(true);
     const neededCount = this.requiredRoomsCount();
 
-    this.frontdeskService
-      .previewCheckIn(targetBookingId, { hotelId })
-      .subscribe({
-        next: preview => {
-          this.checkInPreview.set(preview);
-          const cleanRooms: FrontdeskAvailableRoomDto[] = (preview.roomCandidates || [])
-            .filter(r => r.isEligibleForCheckIn)
-            .map(r => ({
-              roomId: r.roomId,
-              roomNumber: r.roomNumber,
-              floor: r.floor,
-              building: r.building,
-              roomTypeId: r.roomTypeId,
-              roomTypeName: r.roomTypeName,
-              occupancyStatus: r.occupancyStatus,
-              housekeepingStatus: r.housekeepingStatus,
-              isReadyForImmediateCheckIn: true,
-              isCurrentlyAssignedToThisBooking: r.isAssignedToThisBooking,
-            }));
+    this.frontdeskService.previewCheckIn(targetBookingId, { hotelId }).subscribe({
+      next: preview => {
+        this.checkInPreview.set(preview);
+        const cleanRooms: FrontdeskAvailableRoomDto[] = (preview.roomCandidates || [])
+          .filter(r => r.isEligibleForCheckIn)
+          .map(r => ({
+            roomId: r.roomId,
+            roomNumber: r.roomNumber,
+            floor: r.floor,
+            building: r.building,
+            roomTypeId: r.roomTypeId,
+            roomTypeName: r.roomTypeName,
+            occupancyStatus: r.occupancyStatus,
+            housekeepingStatus: r.housekeepingStatus,
+            isReadyForImmediateCheckIn: true,
+            isCurrentlyAssignedToThisBooking: r.isAssignedToThisBooking,
+          }));
 
-          this.availableRooms.set(cleanRooms);
-          const validSet = new Set(cleanRooms.map(r => r.roomId));
-          const selected = this.checkInRoomIds().filter(id => validSet.has(id));
-          for (const r of cleanRooms) {
-            if (selected.length >= neededCount) break;
-            if (!selected.includes(r.roomId)) {
-              selected.push(r.roomId);
-            }
+        this.availableRooms.set(cleanRooms);
+        const validSet = new Set(cleanRooms.map(r => r.roomId));
+        const selected = this.checkInRoomIds().filter(id => validSet.has(id));
+        for (const r of cleanRooms) {
+          if (selected.length >= neededCount) break;
+          if (!selected.includes(r.roomId)) {
+            selected.push(r.roomId);
           }
-          this.checkInRoomIds.set(selected);
-          this.checkInRoomId.set(selected[0] || '');
-          this.isPreviewLoading.set(false);
-        },
-        error: err => {
-          this.isPreviewLoading.set(false);
-          this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
-        },
-      });
+        }
+        this.checkInRoomIds.set(selected);
+        this.checkInRoomId.set(selected[0] || '');
+        this.isPreviewLoading.set(false);
+      },
+      error: err => {
+        this.isPreviewLoading.set(false);
+        this.toastr.error(
+          err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+        );
+      },
+    });
   }
 
   formatHotelClock(isoDateTime: string): string {
@@ -374,7 +410,10 @@ export class FrontdeskCheckInOutComponent implements OnInit {
       case EarlyCheckInBlockReason.PolicyDisabled:
         return this.localization.instant('Frontdesk:EarlyCheckInBlock_4', p.standardCheckInTime);
       case EarlyCheckInBlockReason.BeforeEarliestAllowedTime:
-        return this.localization.instant('Frontdesk:EarlyCheckInBlock_5', p.earliestAllowedCheckInTime);
+        return this.localization.instant(
+          'Frontdesk:EarlyCheckInBlock_5',
+          p.earliestAllowedCheckInTime,
+        );
       case EarlyCheckInBlockReason.InsufficientCleanRooms:
         return this.localization.instant('Frontdesk:EarlyCheckInBlock_7', String(p.roomsCount));
       default:
@@ -387,7 +426,7 @@ export class FrontdeskCheckInOutComponent implements OnInit {
       return this.localization.instant(
         'Frontdesk:EarlyCheckInRoomReason_5',
         r.conflictingBookingCode || '—',
-        r.conflictingGuestName || '—'
+        r.conflictingGuestName || '—',
       );
     }
     return this.localization.instant(`Frontdesk:EarlyCheckInRoomReason_${r.unavailabilityReason}`);
@@ -416,7 +455,9 @@ export class FrontdeskCheckInOutComponent implements OnInit {
     }
     const maxRooms = this.requiredRoomsCount();
     if (current.length >= maxRooms) {
-      this.toastr.warning(this.localization.instant('Frontdesk:MultiRoomMaxReached', String(maxRooms)));
+      this.toastr.warning(
+        this.localization.instant('Frontdesk:MultiRoomMaxReached', String(maxRooms)),
+      );
       return;
     }
     const next = [...current, roomId];
@@ -445,8 +486,11 @@ export class FrontdeskCheckInOutComponent implements OnInit {
     if (selectedRoomIds.length < neededCount) {
       this.toastr.warning(
         neededCount > 1
-          ? this.localization.instant('Frontdesk:CheckInIncompleteRoomsWarning', String(neededCount))
-          : this.localization.instant('Frontdesk:NoAvailableRooms')
+          ? this.localization.instant(
+              'Frontdesk:CheckInIncompleteRoomsWarning',
+              String(neededCount),
+            )
+          : this.localization.instant('Frontdesk:NoAvailableRooms'),
       );
       return;
     }
@@ -463,13 +507,17 @@ export class FrontdeskCheckInOutComponent implements OnInit {
       this.waiveEarlyFee();
 
     if (usingDirectWaive && this.waiveEarlyFeeReason().trim().length < 5) {
-      this.toastr.warning(this.localization.instant('BookingHotel:EarlyCheckInWaiveReasonRequired'));
+      this.toastr.warning(
+        this.localization.instant('BookingHotel:EarlyCheckInWaiveReasonRequired'),
+      );
       return;
     }
 
     const effectiveFee = this.effectiveFeeForSubmission();
     if (effectiveFee > 0 && !this.guestAgreedToEarlyFee()) {
-      this.toastr.warning(this.localization.instant('BookingHotel:EarlyCheckInGuestAgreementRequired'));
+      this.toastr.warning(
+        this.localization.instant('BookingHotel:EarlyCheckInGuestAgreementRequired'),
+      );
       return;
     }
 
@@ -488,14 +536,16 @@ export class FrontdeskCheckInOutComponent implements OnInit {
         guestAgreedToEarlyCheckInFee: effectiveFee > 0 ? this.guestAgreedToEarlyFee() : false,
         waiveEarlyCheckInFee: usingDirectWaive,
         earlyCheckInWaiveReason: usingDirectWaive ? this.waiveEarlyFeeReason().trim() : null,
-        approvalTicketId: preview.hasApprovedWaiverTicket ? preview.approvalTicket?.id ?? null : null,
+        approvalTicketId: preview.hasApprovedWaiverTicket
+          ? (preview.approvalTicket?.id ?? null)
+          : null,
       })
       .subscribe({
         next: () => {
           this.isBusy.set(false);
           this.isCheckInModalOpen.set(false);
           this.toastr.success(
-            this.localization.instant('Frontdesk:CheckInSuccess', booking.bookingCode)
+            this.localization.instant('Frontdesk:CheckInSuccess', booking.bookingCode),
           );
           this.loadData(hotelId);
         },
@@ -503,12 +553,16 @@ export class FrontdeskCheckInOutComponent implements OnInit {
           this.isBusy.set(false);
           const errCode = err?.error?.error?.code;
           if (errCode === 'BookingHotel:EarlyCheckInFeeChanged') {
-            this.toastr.warning(this.localization.instant('Frontdesk:EarlyCheckInFeeChangedReload'));
+            this.toastr.warning(
+              this.localization.instant('Frontdesk:EarlyCheckInFeeChangedReload'),
+            );
             this.guestAgreedToEarlyFee.set(false);
             this.loadCheckInPreview(booking.id, hotelId);
             return;
           }
-          this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+          );
         },
       });
   }

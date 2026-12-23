@@ -1,3 +1,4 @@
+using System;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -17,7 +18,7 @@ public class BookingConfirmationEmailBuilder : ITransientDependency
         _localizer = localizer;
     }
 
-    public (string Subject, string HtmlBody) Build(CustomerBookingDetailDto booking)
+    public (string Subject, string HtmlBody) Build(CustomerBookingDetailDto booking, string? bookingDetailUrl = null)
     {
         var subject = $"[Booking Hotel] {_localizer["CustomerBooking:ConfirmationTitle"]} - {booking.BookingCode}";
         var amountFormatted = booking.TotalAmount.ToString("N0", CultureInfo.GetCultureInfo("vi-VN"));
@@ -38,7 +39,9 @@ public class BookingConfirmationEmailBuilder : ITransientDependency
         sb.Append("<table style=\"width:100%;border-collapse:collapse;font-size:14px;margin:16px 0;\">");
         sb.Append($"<tr><td style=\"padding:8px 0;color:#64748b;\">{WebUtility.HtmlEncode(_localizer["PublicDiscovery:SummaryRoomTypeLabel"])}</td><td style=\"padding:8px 0;text-align:right;font-weight:600;\">{WebUtility.HtmlEncode(booking.RoomTypeName)} ({booking.RoomsCount})</td></tr>");
         sb.Append($"<tr><td style=\"padding:8px 0;color:#64748b;\">{WebUtility.HtmlEncode(_localizer["PublicDiscovery:SummaryRatePlanLabel"])}</td><td style=\"padding:8px 0;text-align:right;font-weight:600;\">{WebUtility.HtmlEncode(booking.RatePlanName)}</td></tr>");
-        sb.Append($"<tr><td style=\"padding:8px 0;color:#64748b;\">{WebUtility.HtmlEncode(_localizer["PublicDiscovery:SummaryStayDatesLabel"])}</td><td style=\"padding:8px 0;text-align:right;font-weight:600;\">{booking.CheckInDate:dd/MM/yyyy} ({WebUtility.HtmlEncode(booking.StandardCheckInTime)}) → {booking.CheckOutDate:dd/MM/yyyy} ({WebUtility.HtmlEncode(booking.StandardCheckOutTime)})</td></tr>");
+        var isEnglish = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("en", StringComparison.OrdinalIgnoreCase);
+        var dateFormat = isEnglish ? "MM/dd/yyyy" : "dd/MM/yyyy";
+        sb.Append($"<tr><td style=\"padding:8px 0;color:#64748b;\">{WebUtility.HtmlEncode(_localizer["PublicDiscovery:SummaryStayDatesLabel"])}</td><td style=\"padding:8px 0;text-align:right;font-weight:600;\">{booking.CheckInDate.ToString(dateFormat, CultureInfo.InvariantCulture)} ({WebUtility.HtmlEncode(booking.StandardCheckInTime)}) → {booking.CheckOutDate.ToString(dateFormat, CultureInfo.InvariantCulture)} ({WebUtility.HtmlEncode(booking.StandardCheckOutTime)})</td></tr>");
         sb.Append($"<tr><td style=\"padding:8px 0;color:#64748b;\">{WebUtility.HtmlEncode(_localizer["CustomerBooking:BookingStatusLabel"])}</td><td style=\"padding:8px 0;text-align:right;font-weight:600;\">{WebUtility.HtmlEncode(bookingStatusLabel)}</td></tr>");
         sb.Append($"<tr><td style=\"padding:8px 0;color:#64748b;\">{WebUtility.HtmlEncode(_localizer["CustomerBooking:PaymentPolicyTitle"])}</td><td style=\"padding:8px 0;text-align:right;font-weight:600;\">{WebUtility.HtmlEncode(paymentPolicyLabel)}</td></tr>");
         sb.Append($"<tr><td style=\"padding:8px 0;color:#64748b;\">{WebUtility.HtmlEncode(_localizer["CustomerBooking:PaymentStatusLabel"])}</td><td style=\"padding:8px 0;text-align:right;font-weight:600;\">{WebUtility.HtmlEncode(paymentStatusLabel)}</td></tr>");
@@ -48,6 +51,13 @@ public class BookingConfirmationEmailBuilder : ITransientDependency
         if (!string.IsNullOrWhiteSpace(booking.SpecialRequests))
         {
             sb.Append($"<p style=\"font-size:13px;background:#f8fafc;padding:10px 12px;border-radius:8px;\"><strong>{WebUtility.HtmlEncode(_localizer["CustomerBooking:SpecialRequestsTitle"])}:</strong> {WebUtility.HtmlEncode(booking.SpecialRequests)}<br/><span style=\"color:#64748b;\">{WebUtility.HtmlEncode(_localizer["CustomerBooking:SpecialRequestsNotice"])}</span></p>");
+        }
+
+        if (!string.IsNullOrWhiteSpace(bookingDetailUrl))
+        {
+            sb.Append("<div style=\"margin:22px 0;\">");
+            sb.Append($"<a href=\"{WebUtility.HtmlEncode(bookingDetailUrl)}\" style=\"display:inline-block;background:#990000;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:8px;\">{WebUtility.HtmlEncode(_localizer["CustomerEmail:ViewBookingCta"])}</a>");
+            sb.Append("</div>");
         }
 
         sb.Append("<p style=\"font-size:12px;color:#64748b;margin-bottom:0;\">© Booking Hotel</p>");

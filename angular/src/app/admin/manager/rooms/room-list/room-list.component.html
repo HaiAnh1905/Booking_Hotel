@@ -230,17 +230,16 @@
           </div>
 
           <!-- 1. DẠNG BẢNG RIÊNG CHO TỪNG TẦNG (TABLE VIEW) -->
-          <div class="table-responsive bg-white rounded-3 border mt-2" *ngIf="roomViewMode() === 'table'">
-            <table class="table floor-room-table table-hover align-middle mb-0">
-              <thead class="table-light">
+          <div class="table-responsive bg-white rounded-3 border mt-2 floor-table-shell" *ngIf="roomViewMode() === 'table'">
+            <table class="table floor-room-table align-middle mb-0">
+              <thead>
                 <tr>
-                  <th class="col-room-number" style="width: 140px;">{{ 'Manager:Room:Number' | abpLocalization }}</th>
-                  <th class="col-room-type" style="width: 180px;">{{ 'Manager:Room:TypeName' | abpLocalization }}</th>
-                  <th class="col-occupancy" style="width: 180px;">{{ 'RoomManagement:OccupancyStatus' | abpLocalization }}</th>
-                  <th class="col-operational" style="width: 180px;">{{ 'Manager:Room:OperationalStatus' | abpLocalization }}</th>
-                  <th class="col-housekeeping" style="width: 180px;">{{ 'Manager:HousekeepingStatus' | abpLocalization }}</th>
-                  <th class="col-active text-center" style="width: 90px;">{{ 'Common:Status' | abpLocalization }}</th>
-                  <th class="col-actions text-end" style="width: 200px;">{{ 'Common:Actions' | abpLocalization }}</th>
+                  <th class="col-room-number" style="width: 100px;">{{ 'Manager:Room:Number' | abpLocalization }}</th>
+                  <th class="col-room-type" style="min-width: 190px;">{{ 'Manager:Room:TypeName' | abpLocalization }}</th>
+                  <th class="col-occupancy" style="width: 170px;">{{ 'RoomManagement:OccupancyStatus' | abpLocalization }}</th>
+                  <th class="col-operational" style="width: 165px;">{{ 'Manager:Room:OperationalStatus' | abpLocalization }}</th>
+                  <th class="col-active text-center" style="width: 100px;">{{ 'Common:Status' | abpLocalization }}</th>
+                  <th class="col-actions text-end" style="width: 150px;">{{ 'Common:Actions' | abpLocalization }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -248,14 +247,14 @@
                   <!-- Số phòng & Tòa nhà -->
                   <td class="col-room-number">
                     <div class="d-flex align-items-center gap-2">
-                      <span class="room-number fw-bold fs-6">{{ r.roomNumber }}</span>
+                      <span class="room-number fw-bold">{{ r.roomNumber }}</span>
                       <span class="building-badge" *ngIf="r.building">{{ r.building }}</span>
                     </div>
                   </td>
 
                   <!-- Hạng phòng -->
                   <td class="col-room-type">
-                    <span class="fw-semibold text-secondary">{{ r.roomTypeName }}</span>
+                    <span class="frt-room-type-name">{{ r.roomTypeName }}</span>
                   </td>
 
                   <!-- Trạng thái lưu trú (Occupancy) -->
@@ -264,8 +263,9 @@
                       <i class="fa-solid fa-user-tag me-1"></i>
                       {{ ('RoomManagement:Occupancy:' + (r.occupancyStatus === RoomOccupancyStatus.Vacant ? 'Vacant' : r.occupancyStatus === RoomOccupancyStatus.Reserved ? 'Reserved' : r.occupancyStatus === RoomOccupancyStatus.Occupied ? 'Occupied' : 'Blocked')) | abpLocalization }}
                     </span>
-                    <div class="occupant-note small text-muted mt-1" *ngIf="r.currentOccupantName">
-                      <i class="fa-solid fa-user me-1 text-primary"></i> {{ r.currentOccupantName }}
+                    <div class="frt-occupant-line" *ngIf="r.currentOccupantName">
+                      <i class="fa-solid fa-user"></i>
+                      <span>{{ r.currentOccupantName }}</span>
                     </div>
                   </td>
 
@@ -283,14 +283,6 @@
                     </div>
                   </td>
 
-                  <!-- Tình trạng vệ sinh (Housekeeping) -->
-                  <td class="col-housekeeping">
-                    <span class="status-chip" [ngClass]="getHousekeepingBadgeClass(r.housekeepingStatus)">
-                      <i class="fa-solid fa-broom me-1"></i>
-                      {{ getHousekeepingStatusKey(r.housekeepingStatus) | abpLocalization }}
-                    </span>
-                  </td>
-
                   <!-- Trạng thái kinh doanh (Bật/Tắt) -->
                   <td class="col-active text-center">
                     <button
@@ -304,53 +296,30 @@
 
                   <!-- Thao tác nghiệp vụ nhanh -->
                   <td class="col-actions text-end">
-                    <div class="action-buttons-wrap d-inline-flex align-items-center gap-1">
+                    <div class="frt-action-group">
                       <!-- Đổi trạng thái vận hành -->
                       <button
                         type="button"
-                        class="btn btn-sm btn-outline-secondary btn-action-icon"
+                        class="frt-icon-btn hover-slate"
                         [title]="'Manager:Room:ChangeOperationalStatus' | abpLocalization"
                         (click)="openStatusModal(r)">
                         <i class="fa-solid fa-sliders"></i>
                       </button>
 
-                      <!-- Nút cập nhật dọn phòng nhanh -->
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-outline-success btn-action-icon"
-                        *ngIf="r.housekeepingStatus !== HousekeepingStatus.Clean"
-                        [title]="'Manager:Room:MarkClean' | abpLocalization"
-                        (click)="quickUpdateHousekeeping(r, HousekeepingStatus.Clean)">
-                        <i class="fa-solid fa-check"></i>
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-outline-warning btn-action-icon"
-                        *ngIf="r.housekeepingStatus !== HousekeepingStatus.Dirty"
-                        [title]="'Manager:Room:MarkDirty' | abpLocalization"
-                        (click)="quickUpdateHousekeeping(r, HousekeepingStatus.Dirty)">
-                        <i class="fa-solid fa-broom"></i>
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-outline-info btn-action-icon"
-                        *ngIf="r.housekeepingStatus !== HousekeepingStatus.Inspected"
-                        [title]="'Manager:Room:MarkInspected' | abpLocalization"
-                        (click)="quickUpdateHousekeeping(r, HousekeepingStatus.Inspected)">
-                        <i class="fa-solid fa-stamp"></i>
-                      </button>
+                      <span class="frt-action-divider"></span>
 
                       <!-- Sửa & Xóa -->
                       <button
                         type="button"
-                        class="btn btn-sm btn-outline-primary btn-action-icon"
-                        [title]="'Common:Edit' | abpLocalization"
+                        class="frt-icon-btn hover-primary"
+                        [disabled]="r.occupancyStatus === RoomOccupancyStatus.Occupied"
+                        [title]="r.occupancyStatus === RoomOccupancyStatus.Occupied ? 'Không thể chỉnh sửa khi đang có khách lưu trú' : ('Common:Edit' | abpLocalization)"
                         (click)="openEditRoomModal(r)">
                         <i class="fa-solid fa-pen-to-square"></i>
                       </button>
                       <button
                         type="button"
-                        class="btn btn-sm btn-outline-danger btn-action-icon"
+                        class="frt-icon-btn hover-danger"
                         [title]="'Common:Delete' | abpLocalization"
                         (click)="deleteRoom(r)">
                         <i class="fa-solid fa-trash-can"></i>
@@ -382,7 +351,8 @@
                   <button
                     type="button"
                     class="btn-icon-subtle"
-                    [title]="'Common:Edit' | abpLocalization"
+                    [disabled]="r.occupancyStatus === RoomOccupancyStatus.Occupied"
+                    [title]="r.occupancyStatus === RoomOccupancyStatus.Occupied ? 'Không thể chỉnh sửa khi đang có khách lưu trú' : ('Common:Edit' | abpLocalization)"
                     (click)="openEditRoomModal(r)">
                     <i class="fa-solid fa-pen-to-square"></i>
                   </button>
@@ -409,11 +379,6 @@
                   <i class="fa-solid fa-circle-dot me-1"></i>
                   {{ ('RoomManagement:Operational:' + (r.operationalStatus === RoomOperationalStatus.Active ? 'Active' : r.operationalStatus === RoomOperationalStatus.UnderMaintenance ? 'UnderMaintenance' : 'OutOfService')) | abpLocalization }}
                 </span>
-
-                <span class="status-chip" [ngClass]="getHousekeepingBadgeClass(r.housekeepingStatus)">
-                  <i class="fa-solid fa-broom me-1"></i>
-                  {{ getHousekeepingStatusKey(r.housekeepingStatus) | abpLocalization }}
-                </span>
               </div>
 
               <!-- Khách đang ở hoặc ghi chú sự cố -->
@@ -431,34 +396,11 @@
               <div class="card-actions">
                 <button
                   type="button"
-                  class="btn-action"
+                  class="btn btn-sm btn-outline-secondary w-100 d-inline-flex align-items-center justify-content-center gap-2"
                   [title]="'Manager:Room:ChangeOperationalStatus' | abpLocalization"
                   (click)="openStatusModal(r)">
                   <i class="fa-solid fa-sliders"></i>
-                </button>
-                <button
-                  type="button"
-                  class="btn-action btn-clean"
-                  *ngIf="r.housekeepingStatus !== HousekeepingStatus.Clean"
-                  [title]="'Manager:Room:MarkClean' | abpLocalization"
-                  (click)="quickUpdateHousekeeping(r, HousekeepingStatus.Clean)">
-                  <i class="fa-solid fa-check"></i>
-                </button>
-                <button
-                  type="button"
-                  class="btn-action btn-dirty"
-                  *ngIf="r.housekeepingStatus !== HousekeepingStatus.Dirty"
-                  [title]="'Manager:Room:MarkDirty' | abpLocalization"
-                  (click)="quickUpdateHousekeeping(r, HousekeepingStatus.Dirty)">
-                  <i class="fa-solid fa-broom"></i>
-                </button>
-                <button
-                  type="button"
-                  class="btn-action btn-inspect"
-                  *ngIf="r.housekeepingStatus !== HousekeepingStatus.Inspected"
-                  [title]="'Manager:Room:MarkInspected' | abpLocalization"
-                  (click)="quickUpdateHousekeeping(r, HousekeepingStatus.Inspected)">
-                  <i class="fa-solid fa-stamp"></i>
+                  <span>{{ 'Manager:Room:ChangeOperationalStatus' | abpLocalization }}</span>
                 </button>
               </div>
             </div>
@@ -474,43 +416,115 @@
 
     <!-- TAB 2: Danh mục loại phòng (Room Types) -->
     <div *ngIf="activeTab() === 'types'" class="types-tab-content">
-      <div class="toolbar-card d-flex justify-content-between align-items-center mb-3">
-        <span class="fw-bold">{{ 'Manager:Room:TotalTypes' | abpLocalization }}: {{ roomTypes().length }}</span>
-        <button type="button" class="btn btn-primary btn-sm" (click)="openTypeModal()">
+      <div class="types-toolbar-bar mb-3">
+        <div class="types-toolbar-meta">
+          <i class="fa-solid fa-shapes text-primary"></i>
+          <span class="types-toolbar-label">{{ 'Manager:Room:TotalTypes' | abpLocalization }}</span>
+          <span class="types-count-badge">{{ roomTypes().length }}</span>
+        </div>
+        <button type="button" class="btn btn-primary btn-sm types-create-btn" (click)="openTypeModal()">
           <i class="fa-solid fa-plus me-1"></i> {{ 'Manager:Room:CreateRoomType' | abpLocalization }}
         </button>
       </div>
 
-      <div class="table-responsive bg-white rounded-3 border">
-        <table class="table modern-table mb-0">
+      <div class="bg-white rounded-3 border room-types-table-shell">
+        <table class="table room-types-table mb-0 align-middle">
           <thead>
             <tr>
-              <th class="col-name">{{ 'Manager:Room:TypeName' | abpLocalization }}</th>
-              <th class="col-price">{{ 'Manager:Room:BasePrice' | abpLocalization }}</th>
-              <th class="col-occupancy">{{ 'Manager:Room:StandardOccupancy' | abpLocalization }}</th>
-              <th class="col-size">{{ 'Manager:Room:SizeSquareMeters' | abpLocalization }}</th>
-              <th class="col-rooms">{{ 'Manager:Room:TotalRoomCount' | abpLocalization }}</th>
-              <th class="col-amenities">{{ 'Manager:Room:Amenities' | abpLocalization }}</th>
-              <th class="col-actions text-end">{{ 'Common:Actions' | abpLocalization }}</th>
+              <th class="rt-col-name">{{ 'Manager:Room:TypeName' | abpLocalization }}</th>
+              <th class="rt-col-price text-end">{{ 'Manager:Room:BasePrice' | abpLocalization }}</th>
+              <th class="rt-col-rooms text-center">{{ 'Manager:Room:TotalRoomCount' | abpLocalization }}</th>
+              <th class="rt-col-rates text-center">{{ 'Manager:Room:RatePlansCol' | abpLocalization }}</th>
+              <th class="rt-col-amenities">{{ 'Manager:Room:Amenities' | abpLocalization }}</th>
+              <th class="rt-col-actions text-end">{{ 'Common:Actions' | abpLocalization }}</th>
             </tr>
           </thead>
           <tbody>
             <tr *ngFor="let t of roomTypes()">
-              <td class="col-name fw-bold text-primary">{{ t.name }}</td>
-              <td class="col-price font-weight-semibold">{{ t.basePrice | number:'1.0-0' }} VNĐ</td>
-              <td class="col-occupancy">{{ t.standardOccupancy }} - {{ t.maxOccupancy }} {{ 'Manager:Room:GuestsUnit' | abpLocalization }}</td>
-              <td class="col-size">{{ t.sizeSquareMeters }} m²</td>
-              <td class="col-rooms">
-                <span class="badge bg-light text-dark border">{{ t.totalRoomCount }} {{ 'Manager:Room:RoomsUnit' | abpLocalization }}</span>
-              </td>
-              <td class="col-amenities">
-                <div class="amenities-tags">
-                  <span *ngFor="let am of t.amenities.slice(0, 2)" class="mini-tag">{{ getAmenityLabel(am) }}</span>
-                  <span *ngIf="t.amenities.length > 2" class="mini-tag tag-more">+{{ t.amenities.length - 2 }}</span>
+              <td class="rt-col-name">
+                <div class="rt-name-title">{{ t.name }}</div>
+                <div class="rt-specs-inline">
+                  <span class="rt-spec-chip">
+                    <i class="fa-solid fa-ruler-combined"></i>
+                    {{ t.sizeSquareMeters }} m²
+                  </span>
+                  <span class="rt-spec-dot">·</span>
+                  <span class="rt-spec-chip">
+                    <i class="fa-solid fa-user-group"></i>
+                    {{ t.standardOccupancy }}–{{ t.maxOccupancy }} {{ 'Manager:Room:GuestsUnit' | abpLocalization }}
+                  </span>
                 </div>
               </td>
-              <td class="col-actions text-end">
-                <div class="action-buttons-wrap">
+
+              <td class="rt-col-price text-end">
+                <span class="rt-price-val">{{ t.basePrice | number:'1.0-0' }} VNĐ</span>
+              </td>
+
+              <td class="rt-col-rooms text-center">
+                <span class="rt-count-pill">
+                  <i class="fa-solid fa-door-closed"></i>
+                  {{ t.totalRoomCount }} {{ 'Manager:Room:RoomsUnit' | abpLocalization }}
+                </span>
+              </td>
+
+              <td class="rt-col-rates text-center">
+                <a
+                  routerLink="/manager/rates"
+                  class="rt-rate-link"
+                  [title]="'Manager:Room:ManageRatePlans' | abpLocalization">
+                  <span
+                    *ngIf="t.linkedRatePlansCount > 0"
+                    class="rt-rate-pill"
+                    [ngClass]="t.activeRatePlansCount > 0 ? 'pill-active' : 'pill-muted'">
+                    <i class="fa-solid fa-tags"></i>
+                    {{ 'Manager:Room:ActivePlansCount' | abpLocalization: t.activeRatePlansCount.toString() : t.linkedRatePlansCount.toString() }}
+                  </span>
+                  <span
+                    *ngIf="t.linkedRatePlansCount === 0"
+                    class="rt-rate-pill pill-warn">
+                    <i class="fa-solid fa-link-slash"></i>
+                    {{ 'Manager:Room:NoLinkedPlans' | abpLocalization }}
+                  </span>
+                </a>
+              </td>
+
+              <td class="rt-col-amenities">
+                <div class="amenities-tags" *ngIf="t.amenities.length > 0; else noAmenitiesTpl">
+                  <span
+                    *ngFor="let am of (isRoomTypeAmenitiesExpanded(t.id) ? t.amenities : t.amenities.slice(0, 2))"
+                    class="mini-tag">
+                    <i class="fa-solid" [ngClass]="getAmenityIcon(am)"></i>
+                    <span>{{ getAmenityLabel(am) }}</span>
+                  </span>
+                  <button
+                    type="button"
+                    *ngIf="t.amenities.length > 2"
+                    class="mini-tag tag-more"
+                    (click)="toggleRoomTypeAmenities(t.id)">
+                    <ng-container *ngIf="!isRoomTypeAmenitiesExpanded(t.id); else collapseAmenitiesTpl">
+                      +{{ t.amenities.length - 2 }}
+                      <div class="amenities-popover">
+                        <div class="amenities-popover-item" *ngFor="let extra of t.amenities.slice(2)">
+                          <i class="fa-solid" [ngClass]="getAmenityIcon(extra)"></i>
+                          <span>{{ getAmenityLabel(extra) }}</span>
+                        </div>
+                      </div>
+                    </ng-container>
+                    <ng-template #collapseAmenitiesTpl>
+                      <i class="fa-solid fa-chevron-up"></i>
+                    </ng-template>
+                  </button>
+                </div>
+                <ng-template #noAmenitiesTpl>
+                  <span class="text-muted">—</span>
+                </ng-template>
+              </td>
+
+              <td class="rt-col-actions text-end">
+                <div class="action-buttons-wrap justify-content-end">
+                  <a routerLink="/manager/rates" class="btn btn-sm btn-outline-info btn-action-icon" [title]="'Manager:Room:ManageRatePlans' | abpLocalization">
+                    <i class="fa-solid fa-tags"></i>
+                  </a>
                   <button type="button" class="btn btn-sm btn-outline-primary btn-action-icon" [title]="'Common:Edit' | abpLocalization" (click)="openTypeModal(t)">
                     <i class="fa-solid fa-pen-to-square"></i>
                   </button>
@@ -521,7 +535,7 @@
               </td>
             </tr>
             <tr *ngIf="roomTypes().length === 0">
-              <td colspan="7" class="text-center py-4 text-muted">
+              <td colspan="6" class="text-center py-5 text-muted">
                 {{ 'Common:NoData' | abpLocalization }}
               </td>
             </tr>
@@ -562,8 +576,8 @@
                 <div>{{ c.reason }}</div>
                 <small class="text-muted" *ngIf="c.incidentDescription">{{ c.incidentDescription }}</small>
               </td>
-              <td>{{ c.startDate | date:'dd/MM/yyyy HH:mm' }}</td>
-              <td>{{ ((c.endDate || c.estimatedRecoveryTime) | date:'dd/MM/yyyy HH:mm') || '—' }}</td>
+              <td>{{ c.startDate | bhDate:'datetime' }}</td>
+              <td>{{ ((c.endDate || c.estimatedRecoveryTime) | bhDate:'datetime') || '—' }}</td>
               <td>
                 <span class="badge" [ngClass]="c.status === RoomClosureStatus.Active ? 'bg-danger' : 'bg-success'">
                   {{ c.status === RoomClosureStatus.Active ? 'Đang đóng phòng' : 'Đã khôi phục' }}
@@ -580,13 +594,22 @@
                 <span *ngIf="!c.resolutions || c.resolutions.length === 0" class="text-muted">—</span>
               </td>
               <td class="text-end">
-                <button
-                  type="button"
-                  class="btn btn-sm btn-outline-success"
-                  *ngIf="c.status === RoomClosureStatus.Active"
-                  (click)="openRecoveryModal(c)">
-                  <i class="fa-solid fa-check me-1"></i> {{ 'RoomManagement:ConfirmRecovery' | abpLocalization }}
-                </button>
+                <div class="d-inline-flex align-items-center justify-content-end gap-1">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    [title]="'Landing:ViewDetails' | abpLocalization"
+                    (click)="openClosureDetailModal(c)">
+                    <i class="fa-solid fa-eye me-1"></i> {{ 'Landing:ViewDetails' | abpLocalization }}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-success"
+                    *ngIf="c.status === RoomClosureStatus.Active"
+                    (click)="openRecoveryModal(c)">
+                    <i class="fa-solid fa-check me-1"></i> {{ 'RoomManagement:ConfirmRecovery' | abpLocalization }}
+                  </button>
+                </div>
               </td>
             </tr>
             <tr *ngIf="closures().length === 0">
@@ -599,6 +622,165 @@
       </div>
     </div>
   </ng-container>
+
+  <!-- Modal Chi tiết Đóng phòng & Nghiệm thu khôi phục -->
+  <div class="modal-backdrop" *ngIf="selectedClosureForDetail() as detail" (click)="closeClosureDetailModal()">
+    <div class="modal-dialog modal-lg closure-detail-modal" (click)="$event.stopPropagation()">
+      <div class="modal-content">
+        <div class="cdm-header">
+          <div class="cdm-header-left">
+            <div class="cdm-icon-box" [ngClass]="detail.closureType === RoomClosureType.Emergency ? 'is-emergency' : 'is-planned'">
+              <i class="fa-solid" [ngClass]="detail.closureType === RoomClosureType.Emergency ? 'fa-triangle-exclamation' : 'fa-calendar-xmark'"></i>
+            </div>
+            <div>
+              <div class="cdm-title-row">
+                <h5 class="cdm-title">Chi tiết đóng phòng — Phòng {{ detail.roomNumber }}</h5>
+                <span class="cdm-pill" [ngClass]="detail.closureType === RoomClosureType.Emergency ? 'pill-danger' : 'pill-warning'">
+                  {{ detail.closureType === RoomClosureType.Emergency ? 'Khẩn cấp' : 'Theo kế hoạch' }}
+                </span>
+                <span class="cdm-pill" [ngClass]="detail.status === RoomClosureStatus.Active ? 'pill-danger-solid' : 'pill-success'">
+                  <i class="fa-solid" [ngClass]="detail.status === RoomClosureStatus.Active ? 'fa-lock' : 'fa-circle-check'"></i>
+                  {{ detail.status === RoomClosureStatus.Active ? 'Đang đóng phòng' : 'Đã khôi phục' }}
+                </span>
+              </div>
+              <div class="cdm-subtitle">
+                Tạo lúc {{ detail.creationTime | bhDate:'datetime' }}
+                <span *ngIf="detail.creatorName"> · bởi <strong>{{ detail.creatorName }}</strong></span>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="btn-close" (click)="closeClosureDetailModal()"></button>
+        </div>
+
+        <div class="cdm-body">
+          <!-- 2-Column Summary Grid -->
+          <div class="cdm-grid">
+            <div class="cdm-card">
+              <div class="cdm-card-label">
+                <i class="fa-solid fa-clipboard-list"></i>
+                Thông tin sự cố
+              </div>
+              <div class="cdm-reason">{{ detail.reason }}</div>
+              <div class="cdm-desc" *ngIf="detail.incidentDescription">
+                {{ detail.incidentDescription }}
+              </div>
+            </div>
+
+            <div class="cdm-card">
+              <div class="cdm-card-label">
+                <i class="fa-solid fa-clock"></i>
+                Thời gian áp dụng
+              </div>
+              <div class="cdm-kv-list">
+                <div class="cdm-kv">
+                  <span class="k">Bắt đầu</span>
+                  <span class="v">{{ detail.startDate | bhDate:'datetime' }}</span>
+                </div>
+                <div class="cdm-kv">
+                  <span class="k">Kết thúc / Dự kiến</span>
+                  <span class="v">{{ ((detail.endDate || detail.estimatedRecoveryTime) | bhDate:'datetime') || '—' }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Recovery Audit Strip -->
+          <div class="cdm-recovery-strip" *ngIf="detail.status !== RoomClosureStatus.Active">
+            <div class="cdm-recovery-title">
+              <i class="fa-solid fa-circle-check"></i>
+              Nghiệm thu khôi phục
+            </div>
+            <div class="cdm-recovery-meta">
+              <div class="cdm-meta-item">
+                <span class="k">Người xác nhận:</span>
+                <span class="v">{{ detail.recoveryConfirmedByName || '—' }}</span>
+              </div>
+              <div class="cdm-meta-item">
+                <span class="k">Thời điểm khôi phục:</span>
+                <span class="v">{{ (detail.recoveryConfirmedTime | bhDate:'datetime') || '—' }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Affected Bookings Section -->
+          <div class="cdm-section">
+            <div class="cdm-section-head">
+              <div class="cdm-section-title">
+                <i class="fa-solid fa-people-arrows"></i>
+                Booking bị ảnh hưởng
+                <span class="cdm-count-chip">{{ detail.resolutions?.length || 0 }}</span>
+              </div>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-primary"
+                *ngIf="detail.resolutions && detail.resolutions.length > 0 && detail.status === RoomClosureStatus.Active"
+                (click)="closeClosureDetailModal(); openResolutionModal(detail)">
+                <i class="fa-solid fa-wrench me-1"></i> Xử lý booking
+              </button>
+            </div>
+
+            <div class="cdm-table-wrap" *ngIf="detail.resolutions && detail.resolutions.length > 0; else noAffectedBookingsTpl">
+              <table class="table cdm-table align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>Mã đơn</th>
+                    <th>Khách hàng</th>
+                    <th>Phương án xử lý</th>
+                    <th>Ghi chú / Người xử lý</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr *ngFor="let res of detail.resolutions">
+                    <td>
+                      <span class="cdm-code-pill">{{ res.bookingCode }}</span>
+                    </td>
+                    <td>
+                      <div class="cdm-guest-name">{{ res.customerName }}</div>
+                      <div class="cdm-guest-email" *ngIf="res.customerEmail">{{ res.customerEmail }}</div>
+                    </td>
+                    <td>
+                      <span class="cdm-pill" [ngClass]="res.resolutionType ? 'pill-success' : 'pill-warning'">
+                        {{ getResolutionTypeLabel(res.resolutionType) }}
+                      </span>
+                      <div class="cdm-alt-room" *ngIf="res.alternativeRoomNumber">
+                        <i class="fa-solid fa-arrow-right"></i> Phòng {{ res.alternativeRoomNumber }}
+                      </div>
+                    </td>
+                    <td>
+                      <div class="cdm-note" *ngIf="res.notes">{{ res.notes }}</div>
+                      <div class="cdm-resolver" *ngIf="res.resolvedByName || res.resolvedTime">
+                        {{ res.resolvedByName || '—' }}
+                        <span *ngIf="res.resolvedTime"> · {{ res.resolvedTime | bhDate:'datetime' }}</span>
+                      </div>
+                      <span class="text-muted" *ngIf="!res.notes && !res.resolvedByName && !res.resolvedTime">—</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <ng-template #noAffectedBookingsTpl>
+              <div class="cdm-empty-box">
+                Không có booking nào bị ảnh hưởng trong thời gian đóng phòng này.
+              </div>
+            </ng-template>
+          </div>
+        </div>
+
+        <div class="cdm-footer">
+          <button
+            type="button"
+            class="btn btn-success btn-sm"
+            *ngIf="detail.status === RoomClosureStatus.Active"
+            (click)="closeClosureDetailModal(); openRecoveryModal(detail)">
+            <i class="fa-solid fa-check me-1"></i> {{ 'RoomManagement:ConfirmRecovery' | abpLocalization }}
+          </button>
+          <button type="button" class="cdm-close-btn" (click)="closeClosureDetailModal()">
+            {{ 'Common:Close' | abpLocalization }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Modal Đổi trạng thái vận hành phòng -->
   <bh-room-status-modal
@@ -620,46 +802,185 @@
 
   <!-- Modal Thêm / Sửa phòng thực tế -->
   <div class="modal-backdrop" *ngIf="isAddRoomModalOpen()">
-    <div class="modal-dialog">
+    <div class="modal-dialog room-form-modal" [class.modal-lg]="!editingRoomId() && addRoomMode() === 'bulk'" [class.is-bulk]="!editingRoomId() && addRoomMode() === 'bulk'">
       <div class="modal-content">
-        <div class="modal-header">
-          <h5 class="modal-title">{{ (editingRoomId() ? 'Manager:Room:EditRoom' : 'Manager:Room:AddRoom') | abpLocalization }}</h5>
+        <div class="rfm-header">
+          <div class="rfm-header-left">
+            <span class="rfm-icon-box">
+              <i class="fa-solid" [ngClass]="editingRoomId() ? 'fa-pen-to-square' : 'fa-door-open'"></i>
+            </span>
+            <div>
+              <h5 class="rfm-title">{{ (editingRoomId() ? 'Manager:Room:EditRoom' : 'Manager:Room:AddRoom') | abpLocalization }}</h5>
+              <div class="rfm-sub" *ngIf="editingRoomId()">Phòng {{ newRoomNumber }} · Tầng {{ newRoomFloor }}</div>
+            </div>
+          </div>
           <button type="button" class="btn-close" (click)="closeRoomModal()"></button>
         </div>
-        <div class="modal-body">
-          <div class="mb-3">
-            <label class="form-label">{{ 'Manager:Room:Number' | abpLocalization }} <span class="text-danger">*</span></label>
-            <input type="text" class="form-control" [(ngModel)]="newRoomNumber" placeholder="Ví dụ: 304, 401..." />
+
+        <div class="rfm-body">
+          <!-- Mode Switcher (chỉ hiện khi thêm mới) -->
+          <div class="bulk-mode-switcher mb-3" *ngIf="!editingRoomId()">
+            <button
+              type="button"
+              class="bulk-mode-btn"
+              [class.active]="addRoomMode() === 'single'"
+              (click)="addRoomMode.set('single')">
+              <i class="fa-solid fa-door-closed"></i>
+              <span>Tạo 1 phòng</span>
+            </button>
+            <button
+              type="button"
+              class="bulk-mode-btn"
+              [class.active]="addRoomMode() === 'bulk'"
+              (click)="addRoomMode.set('bulk')">
+              <i class="fa-solid fa-layer-group"></i>
+              <span>Tạo hàng loạt</span>
+            </button>
           </div>
-          <div class="mb-3">
-            <label class="form-label">{{ 'Manager:Room:Floor' | abpLocalization }} <span class="text-danger">*</span></label>
-            <input type="number" class="form-control" [(ngModel)]="newRoomFloor" min="1" max="200" />
-          </div>
-          <div class="mb-3">
-            <label class="form-label">{{ 'RoomManagement:Building' | abpLocalization }}</label>
-            <input type="text" class="form-control" [(ngModel)]="newRoomBuilding" [placeholder]="'RoomManagement:BuildingPlaceholder' | abpLocalization" />
-          </div>
-          <div class="mb-3">
-            <label class="form-label">{{ 'Manager:Room:Type' | abpLocalization }} <span class="text-danger">*</span></label>
-            <bh-searchable-select
-              [(ngModel)]="newRoomTypeId"
-              [options]="roomTypeOptions()"
-              [placeholder]="roomTypes().length === 0 ? ('Manager:Room:NoRoomTypesAvailable' | abpLocalization) : ('Manager:Room:SelectRoomType' | abpLocalization)"
-              [emptyText]="'Manager:Room:NoRoomTypesAvailable' | abpLocalization"
-              [searchable]="roomTypes().length > 5"
-              [clearable]="false"
-            ></bh-searchable-select>
-          </div>
-          <div class="mb-3">
+
+          <!-- CHẾ ĐỘ TẠO 1 PHÒNG / CHỈNH SỬA -->
+          <ng-container *ngIf="editingRoomId() || addRoomMode() === 'single'">
+            <div class="row g-3 mb-3">
+              <div class="col-4">
+                <label class="form-label">{{ 'Manager:Room:Number' | abpLocalization }} <span class="text-danger">*</span></label>
+                <input
+                  type="text"
+                  class="form-control"
+                  [class.is-invalid]="isSingleRoomNumberDuplicate"
+                  [(ngModel)]="newRoomNumber"
+                  placeholder="Vd: 304" />
+                <div class="text-danger small mt-1 d-flex align-items-center gap-1" *ngIf="isSingleRoomNumberDuplicate">
+                  <i class="fa-solid fa-triangle-exclamation"></i>
+                  <span>Số phòng {{ newRoomNumber.trim() }} đã tồn tại.</span>
+                </div>
+              </div>
+              <div class="col-3">
+                <label class="form-label">{{ 'Manager:Room:Floor' | abpLocalization }} <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" [(ngModel)]="newRoomFloor" min="1" max="200" />
+              </div>
+              <div class="col-5">
+                <label class="form-label">{{ 'RoomManagement:Building' | abpLocalization }}</label>
+                <input type="text" class="form-control" [(ngModel)]="newRoomBuilding" [placeholder]="'RoomManagement:BuildingPlaceholder' | abpLocalization" />
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">{{ 'Manager:Room:Type' | abpLocalization }} <span class="text-danger">*</span></label>
+              <bh-searchable-select
+                [(ngModel)]="newRoomTypeId"
+                [options]="roomTypeOptions()"
+                [placeholder]="roomTypes().length === 0 ? ('Manager:Room:NoRoomTypesAvailable' | abpLocalization) : ('Manager:Room:SelectRoomType' | abpLocalization)"
+                [emptyText]="'Manager:Room:NoRoomTypesAvailable' | abpLocalization"
+                [searchable]="roomTypes().length > 5"
+                [clearable]="false"
+              ></bh-searchable-select>
+            </div>
+          </ng-container>
+
+          <!-- CHẾ ĐỘ TẠO HÀNG LOẠT -->
+          <ng-container *ngIf="!editingRoomId() && addRoomMode() === 'bulk'">
+            <div class="row g-2 mb-3">
+              <div class="col-md-3">
+                <label class="form-label">{{ 'Manager:Room:Floor' | abpLocalization }} <span class="text-danger">*</span></label>
+                <input
+                  type="number"
+                  class="form-control"
+                  [(ngModel)]="newRoomFloor"
+                  (ngModelChange)="onBulkFloorChange($event)"
+                  min="1"
+                  max="200" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Tiền tố</label>
+                <input type="text" class="form-control" [(ngModel)]="bulkPrefix" placeholder="Tùy chọn: A-, V..." maxlength="10" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Từ số <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" [(ngModel)]="bulkStartNumber" [disabled]="!!bulkCustomList.trim()" min="0" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label">Đến số <span class="text-danger">*</span></label>
+                <input type="number" class="form-control" [(ngModel)]="bulkEndNumber" [disabled]="!!bulkCustomList.trim()" min="0" />
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Hoặc nhập danh sách số phòng (cách nhau bởi dấu phẩy)</label>
+              <input
+                type="text"
+                class="form-control"
+                [(ngModel)]="bulkCustomList"
+                placeholder="Vd: 301, 302, 305A, 306 (để trống nếu dùng dải Từ số → Đến số)" />
+            </div>
+
+            <!-- Live Preview Box -->
+            <div class="bulk-preview-box mb-3">
+              <div class="bulk-preview-head">
+                <span>
+                  <i class="fa-solid fa-eye me-1 text-primary"></i>
+                  Xem trước: <strong>{{ bulkNewRoomNumbers.length }}</strong> phòng mới sẽ tạo
+                  <span class="text-warning-emphasis ms-1" *ngIf="bulkDuplicateCount > 0">
+                    (bỏ qua {{ bulkDuplicateCount }} phòng đã tồn tại)
+                  </span>
+                </span>
+                <span class="small text-danger" *ngIf="isBulkRangeOverLimit">
+                  Tối đa {{ maxBulkRooms }} phòng/lần
+                </span>
+              </div>
+
+              <div class="bulk-preview-chips" *ngIf="bulkPreviewItems.length > 0; else emptyPreviewTpl">
+                <span
+                  *ngFor="let item of bulkPreviewItems"
+                  class="bulk-chip"
+                  [class.is-dup]="item.isDuplicate"
+                  [title]="item.isDuplicate ? 'Số phòng đã tồn tại — tự động bỏ qua' : 'Phòng mới sẽ tạo'">
+                  {{ item.roomNumber }}
+                </span>
+              </div>
+              <ng-template #emptyPreviewTpl>
+                <div class="small text-muted">Nhập khoảng số hợp lệ (Từ số ≤ Đến số) để xem trước danh sách phòng.</div>
+              </ng-template>
+            </div>
+
+            <div class="row g-3 mb-3">
+              <div class="col-md-7">
+                <label class="form-label">{{ 'Manager:Room:Type' | abpLocalization }} <span class="text-danger">*</span></label>
+                <bh-searchable-select
+                  [(ngModel)]="newRoomTypeId"
+                  [options]="roomTypeOptions()"
+                  [placeholder]="roomTypes().length === 0 ? ('Manager:Room:NoRoomTypesAvailable' | abpLocalization) : ('Manager:Room:SelectRoomType' | abpLocalization)"
+                  [emptyText]="'Manager:Room:NoRoomTypesAvailable' | abpLocalization"
+                  [searchable]="roomTypes().length > 5"
+                  [clearable]="false"
+                ></bh-searchable-select>
+              </div>
+              <div class="col-md-5">
+                <label class="form-label">{{ 'RoomManagement:Building' | abpLocalization }}</label>
+                <input type="text" class="form-control" [(ngModel)]="newRoomBuilding" [placeholder]="'RoomManagement:BuildingPlaceholder' | abpLocalization" />
+              </div>
+            </div>
+          </ng-container>
+
+          <div>
             <label class="form-label">{{ 'RoomManagement:Description' | abpLocalization }}</label>
             <textarea class="form-control" rows="2" [(ngModel)]="newRoomDescription" placeholder="Mô tả đặc điểm phòng..."></textarea>
           </div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline-secondary" (click)="closeRoomModal()">{{ 'Common:Cancel' | abpLocalization }}</button>
-          <button type="button" class="btn btn-primary" [disabled]="!newRoomNumber || !newRoomTypeId || isSavingRoom()" (click)="saveRoom()">
+
+        <div class="rfm-footer">
+          <button type="button" class="rfm-cancel-btn" (click)="closeRoomModal()">{{ 'Common:Cancel' | abpLocalization }}</button>
+          <button
+            type="button"
+            class="btn btn-primary rfm-save-btn"
+            [disabled]="!newRoomTypeId || isSavingRoom() || (addRoomMode() === 'bulk' && !editingRoomId() ? bulkNewRoomNumbers.length === 0 : (!newRoomNumber.trim() || isSingleRoomNumberDuplicate))"
+            (click)="saveRoom()">
             <i class="fa-solid fa-spinner fa-spin me-1" *ngIf="isSavingRoom()"></i>
-            {{ 'Common:Save' | abpLocalization }}
+            <ng-container *ngIf="!editingRoomId() && addRoomMode() === 'bulk'; else singleSaveBtnTpl">
+              Tạo {{ bulkNewRoomNumbers.length }} phòng
+            </ng-container>
+            <ng-template #singleSaveBtnTpl>
+              {{ (editingRoomId() ? 'Common:Save' : 'Manager:Room:AddRoom') | abpLocalization }}
+            </ng-template>
           </button>
         </div>
       </div>
@@ -816,7 +1137,10 @@
                 *ngFor="let r of rooms()"
                 class="room-pill-btn emergency-pill"
                 [class.selected]="emergencyRoomIds().includes(r.id)"
-                (click)="toggleEmergencyRoom(r.id)">
+                [disabled]="isRoomAlreadyEmergencyClosed(r)"
+                [title]="isRoomAlreadyEmergencyClosed(r) ? 'Phòng đang ở trạng thái sửa chữa / ngưng hoạt động khẩn cấp' : ''"
+                (click)="!isRoomAlreadyEmergencyClosed(r) && toggleEmergencyRoom(r.id)">
+                <i class="fa-solid fa-ban me-1" *ngIf="isRoomAlreadyEmergencyClosed(r)"></i>
                 {{ r.roomNumber }}
               </button>
             </div>

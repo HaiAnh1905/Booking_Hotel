@@ -12,8 +12,10 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { LocalizationPipe, LocalizationService, SessionStateService } from '@abp/ng.core';
 import { BhLoadingSpinnerComponent } from '../../../../shared/components/loading-spinner/bh-loading-spinner.component';
+import { BhDateInputComponent } from '../../../../shared/components/date-input/bh-date-input.component';
 import { BhToastrService } from '../../../../shared/components/toastr/bh-toastr.service';
 import {
   ExtendStayRatePlanOptionDto,
@@ -25,7 +27,7 @@ import {
 @Component({
   selector: 'bh-frontdesk-extend-stay-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe, BhLoadingSpinnerComponent],
+  imports: [CommonModule, FormsModule, LocalizationPipe, BhLoadingSpinnerComponent, BhDateInputComponent],
   templateUrl: './frontdesk-extend-stay-modal.component.html',
   styleUrls: ['./frontdesk-extend-stay-modal.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -34,6 +36,9 @@ export class FrontdeskExtendStayModalComponent implements OnChanges {
   private readonly frontdeskService = inject(FrontdeskService);
   private readonly toastr = inject(BhToastrService);
   private readonly localization = inject(LocalizationService);
+  private readonly sessionState = inject(SessionStateService);
+
+  private readonly currentLang = toSignal(this.sessionState.getLanguage$(), { initialValue: 'vi' });
 
   @Input() isOpen = false;
   @Input() hotelId: string | null = null;
@@ -207,11 +212,30 @@ export class FrontdeskExtendStayModalComponent implements OnChanges {
     return this.quickNightOptions.includes(diff) ? diff : null;
   }
 
+  openDatePicker(inputEl: HTMLInputElement): void {
+    const pickerInput = inputEl as HTMLInputElement & { showPicker?: () => void };
+    if (typeof pickerInput.showPicker === 'function') {
+      try {
+        pickerInput.showPicker();
+        return;
+      } catch {
+        // Fallback to focus/click below
+      }
+    }
+    inputEl.focus();
+    inputEl.click();
+  }
+
   formatDateDisplay(iso: string | null | undefined): string {
     if (!iso) return '—';
     const d = this.extractDateOnly(iso);
     const parts = d.split('-');
-    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : iso;
+    if (parts.length !== 3) return iso;
+    const isEnglish = (this.currentLang() || '').toLowerCase().startsWith('en');
+    // EN: MM/DD/YYYY, VI (default): DD/MM/YYYY
+    return isEnglish
+      ? `${parts[1]}/${parts[2]}/${parts[0]}`
+      : `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
 
   private extractDateOnly(iso: string | null | undefined): string {

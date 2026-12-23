@@ -102,7 +102,7 @@
                 <i class="fa-solid fa-receipt me-1"></i>{{ c.bookingCode }}
               </span>
               <span>
-                <i class="fa-regular fa-clock me-1"></i>{{ c.creationTime | date:'dd/MM/yyyy HH:mm' }}
+                <i class="fa-regular fa-clock me-1"></i>{{ c.creationTime | bhDate:'datetime' }}
               </span>
             </div>
           </div>
@@ -136,7 +136,7 @@
           <i class="fa-solid fa-arrow-up-right-dots fs-5"></i>
           <div>
             <strong>{{ 'Manager:Complaint:Escalated' | abpLocalization }}</strong>
-            <span *ngIf="c.escalatedAt" class="ms-1 small">({{ c.escalatedAt | date:'dd/MM/yyyy HH:mm' }})</span>
+            <span *ngIf="c.escalatedAt" class="ms-1 small">({{ c.escalatedAt | bhDate:'datetime' }})</span>
           </div>
         </div>
 
@@ -148,7 +148,7 @@
               {{ 'Manager:Complaint:ResolutionNotes' | abpLocalization }}
             </strong>
             <span *ngIf="c.resolvedByName" class="text-muted small">
-              {{ c.resolvedByName }} &bull; {{ c.resolvedAt | date:'dd/MM/yyyy HH:mm' }}
+              {{ c.resolvedByName }} &bull; {{ c.resolvedAt | bhDate:'datetime' }}
             </span>
           </div>
           <p class="m-0 text-secondary">{{ c.resolutionNotes }}</p>

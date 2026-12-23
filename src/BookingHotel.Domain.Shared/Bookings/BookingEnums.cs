@@ -53,7 +53,11 @@ public enum StayOperationAuditActionType
     LateCheckOutCompleted = 14,
     LateCheckOutFeeWaived = 15,
     CancellationRefundConfirmed = 16,
-    AddRoomInHouse = 17
+    AddRoomInHouse = 17,
+    ManualNoShow = 18,
+    AutoNoShow = 19,
+    LateArrivalHoldRecorded = 20,
+    NoShowReinstated = 21
 }
 
 public enum EarlyCheckInFeeType

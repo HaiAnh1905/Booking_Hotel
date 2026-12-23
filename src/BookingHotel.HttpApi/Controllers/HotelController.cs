@@ -37,6 +37,14 @@ public class HotelController : BookingHotelController
     }
 
     [HttpGet]
+    [Route("lookup")]
+    [Authorize]
+    public Task<List<HotelLookupDto>> GetLookupAsync()
+    {
+        return _hotelAppService.GetLookupAsync();
+    }
+
+    [HttpGet]
     [Route("{id}")]
     [Authorize(BookingHotelPermissions.Hotels.Default)]
     public Task<HotelDto> GetAsync(Guid id)

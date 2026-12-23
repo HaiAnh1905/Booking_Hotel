@@ -21,5 +21,8 @@ public enum PricingAuditActionType
     DeletePriceOverride = 3,
     UpdateBasePrice = 4,
     ToggleRatePlanStatus = 5,
-    UpdateRestrictions = 6
+    UpdateRestrictions = 6,
+    LinkRatePlan = 7,
+    UnlinkRatePlan = 8,
+    BulkMapRatePlans = 9
 }

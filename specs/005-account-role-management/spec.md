@@ -19,14 +19,15 @@
 
 - **Q2: Cơ chế Phân bổ Cơ sở Khách sạn (Hotel Assignment Model)**: Mối quan hệ giữa tài khoản nhân sự và các chi nhánh khách sạn được tổ chức và lưu trữ như thế nào?  
   $\rightarrow$ **A (Chốt)**: Xây dựng thực thể liên kết `UserHotelAssignment`:
-  - `HotelManager`: Hỗ trợ liên kết **1-nhiều (1-n)** trong cùng Tenant. Một quản lý có thể được phân công phụ trách một hoặc danh sách nhiều chi nhánh khách sạn.
-  - `Receptionist`: Giới hạn liên kết **1-1 (cố định)** với duy nhất 1 chi nhánh khách sạn tại một thời điểm, khóa chặt phạm vi dữ liệu tác nghiệp tại quầy.
+  - `HotelManager`: Hỗ trợ liên kết **1-nhiều (1-n)** trong cùng Tenant. Một quản lý có thể được phân công phụ trách một hoặc danh sách nhiều chi nhánh khách sạn ngang hàng nhau (không có khái niệm cơ sở chính cố định $\rightarrow$ **`IsPrimary = false`** cho tất cả các phân công của `HotelManager`, trừ khi tài khoản đồng thời giữ vai trò `Receptionist` thì cờ `IsPrimary = true` chỉ gắn cho duy nhất 1 cơ sở trực quầy Lễ tân).
+  - `Receptionist`: Giới hạn liên kết **1-1 (cố định)** với duy nhất 1 chi nhánh khách sạn tại một thời điểm (`IsPrimary = true`), khóa chặt phạm vi dữ liệu tác nghiệp tại quầy.
+  - **Ràng buộc Email duy nhất toàn nền tảng**: Do hệ thống hỗ trợ đăng nhập trực tiếp bằng Email không chọn Tenant (`001 FR-001`), mọi thao tác tạo mới hoặc cập nhật Email tài khoản nhân sự PHẢI kiểm tra trùng lặp Email xuyên suốt toàn hệ thống (`DataFilter.Disable<IMultiTenant>()`).
   - Khi Tenant Admin tạo hoặc cập nhật tài khoản nhân sự, form bắt buộc có trường chọn chi nhánh phân công tương ứng với vai trò.
 
 - **Q3: Thẩm quyền Mở khóa Tài khoản Bị Khóa do Brute-Force (Unlock User Delegation)**: Cơ chế mở khóa tài khoản người dùng bị vô hiệu hóa bởi bộ phòng thủ Brute-force RM-001 được ủy quyền như thế nào giữa các cấp quản lý?  
   $\rightarrow$ **A (Chốt)**: Phân định thẩm quyền 2 tầng nghiêm ngặt qua quyền `BookingHotelPermissions.Identity.UnlockUser`:
-  - **Host / System Admin**: Chỉ mở khóa cho các tài khoản quản trị cấp Host (`TenantId = null`).
-  - **Tenant Admin**: Có toàn quyền mở khóa trực tiếp cho các tài khoản nhân sự nội bộ thuộc Tenant của mình (`HotelManager`, `Receptionist`, `TenantAdmin`).
+  - **Host / System Admin**: Mở khóa cho các tài khoản quản trị cấp Host (`TenantId = null`), đồng thời có quyền **mở khóa khẩn cấp (`Break-Glass Recovery`) cho tài khoản có vai trò `TenantAdmin`** khi Tenant Admin duy nhất của chuỗi bị khóa brute-force (vẫn chặn mở khóa trực tiếp `HotelManager`/`Receptionist` thông thường).
+  - **Tenant Admin**: Có toàn quyền mở khóa trực tiếp cho các tài khoản nhân sự nội bộ thuộc Tenant của mình (`HotelManager`, `Receptionist`, `TenantAdmin` khác).
   - Thao tác mở khóa sẽ khôi phục cờ `IsActive = true`, xóa bỏ thời gian khóa tạm thời `LockoutEnd = null`, đặt lại toàn bộ bộ đếm vi phạm brute-force về 0 và ghi nhật ký an ninh không thể xóa sửa.
 
 - **Q4: Quản lý Tài khoản Khách hàng Toàn cầu (Global Customer Governance)**: Tài khoản Customer được quản trị và kiểm soát bởi cấp nào?  
@@ -249,8 +250,8 @@ Là Kiến trúc sư Phần mềm và Chuyên gia An toàn thông tin, tôi mu�
   5. `Receptionist` (Tenant)
 - **FR-006**: Hệ thống PHẢI ngăn chặn việc tạo thêm vai trò tùy chỉnh (*Custom Roles*) hoặc xóa bỏ các vai trò chuẩn trong Wave 0 để bảo toàn mô hình phân quyền đã định nghĩa tại RM-003.
 - **FR-007**: Hệ thống PHẢI áp dụng chính sách Whitelist khi gán vai trò:
-  - System Admin có quyền gán vai trò `SystemAdmin` cho các tài khoản cấp Host.
-  - Tenant Admin CHỈ ĐƯỢC PHÉP gán vai trò `HotelManager` hoặc `Receptionist` cho nhân sự thuộc Tenant của mình. Mọi request cố tình gán vai trò khác PHẢI bị backend từ chối ngay lập tức.
+  - System Admin có quyền gán vai trò `SystemAdmin` cho các tài khoản cấp Host; tài khoản `TenantAdmin` gốc đầu tiên của mỗi chuỗi được hệ thống tự động khởi tạo khi System Admin tạo Tenant mới.
+  - Tenant Admin được phép gán vai trò `HotelManager`, `Receptionist` (và tạo thêm đồng quản trị `TenantAdmin` trong cùng Tenant khi cần, tuân thủ `003 FR-010` — chỉ gán vai trò thấp hơn hoặc bằng thẩm quyền của mình). Mọi request cố tình gán vai trò ngoài Whitelist (như `SystemAdmin`) PHẢI bị backend từ chối ngay lập tức.
   - Hotel Manager và Receptionist KHÔNG CÓ quyền gán hoặc xem màn hình gán vai trò.
 - **FR-008**: Hệ thống PHẢI liên kết danh mục quyền hạn hạt nhân (*Atomic Permissions*) mặc định vào từng vai trò thông qua `BookingHotelDataSeedContributor`, đảm bảo nhân viên mới được cấp đúng quyền ngay sau khi gán vai trò.
 

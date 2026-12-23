@@ -3,13 +3,14 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LocalizationPipe } from '@abp/ng.core';
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
+import { BhDateInputComponent } from '../../../shared/components/date-input/bh-date-input.component';
 import { BhModalConfig } from '../../../shared/models/ui-models';
 import { HotelDto, SuspendHotelInputDto, SuspensionType } from '../../services/hotel.service';
 
 @Component({
   selector: 'bh-hotel-suspend-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe, BhModalComponent],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe, BhModalComponent, BhDateInputComponent],
   template: `
     <bh-modal
       [isOpen]="isOpen"
@@ -62,12 +63,11 @@ import { HotelDto, SuspendHotelInputDto, SuspensionType } from '../../services/h
         <div class="row g-3 mb-3">
           <div class="col-md-6">
             <label class="form-label">{{ 'TenantHotels:SuspensionStartDate' | abpLocalization }} <span class="text-danger">*</span></label>
-            <input
-              type="date"
-              class="form-control"
+            <bh-date-input
               formControlName="startDate"
               [min]="minStartDate"
-            />
+              [clearable]="false"
+            ></bh-date-input>
             <div class="text-danger small mt-1" *ngIf="form.get('startDate')?.touched && form.get('startDate')?.invalid">
               <span *ngIf="isScheduled">{{ 'TenantHotels:ErrScheduledAdvance30Days' | abpLocalization }}</span>
               <span *ngIf="!isScheduled">{{ 'Common:FieldRequired' | abpLocalization }}</span>
@@ -76,12 +76,11 @@ import { HotelDto, SuspendHotelInputDto, SuspensionType } from '../../services/h
 
           <div class="col-md-6">
             <label class="form-label">{{ 'TenantHotels:SuspensionEndDate' | abpLocalization }}</label>
-            <input
-              type="date"
-              class="form-control"
+            <bh-date-input
               formControlName="endDate"
               [min]="form.get('startDate')?.value || minStartDate"
-            />
+              [clearable]="true"
+            ></bh-date-input>
           </div>
         </div>
 

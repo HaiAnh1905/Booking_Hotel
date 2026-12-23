@@ -54,6 +54,9 @@ export class BhDateRangePickerComponent implements OnInit, OnChanges, OnDestroy 
   @Input() disablePast = true;
   @Input() minDate: string | null = null;
   @Input() showQuickPresets = true;
+  @Input() rangePresetsMode: 'duration' | 'period' = 'duration';
+  @Input() compact = false;
+  @Input() showDurationPill = true;
   @Input() disabled = false;
 
   @Output() startDateChange = new EventEmitter<string>();
@@ -154,6 +157,22 @@ export class BhDateRangePickerComponent implements OnInit, OnChanges, OnDestroy 
   });
 
   readonly quickPresets = [1, 2, 3, 7, 14];
+  readonly periodPresets: { id: 'last30' | 'thisMonth' | 'thisQuarter' | 'thisYear' | 'lastYear'; labelKey: string }[] = [
+    { id: 'thisMonth', labelKey: 'DateRangePicker:PeriodThisMonth' },
+    { id: 'last30', labelKey: 'DateRangePicker:PeriodLast30Days' },
+    { id: 'thisQuarter', labelKey: 'DateRangePicker:PeriodThisQuarter' },
+    { id: 'thisYear', labelKey: 'DateRangePicker:PeriodThisYear' },
+    { id: 'lastYear', labelKey: 'DateRangePicker:PeriodLastYear' },
+  ];
+
+  readonly canGoPrevYear = computed<boolean>(() => {
+    const minStr = this.effectiveMinDateStr();
+    if (!minStr) return true;
+    const min = this.parseIso(minStr);
+    if (!min) return true;
+    const { year } = this.viewMonth();
+    return year > min.getFullYear();
+  });
 
   ngOnInit(): void {
     this.localization.languageChange$.pipe(takeUntil(this.destroy$)).subscribe(lang => {
@@ -202,6 +221,17 @@ export class BhDateRangePickerComponent implements OnInit, OnChanges, OnDestroy 
     this.isOpen.set(false);
     this.hoveredDateStr.set(null);
     this.removeGlobalListeners();
+  }
+
+  prevYear(): void {
+    if (!this.canGoPrevYear()) return;
+    const { year, monthIndex } = this.viewMonth();
+    this.viewMonth.set({ year: year - 1, monthIndex });
+  }
+
+  nextYear(): void {
+    const { year, monthIndex } = this.viewMonth();
+    this.viewMonth.set({ year: year + 1, monthIndex });
   }
 
   prevMonth(): void {
@@ -264,6 +294,41 @@ export class BhDateRangePickerComponent implements OnInit, OnChanges, OnDestroy 
     const newStart = this.formatIso(safeStart);
     const newEnd = this.formatIso(this.addDays(safeStart, days));
     this.emitChange(newStart, newEnd);
+    this.close();
+  }
+
+  applyPeriodPreset(preset: 'last30' | 'thisMonth' | 'thisQuarter' | 'thisYear' | 'lastYear'): void {
+    const y = this.today.getFullYear();
+    const m = this.today.getMonth();
+    let start: Date;
+    let end: Date;
+
+    switch (preset) {
+      case 'last30':
+        start = this.addDays(this.today, -29);
+        end = this.today;
+        break;
+      case 'thisMonth':
+        start = new Date(y, m, 1);
+        end = new Date(y, m + 1, 0);
+        break;
+      case 'thisQuarter': {
+        const qStartMonth = Math.floor(m / 3) * 3;
+        start = new Date(y, qStartMonth, 1);
+        end = new Date(y, qStartMonth + 3, 0);
+        break;
+      }
+      case 'thisYear':
+        start = new Date(y, 0, 1);
+        end = new Date(y, 11, 31);
+        break;
+      case 'lastYear':
+        start = new Date(y - 1, 0, 1);
+        end = new Date(y - 1, 11, 31);
+        break;
+    }
+
+    this.emitChange(this.formatIso(start), this.formatIso(end));
     this.close();
   }
 

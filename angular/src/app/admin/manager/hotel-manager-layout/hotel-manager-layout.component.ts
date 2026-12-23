@@ -4,13 +4,18 @@ import { RouterModule, Router, ActivatedRoute } from '@angular/router';
 import { AuthService, ConfigStateService, LocalizationPipe } from '@abp/ng.core';
 import { BhLanguageSwitcherComponent } from '../../../shared/components/language-switcher/bh-language-switcher.component';
 import { BhPortalSwitcherComponent } from '../../../shared/components/portal-switcher/bh-portal-switcher.component';
+import { BhRoleNotificationBellComponent } from '../../../shared/components/role-notifications/bh-role-notification-bell.component';
+import { BhRealtimeStatusDotComponent } from '../../../shared/components/realtime-status-dot/bh-realtime-status-dot.component';
+import { StaffNotificationTargetRole } from '../../services/notifications/staff-notification.service';
 import { PropertyContextService, HotelItemDto } from '../../services/property-context.service';
 import { HotelService } from '../../services/hotel.service';
+import { ManagerProfileService } from '../../services/manager/manager-profile.service';
 import {
   OperationalApprovalService,
   ApprovalTicketStatus,
 } from '../../services/operational-approval.service';
 import { NavigationItem } from '../../../shared/models/ui-models';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { take } from 'rxjs/operators';
 
 @Component({
@@ -22,6 +27,8 @@ import { take } from 'rxjs/operators';
     LocalizationPipe,
     BhLanguageSwitcherComponent,
     BhPortalSwitcherComponent,
+    BhRoleNotificationBellComponent,
+    BhRealtimeStatusDotComponent,
   ],
   templateUrl: './hotel-manager-layout.component.html',
   styleUrls: ['./hotel-manager-layout.component.scss'],
@@ -34,7 +41,10 @@ export class HotelManagerLayoutComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private hotelService = inject(HotelService);
   private approvalService = inject(OperationalApprovalService);
+  private managerProfileService = inject(ManagerProfileService);
   readonly propertyService = inject(PropertyContextService);
+
+  readonly StaffNotificationTargetRole = StaffNotificationTargetRole;
 
   isCollapsed = signal<boolean>(false);
   isUserMenuOpen = signal<boolean>(false);
@@ -43,11 +53,18 @@ export class HotelManagerLayoutComponent implements OnInit {
 
   currentUser = computed(() => this.configState.getOne('currentUser'));
   currentUserName = computed(() => {
+    const prof = this.managerProfileService.profile();
+    if (prof?.fullName) return prof.fullName;
     const user = this.currentUser();
     if (!user) return '';
     return user.name ? `${user.surName || ''} ${user.name}`.trim() : (user.userName || '');
   });
-  currentUserEmail = computed(() => this.currentUser()?.email || '');
+  currentUserEmail = computed(() =>
+    this.managerProfileService.profile()?.email || this.currentUser()?.email || ''
+  );
+  currentUserAvatarUrl = computed(() =>
+    this.managerProfileService.resolveAvatarUrl(this.managerProfileService.profile()?.avatarUrl)
+  );
 
   readonly menuItems = signal<NavigationItem[]>([
     {
@@ -76,6 +93,16 @@ export class HotelManagerLayoutComponent implements OnInit {
       icon: 'fa-solid fa-tags',
     },
     {
+      route: '/manager/promotions',
+      labelKey: 'Menu:ManagerPromotions',
+      icon: 'fa-solid fa-percent',
+    },
+    {
+      route: '/manager/services',
+      labelKey: 'Menu:ManagerServices',
+      icon: 'fa-solid fa-bell-concierge',
+    },
+    {
       route: '/manager/bookings',
       labelKey: 'Menu:ManagerBookings',
       icon: 'fa-solid fa-calendar-check',
@@ -101,9 +128,16 @@ export class HotelManagerLayoutComponent implements OnInit {
       icon: 'fa-solid fa-clipboard-check',
       badgeVariant: 'warning',
     },
+    {
+      route: '/manager/notifications',
+      labelKey: 'StaffNotif:MenuTitle',
+      icon: 'fa-solid fa-bell',
+    },
   ]);
 
   constructor() {
+    this.managerProfileService.getProfile(true).pipe(take(1)).subscribe({ error: () => {} });
+
     effect(() => {
       const hotelId = this.propertyService.currentHotelId();
       if (hotelId) {
@@ -113,7 +147,7 @@ export class HotelManagerLayoutComponent implements OnInit {
       }
     });
 
-    this.approvalService.ticketChanged$.subscribe(() => {
+    this.approvalService.ticketChanged$.pipe(takeUntilDestroyed()).subscribe(() => {
       const hotelId = this.propertyService.currentHotelId();
       if (hotelId) {
         this.refreshApprovalsBadge(hotelId);
@@ -240,6 +274,8 @@ export class HotelManagerLayoutComponent implements OnInit {
   }
 
   logout(): void {
+    this.propertyService.clear();
+    this.managerProfileService.clear();
     this.authService.logout().subscribe();
   }
 

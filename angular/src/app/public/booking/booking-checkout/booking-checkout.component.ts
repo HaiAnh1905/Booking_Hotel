@@ -9,23 +9,40 @@ import {
   signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormArray, FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormArray,
+  FormBuilder,
+  FormGroup,
+  FormsModule,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { LocalizationPipe, LocalizationService, SessionStateService } from '@abp/ng.core';
 import { BhLoadingSpinnerComponent } from '../../../shared/components/loading-spinner/bh-loading-spinner.component';
 import { BhEmptyStateComponent } from '../../../shared/components/empty-state/bh-empty-state.component';
-import { BhSearchableSelectComponent, SelectOption } from '../../../shared/components/searchable-select/bh-searchable-select.component';
+import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../shared/components/searchable-select/bh-searchable-select.component';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
+import { BhModalConfig } from '../../../shared/models/ui-models';
 import {
   BookingPaymentPolicy,
   CheckoutSelectionState,
   CreateCustomerBookingInput,
+  CustomerAvailablePromotionDto,
   CustomerBookingCheckoutContextDto,
+  CustomerClaimedCheckoutPromotionDto,
+  CustomerPromotionPreviewDto,
 } from '../../models/customer-booking.models';
 import { PublicRatePaymentPolicy, PublicRatePlanQuoteDto } from '../../models/public-hotel.models';
 import { CustomerBookingService } from '../../services/customer-booking.service';
 import { BookingCheckoutSessionService } from '../../services/booking-checkout-session.service';
 import { PublicHotelService } from '../../services/public-hotel.service';
+import { CustomerNotificationsRefreshService } from '../../services/customer-notifications-refresh.service';
+import { CustomerProfileService } from '../../services/customer-profile.service';
 
 interface CheckoutCalendarDayCell {
   dateStr: string;
@@ -54,6 +71,7 @@ interface CheckoutCalendarMonthView {
     LocalizationPipe,
     BhLoadingSpinnerComponent,
     BhEmptyStateComponent,
+    BhModalComponent,
     BhSearchableSelectComponent,
   ],
   templateUrl: './booking-checkout.component.html',
@@ -68,6 +86,8 @@ export class BookingCheckoutComponent implements OnInit {
   private readonly toastr = inject(BhToastrService);
   private readonly bookingService = inject(CustomerBookingService);
   private readonly checkoutSession = inject(BookingCheckoutSessionService);
+  private readonly notificationsRefresh = inject(CustomerNotificationsRefreshService);
+  private readonly customerProfileService = inject(CustomerProfileService);
   private readonly publicHotelService = inject(PublicHotelService);
   private readonly sessionState = inject(SessionStateService);
   private readonly elementRef = inject(ElementRef);
@@ -86,6 +106,68 @@ export class BookingCheckoutComponent implements OnInit {
   readonly availableRatePlans = signal<PublicRatePlanQuoteDto[]>([]);
   readonly isChangingRatePlan = signal<boolean>(false);
   readonly isSwitchingRatePlan = signal<boolean>(false);
+
+  // Promotion Code Application (RM-039 Hotel Promo + RM-041 Claimed Platform Voucher Stacking)
+  readonly promoCodeInput = signal<string>('');
+  readonly isApplyingPromo = signal<boolean>(false);
+  readonly appliedPromo = signal<CustomerPromotionPreviewDto | null>(null);
+  readonly promoErrorMessage = signal<string | null>(null);
+  readonly isPromoPickerOpen = signal<boolean>(false);
+  readonly isApplyingPlatformPromo = signal<boolean>(false);
+  readonly platformPromoErrorMessage = signal<string | null>(null);
+  private readonly hotelPromoDynamicReasons = signal<Record<string, string>>({});
+  private readonly platformPromoDynamicReasons = signal<Record<string, string>>({});
+
+  readonly promoPickerModalConfig: BhModalConfig = {
+    titleKey: '::CustomerBooking:PromoPickerModalTitle',
+    iconClass: 'bi bi-ticket-perforated-fill text-danger',
+    confirmTextKey: '::Common:Close',
+    confirmVariant: 'secondary',
+    hideCancelButton: true,
+    size: 'md',
+  };
+
+  readonly inlinePromotions = computed<CustomerAvailablePromotionDto[]>(() =>
+    (this.context()?.availablePromotions ?? []).slice(0, 3),
+  );
+
+  readonly claimedPlatformPromotions = computed<CustomerClaimedCheckoutPromotionDto[]>(
+    () => this.context()?.claimedPlatformPromotions ?? [],
+  );
+
+  readonly effectiveOriginalTotalAmount = computed<number>(() => {
+    const applied = this.appliedPromo();
+    if (applied) return applied.originalTotalAmount;
+    return this.context()?.quote?.totalPayableAmount ?? 0;
+  });
+
+  readonly effectiveDiscountAmount = computed<number>(
+    () => this.appliedPromo()?.discountAmount ?? 0,
+  );
+
+  readonly effectiveAfterHotelAmount = computed<number>(() => {
+    const applied = this.appliedPromo();
+    if (applied && applied.afterHotelAmount !== undefined) {
+      return applied.afterHotelAmount;
+    }
+    return Math.max(0, this.effectiveOriginalTotalAmount() - this.effectiveDiscountAmount());
+  });
+
+  readonly effectivePlatformDiscountAmount = computed<number>(
+    () => this.appliedPromo()?.platformDiscountAmount ?? 0,
+  );
+
+  readonly effectiveFinalTotalAmount = computed<number>(() => {
+    const applied = this.appliedPromo();
+    if (applied) return applied.finalTotalAmount;
+    return this.context()?.quote?.totalPayableAmount ?? 0;
+  });
+
+  readonly effectiveExpectedPaymentAmount = computed<number>(() => {
+    const applied = this.appliedPromo();
+    if (applied) return applied.expectedPaymentAmount;
+    return this.context()?.expectedPaymentAmount ?? 0;
+  });
 
   // Inline stay date editing (Custom Dual-Month Calendar)
   readonly isChangingDates = signal<boolean>(false);
@@ -111,7 +193,10 @@ export class BookingCheckoutComponent implements OnInit {
   readonly calCanGoPrev = computed<boolean>(() => {
     const base = this.calBaseMonth();
     const now = new Date();
-    return base.year > now.getFullYear() || (base.year === now.getFullYear() && base.monthIndex > now.getMonth());
+    return (
+      base.year > now.getFullYear() ||
+      (base.year === now.getFullYear() && base.monthIndex > now.getMonth())
+    );
   });
 
   readonly calMonths = computed<CheckoutCalendarMonthView[]>(() => {
@@ -169,7 +254,10 @@ export class BookingCheckoutComponent implements OnInit {
   readonly form = this.fb.group({
     bookerFullName: ['', [Validators.required, Validators.maxLength(128)]],
     bookerEmail: ['', [Validators.required, Validators.email, Validators.maxLength(128)]],
-    bookerPhone: ['', [Validators.required, Validators.pattern(/^[0-9+\-\s()]{8,20}$/), Validators.maxLength(32)]],
+    bookerPhone: [
+      '',
+      [Validators.required, Validators.pattern(/^[0-9+\-\s()]{8,20}$/), Validators.maxLength(32)],
+    ],
     bookerCountry: ['', [Validators.maxLength(128)]],
     isBookingForSomeoneElse: [false],
     roomGuests: this.fb.array<FormGroup>([]),
@@ -201,7 +289,10 @@ export class BookingCheckoutComponent implements OnInit {
   ngOnInit(): void {
     const query = this.route.snapshot.queryParamMap;
     const fromQuery: CheckoutSelectionState | null =
-      query.get('hotelId') && query.get('roomTypeId') && query.get('checkIn') && query.get('checkOut')
+      query.get('hotelId') &&
+      query.get('roomTypeId') &&
+      query.get('checkIn') &&
+      query.get('checkOut')
         ? {
             hotelId: query.get('hotelId')!,
             roomTypeId: query.get('roomTypeId')!,
@@ -249,7 +340,10 @@ export class BookingCheckoutComponent implements OnInit {
   isSelectedRatePlan(plan: PublicRatePlanQuoteDto): boolean {
     const curQuote = this.context()?.quote;
     if (!curQuote) return false;
-    return (plan.ratePlanId || null) === (curQuote.ratePlanId || null) && plan.ratePlanCode === curQuote.ratePlanCode;
+    return (
+      (plan.ratePlanId || null) === (curQuote.ratePlanId || null) &&
+      plan.ratePlanCode === curQuote.ratePlanCode
+    );
   }
 
   toggleChangeRatePlan(): void {
@@ -369,10 +463,16 @@ export class BookingCheckoutComponent implements OnInit {
     return dateStr > start && dateStr < end;
   }
 
-  private buildCalendarMonthView(year: number, monthIndex: number, locale: string): CheckoutCalendarMonthView {
+  private buildCalendarMonthView(
+    year: number,
+    monthIndex: number,
+    locale: string,
+  ): CheckoutCalendarMonthView {
     const firstOfMonth = new Date(year, monthIndex, 1);
     const lastOfMonth = new Date(year, monthIndex + 1, 0);
-    const label = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(firstOfMonth);
+    const label = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
+      firstOfMonth,
+    );
 
     const startOffset = (firstOfMonth.getDay() + 6) % 7;
     const totalCells = Math.ceil((startOffset + lastOfMonth.getDate()) / 7) * 7;
@@ -426,13 +526,17 @@ export class BookingCheckoutComponent implements OnInit {
     const co = (this.editCheckOutDate() || '').trim();
 
     if (!ci || !co || ci < this.minCheckInDate || co <= ci) {
-      this.dateChangeError.set(this.localization.instant('::CustomerBooking:InvalidDateRangeError'));
+      this.dateChangeError.set(
+        this.localization.instant('::CustomerBooking:InvalidDateRangeError'),
+      );
       return;
     }
 
     const nights = this.diffDaysIso(ci, co);
     if (nights < 1 || nights > 30) {
-      this.dateChangeError.set(this.localization.instant('::CustomerBooking:InvalidDateRangeError'));
+      this.dateChangeError.set(
+        this.localization.instant('::CustomerBooking:InvalidDateRangeError'),
+      );
       return;
     }
 
@@ -471,7 +575,7 @@ export class BookingCheckoutComponent implements OnInit {
           this.isUpdatingDates.set(false);
           if (!ctx.isAvailable || !ctx.quote) {
             this.dateChangeError.set(
-              this.localization.instant('::CustomerBooking:DateUnavailableKeepOld')
+              this.localization.instant('::CustomerBooking:DateUnavailableKeepOld'),
             );
             return;
           }
@@ -479,6 +583,8 @@ export class BookingCheckoutComponent implements OnInit {
           this.selection = candidateSelection;
           this.checkoutSession.save(candidateSelection);
           this.idempotencyKey = this.createUuid();
+          this.hotelPromoDynamicReasons.set({});
+          this.platformPromoDynamicReasons.set({});
           this.context.set(ctx);
           this.isChangingDates.set(false);
           this.form.patchValue({ acceptedCancellationAndPaymentPolicy: false });
@@ -494,15 +600,19 @@ export class BookingCheckoutComponent implements OnInit {
           });
 
           this.loadAvailableRatePlans(candidateSelection);
+          this.revalidateAppliedPromo();
           this.toastr.success(
-            this.localization.instant('::CustomerBooking:DatesUpdatedSuccess', ctx.nights.toString())
+            this.localization.instant(
+              '::CustomerBooking:DatesUpdatedSuccess',
+              ctx.nights.toString(),
+            ),
           );
         },
         error: err => {
           this.isUpdatingDates.set(false);
           this.dateChangeError.set(
             err?.error?.error?.message ||
-              this.localization.instant('::CustomerBooking:DateUnavailableKeepOld')
+              this.localization.instant('::CustomerBooking:DateUnavailableKeepOld'),
           );
         },
       });
@@ -562,6 +672,8 @@ export class BookingCheckoutComponent implements OnInit {
           this.selection = updatedSelection;
           this.checkoutSession.save(updatedSelection);
           this.idempotencyKey = this.createUuid();
+          this.hotelPromoDynamicReasons.set({});
+          this.platformPromoDynamicReasons.set({});
           this.context.set(ctx);
           this.isChangingRatePlan.set(false);
           this.isSwitchingRatePlan.set(false);
@@ -574,14 +686,15 @@ export class BookingCheckoutComponent implements OnInit {
             replaceUrl: true,
           });
 
+          this.revalidateAppliedPromo();
           this.toastr.success(
-            this.localization.instant('::CustomerBooking:RatePlanSwitched', plan.ratePlanName)
+            this.localization.instant('::CustomerBooking:RatePlanSwitched', plan.ratePlanName),
           );
         },
         error: err => {
           this.isSwitchingRatePlan.set(false);
           this.toastr.error(
-            err?.error?.error?.message || this.localization.instant('::PublicDiscovery:LoadError')
+            err?.error?.error?.message || this.localization.instant('::PublicDiscovery:LoadError'),
           );
         },
       });
@@ -604,18 +717,28 @@ export class BookingCheckoutComponent implements OnInit {
       })
       .subscribe({
         next: ctx => {
+          this.hotelPromoDynamicReasons.set({});
+          this.platformPromoDynamicReasons.set({});
           this.context.set(ctx);
           if (!ctx.isAvailable || !ctx.quote) {
-            this.errorMessage.set(this.localization.instant('::BookingHotel:RoomNoLongerAvailable'));
+            this.errorMessage.set(
+              this.localization.instant('::BookingHotel:RoomNoLongerAvailable'),
+            );
           }
 
           if (prefillForm) {
+            const prof = this.customerProfileService.profile();
             this.form.patchValue({
-              bookerFullName: ctx.prefillBooker?.fullName || '',
-              bookerEmail: ctx.prefillBooker?.email || '',
-              bookerPhone: ctx.prefillBooker?.phone || '',
+              bookerFullName: ctx.prefillBooker?.fullName || prof?.fullName || '',
+              bookerEmail: ctx.prefillBooker?.email || prof?.email || '',
+              bookerPhone: ctx.prefillBooker?.phone || prof?.phoneNumber || '',
             });
             this.rebuildRoomGuestsFormArray(ctx.rooms);
+            if (prof?.nationality && this.roomGuestsArray.length > 0) {
+              this.roomGuestsArray.at(0).patchValue({ guestNationality: prof.nationality });
+            }
+          } else {
+            this.revalidateAppliedPromo();
           }
 
           this.isLoading.set(false);
@@ -643,7 +766,7 @@ export class BookingCheckoutComponent implements OnInit {
           guestFullName: ['', [Validators.maxLength(128)]],
           guestNationality: ['', [Validators.maxLength(128)]],
           guestContactInfo: ['', [Validators.maxLength(128)]],
-        })
+        }),
       );
     }
     this.updateGuestValidators();
@@ -673,7 +796,13 @@ export class BookingCheckoutComponent implements OnInit {
     this.updateGuestValidators();
 
     // Validate Step 5 fields
-    const step5Controls = ['bookerFullName', 'bookerEmail', 'bookerPhone', 'bookerCountry', 'roomGuests'];
+    const step5Controls = [
+      'bookerFullName',
+      'bookerEmail',
+      'bookerPhone',
+      'bookerCountry',
+      'roomGuests',
+    ];
     let hasError = false;
     for (const key of step5Controls) {
       const ctrl = this.form.get(key);
@@ -733,7 +862,9 @@ export class BookingCheckoutComponent implements OnInit {
       adults: ctx.adults,
       children: ctx.children,
       rooms: ctx.rooms,
-      expectedTotalAmount: ctx.quote.totalPayableAmount,
+      expectedTotalAmount: this.effectiveFinalTotalAmount(),
+      promotionCode: this.appliedPromo()?.code || null,
+      platformPromotionCode: this.appliedPromo()?.platformCode || null,
       booker: {
         fullName: (val.bookerFullName || '').trim(),
         email: (val.bookerEmail || '').trim(),
@@ -763,6 +894,7 @@ export class BookingCheckoutComponent implements OnInit {
       next: created => {
         this.isSubmitting.set(false);
         this.checkoutSession.clear();
+        this.notificationsRefresh.triggerRefresh();
         this.toastr.success('::CustomerBooking:ConfirmationTitle', '::Toastr:Success');
         this.router.navigate(['/booking/confirmation', created.id]);
       },
@@ -779,11 +911,666 @@ export class BookingCheckoutComponent implements OnInit {
         }
 
         const localized = code ? this.localization.instant(`::${code}`) : null;
-        const displayMsg = localized && localized !== `::${code}` ? localized : msg || this.localization.instant('::Common:Error');
+        const displayMsg =
+          localized && localized !== `::${code}`
+            ? localized
+            : msg || this.localization.instant('::Common:Error');
         this.errorMessage.set(displayMsg);
         this.toastr.error(displayMsg);
+
+        // Nếu rule khuyến mãi thay đổi bất ngờ trước khi bấm xác nhận đặt phòng -> đồng bộ lại & disable thẻ không còn hợp lệ
+        if (
+          code &&
+          code !== 'BookingHotel:PromotionStackFinalAmountBelowMinimum' &&
+          (code.startsWith('BookingHotel:Promotion') ||
+            code.startsWith('BookingHotel:PlatformPromotion'))
+        ) {
+          this.handleStalePromoOnConfirmError(code, displayMsg);
+        }
       },
     });
+  }
+
+  applyPromoCode(explicitCode?: string): void {
+    const ctx = this.context();
+    if (
+      !ctx ||
+      !ctx.quote ||
+      !this.selection ||
+      this.isApplyingPromo() ||
+      this.isApplyingPlatformPromo()
+    ) {
+      return;
+    }
+
+    const code = (explicitCode ?? this.promoCodeInput()).trim().toUpperCase();
+    if (!code) {
+      this.promoErrorMessage.set(
+        this.localization.instant('::CustomerBooking:PromoEnterCodeError'),
+      );
+      return;
+    }
+
+    const currentPlatformCode = this.appliedPromo()?.platformCode || null;
+    this.promoCodeInput.set(code);
+    this.promoErrorMessage.set(null);
+    this.platformPromoErrorMessage.set(null);
+    this.isApplyingPromo.set(true);
+
+    this.bookingService
+      .previewPromotion({
+        hotelId: ctx.hotelId,
+        roomTypeId: ctx.roomTypeId,
+        ratePlanId: ctx.quote.ratePlanId ?? undefined,
+        checkInDate: this.selection.checkInDate,
+        checkOutDate: this.selection.checkOutDate,
+        adults: ctx.adults,
+        children: ctx.children,
+        rooms: ctx.rooms,
+        promotionCode: code,
+        platformPromotionCode: currentPlatformCode,
+      })
+      .subscribe({
+        next: preview => {
+          this.isApplyingPromo.set(false);
+          this.appliedPromo.set(preview);
+          this.promoErrorMessage.set(null);
+          this.idempotencyKey = this.createUuid();
+          this.toastr.success(
+            this.localization.instant(
+              '::CustomerBooking:PromoAppliedToast',
+              preview.code,
+              this.formatVnd(preview.discountAmount),
+            ),
+            '::Toastr:Success',
+          );
+        },
+        error: err => {
+          this.isApplyingPromo.set(false);
+          const errorCode = err?.error?.error?.code as string | undefined;
+          const msg = this.extractPromoErrorMessage(err);
+          this.promoErrorMessage.set(msg);
+          this.toastr.warning(msg, '::Toastr:Warning');
+
+          if (errorCode !== 'BookingHotel:PromotionStackFinalAmountBelowMinimum') {
+            this.markHotelPromoIneligibleAndSync(code, errorCode, msg);
+          }
+        },
+      });
+  }
+
+  selectPlatformPromo(item: CustomerClaimedCheckoutPromotionDto): void {
+    const ctx = this.context();
+    if (
+      !item.isEligible ||
+      !ctx ||
+      !ctx.quote ||
+      !this.selection ||
+      this.isApplyingPlatformPromo() ||
+      this.isApplyingPromo()
+    ) {
+      return;
+    }
+
+    const currentHotelCode = this.appliedPromo()?.code || null;
+    this.platformPromoErrorMessage.set(null);
+    this.promoErrorMessage.set(null);
+    this.isApplyingPlatformPromo.set(true);
+
+    this.bookingService
+      .previewPromotion({
+        hotelId: ctx.hotelId,
+        roomTypeId: ctx.roomTypeId,
+        ratePlanId: ctx.quote.ratePlanId ?? undefined,
+        checkInDate: this.selection.checkInDate,
+        checkOutDate: this.selection.checkOutDate,
+        adults: ctx.adults,
+        children: ctx.children,
+        rooms: ctx.rooms,
+        promotionCode: currentHotelCode,
+        platformPromotionCode: item.code,
+      })
+      .subscribe({
+        next: preview => {
+          this.isApplyingPlatformPromo.set(false);
+          this.appliedPromo.set(preview);
+          this.platformPromoErrorMessage.set(null);
+          this.idempotencyKey = this.createUuid();
+          this.toastr.success(
+            this.localization.instant(
+              '::CustomerBooking:PlatformPromoAppliedToast',
+              preview.platformCode || item.code,
+              this.formatVnd(preview.platformDiscountAmount),
+            ),
+            '::Toastr:Success',
+          );
+        },
+        error: err => {
+          this.isApplyingPlatformPromo.set(false);
+          const errorCode = err?.error?.error?.code as string | undefined;
+          const msg = this.extractPromoErrorMessage(err);
+          this.platformPromoErrorMessage.set(msg);
+          this.toastr.warning(msg, '::Toastr:Warning');
+
+          if (errorCode !== 'BookingHotel:PromotionStackFinalAmountBelowMinimum') {
+            this.markPlatformPromoIneligibleAndSync(item.code, errorCode, msg);
+          }
+        },
+      });
+  }
+
+  private markHotelPromoIneligibleAndSync(
+    code: string,
+    errorCode: string | undefined,
+    fallbackMsg: string,
+  ): void {
+    const normalized = code.trim().toUpperCase();
+    if (!normalized) return;
+
+    this.hotelPromoDynamicReasons.update(prev => ({ ...prev, [normalized]: fallbackMsg }));
+
+    this.context.update(cur => {
+      if (!cur || !cur.availablePromotions?.length) return cur;
+      let matched = false;
+      const updated = cur.availablePromotions.map(p => {
+        if (p.code.toUpperCase() !== normalized) return p;
+        matched = true;
+        return {
+          ...p,
+          isEligible: false,
+          estimatedDiscountAmount: 0,
+          ineligibleReasonCode: errorCode ?? p.ineligibleReasonCode ?? 'BookingHotel:PromotionNotEligible',
+        };
+      });
+      return matched ? { ...cur, availablePromotions: updated } : cur;
+    });
+
+    this.syncPromotionsSilently('hotel', normalized, errorCode, fallbackMsg);
+  }
+
+  private markPlatformPromoIneligibleAndSync(
+    code: string,
+    errorCode: string | undefined,
+    fallbackMsg: string,
+  ): void {
+    const normalized = code.trim().toUpperCase();
+    if (!normalized) return;
+
+    this.platformPromoDynamicReasons.update(prev => ({ ...prev, [normalized]: fallbackMsg }));
+
+    this.context.update(cur => {
+      if (!cur || !cur.claimedPlatformPromotions?.length) return cur;
+      let matched = false;
+      const updated = cur.claimedPlatformPromotions.map(p => {
+        if (p.code.toUpperCase() !== normalized) return p;
+        matched = true;
+        return {
+          ...p,
+          isEligible: false,
+          estimatedDiscountAmount: 0,
+          ineligibleReasonCode: errorCode ?? p.ineligibleReasonCode ?? 'BookingHotel:PromotionNotEligible',
+        };
+      });
+      return matched ? { ...cur, claimedPlatformPromotions: updated } : cur;
+    });
+
+    this.syncPromotionsSilently('platform', normalized, errorCode, fallbackMsg);
+  }
+
+  private handleStalePromoOnConfirmError(errorCode: string, displayMsg: string): void {
+    const applied = this.appliedPromo();
+    const isPlatformErr = errorCode.startsWith('BookingHotel:PlatformPromotion');
+
+    if (isPlatformErr && applied?.platformCode) {
+      this.platformPromoErrorMessage.set(displayMsg);
+      this.markPlatformPromoIneligibleAndSync(applied.platformCode, errorCode, displayMsg);
+    } else if (applied?.code) {
+      this.promoErrorMessage.set(displayMsg);
+      this.markHotelPromoIneligibleAndSync(applied.code, errorCode, displayMsg);
+    } else if (applied?.platformCode) {
+      this.platformPromoErrorMessage.set(displayMsg);
+      this.markPlatformPromoIneligibleAndSync(applied.platformCode, errorCode, displayMsg);
+    }
+
+    this.revalidateAppliedPromo();
+  }
+
+  private syncPromotionsSilently(
+    target: 'hotel' | 'platform',
+    failedCode: string,
+    errorCode: string | undefined,
+    fallbackMsg: string,
+  ): void {
+    const sel = this.selection;
+    if (!sel) return;
+
+    const prevCtx = this.context();
+    const prevHotelCard = prevCtx?.availablePromotions?.find(
+      p => p.code.toUpperCase() === failedCode,
+    );
+    const prevPlatformCard = prevCtx?.claimedPlatformPromotions?.find(
+      p => p.code.toUpperCase() === failedCode,
+    );
+
+    this.bookingService
+      .prepare({
+        hotelId: sel.hotelId,
+        roomTypeId: sel.roomTypeId,
+        ratePlanId: sel.ratePlanId ?? undefined,
+        checkInDate: sel.checkInDate,
+        checkOutDate: sel.checkOutDate,
+        adults: sel.adults,
+        children: sel.children,
+        rooms: sel.rooms,
+      })
+      .subscribe({
+        next: freshCtx => {
+          let nextHotelPromos = [...(freshCtx.availablePromotions ?? [])];
+          let nextPlatformPromos = [...(freshCtx.claimedPlatformPromotions ?? [])];
+
+          if (target === 'hotel') {
+            const idx = nextHotelPromos.findIndex(p => p.code.toUpperCase() === failedCode);
+            const appliedPlatCode = this.appliedPromo()?.platformCode?.toUpperCase();
+            const appliedPlatInvalid =
+              !!appliedPlatCode &&
+              (!nextPlatformPromos.some(p => p.code.toUpperCase() === appliedPlatCode) ||
+                nextPlatformPromos.some(
+                  p => p.code.toUpperCase() === appliedPlatCode && !p.isEligible,
+                ));
+
+            if (idx >= 0) {
+              if (!nextHotelPromos[idx].isEligible) {
+                this.hotelPromoDynamicReasons.update(prev => {
+                  const copy = { ...prev };
+                  delete copy[failedCode];
+                  return copy;
+                });
+              } else if (appliedPlatInvalid) {
+                // Lỗi thực sự phát sinh từ mã nền tảng đang áp dụng bị đổi rule -> giữ thẻ khách sạn hợp lệ
+                this.hotelPromoDynamicReasons.update(prev => {
+                  const copy = { ...prev };
+                  delete copy[failedCode];
+                  return copy;
+                });
+              } else {
+                // Giữ trạng thái disable nếu vừa áp dụng thất bại do tranh chấp tức thời
+                nextHotelPromos[idx] = {
+                  ...nextHotelPromos[idx],
+                  isEligible: false,
+                  estimatedDiscountAmount: 0,
+                  ineligibleReasonCode: errorCode ?? 'BookingHotel:PromotionNotEligible',
+                };
+              }
+            } else if (prevHotelCard) {
+              // Khách sạn vừa tắt/xóa/hết hạn mã: giữ lại thẻ ở trạng thái disabled kèm lý do rõ ràng
+              nextHotelPromos.push({
+                ...prevHotelCard,
+                isEligible: false,
+                estimatedDiscountAmount: 0,
+                ineligibleReasonCode:
+                  errorCode ??
+                  prevHotelCard.ineligibleReasonCode ??
+                  'BookingHotel:PromotionNotActive',
+              });
+            }
+          } else {
+            const idx = nextPlatformPromos.findIndex(p => p.code.toUpperCase() === failedCode);
+            const appliedHotelCode = this.appliedPromo()?.code?.toUpperCase();
+            const appliedHotelInvalid =
+              !!appliedHotelCode &&
+              (!nextHotelPromos.some(p => p.code.toUpperCase() === appliedHotelCode) ||
+                nextHotelPromos.some(
+                  p => p.code.toUpperCase() === appliedHotelCode && !p.isEligible,
+                ));
+
+            if (idx >= 0) {
+              if (!nextPlatformPromos[idx].isEligible) {
+                this.platformPromoDynamicReasons.update(prev => {
+                  const copy = { ...prev };
+                  delete copy[failedCode];
+                  return copy;
+                });
+              } else if (appliedHotelInvalid) {
+                // Lỗi thực sự phát sinh từ mã khách sạn đang áp dụng bị đổi rule -> giữ thẻ nền tảng hợp lệ
+                this.platformPromoDynamicReasons.update(prev => {
+                  const copy = { ...prev };
+                  delete copy[failedCode];
+                  return copy;
+                });
+              } else {
+                nextPlatformPromos[idx] = {
+                  ...nextPlatformPromos[idx],
+                  isEligible: false,
+                  estimatedDiscountAmount: 0,
+                  ineligibleReasonCode: errorCode ?? 'BookingHotel:PromotionNotEligible',
+                };
+              }
+            } else if (prevPlatformCard) {
+              // Voucher nền tảng vừa hết lượt / bị tắt: giữ lại thẻ ở trạng thái disabled kèm lý do
+              nextPlatformPromos.push({
+                ...prevPlatformCard,
+                isEligible: false,
+                estimatedDiscountAmount: 0,
+                ineligibleReasonCode:
+                  errorCode ??
+                  prevPlatformCard.ineligibleReasonCode ??
+                  'BookingHotel:PromotionNotActive',
+              });
+            }
+          }
+
+          this.context.update(cur =>
+            cur
+              ? {
+                  ...cur,
+                  availablePromotions: nextHotelPromos,
+                  claimedPlatformPromotions: nextPlatformPromos,
+                }
+              : cur,
+          );
+        },
+        error: () => {
+          // Đã disable cục bộ kèm fallbackMsg nên giữ nguyên trạng thái an toàn
+          void fallbackMsg;
+        },
+      });
+  }
+
+  removePlatformPromo(): void {
+    const ctx = this.context();
+    const currentHotelCode = this.appliedPromo()?.code || null;
+    this.platformPromoErrorMessage.set(null);
+    this.idempotencyKey = this.createUuid();
+
+    if (!currentHotelCode || !ctx || !ctx.quote || !this.selection) {
+      this.appliedPromo.set(null);
+      this.toastr.info('::CustomerBooking:PlatformPromoRemovedToast', '::Toastr:Info');
+      return;
+    }
+
+    this.isApplyingPlatformPromo.set(true);
+    this.bookingService
+      .previewPromotion({
+        hotelId: ctx.hotelId,
+        roomTypeId: ctx.roomTypeId,
+        ratePlanId: ctx.quote.ratePlanId ?? undefined,
+        checkInDate: this.selection.checkInDate,
+        checkOutDate: this.selection.checkOutDate,
+        adults: ctx.adults,
+        children: ctx.children,
+        rooms: ctx.rooms,
+        promotionCode: currentHotelCode,
+        platformPromotionCode: null,
+      })
+      .subscribe({
+        next: preview => {
+          this.isApplyingPlatformPromo.set(false);
+          this.appliedPromo.set(preview);
+          this.toastr.info('::CustomerBooking:PlatformPromoRemovedToast', '::Toastr:Info');
+        },
+        error: () => {
+          this.isApplyingPlatformPromo.set(false);
+          this.appliedPromo.set(null);
+          this.toastr.info('::CustomerBooking:PlatformPromoRemovedToast', '::Toastr:Info');
+        },
+      });
+  }
+
+  /**
+   * F3: Hiển thị ước tính tiết kiệm tham khảo của thẻ Ưu đãi Nền tảng theo afterHotelAmount hiện hành (Q2 Custom).
+   * Giá trị chốt chính thức luôn lấy từ Backend previewPromotion / CreateAsync.
+   */
+  getPlatformEstimatedDisplay(item: CustomerClaimedCheckoutPromotionDto): number {
+    const afterHotel = this.effectiveAfterHotelAmount();
+    if (afterHotel <= 0) return 0;
+    if (item.discountType === 1) {
+      let disc = Math.round(afterHotel * (item.discountValue / 100));
+      if (item.maxDiscountAmount && disc > item.maxDiscountAmount) {
+        disc = Math.round(item.maxDiscountAmount);
+      }
+      return disc;
+    }
+    return Math.round(item.discountValue);
+  }
+
+  getPlatformDiscountSummary(item: CustomerClaimedCheckoutPromotionDto): string {
+    if (item.discountType === 1) {
+      const cap = item.maxDiscountAmount
+        ? ` (${this.localization.instant('::Promotions:MaxDiscountCap', this.formatVnd(item.maxDiscountAmount))})`
+        : '';
+      return `-${item.discountValue}%${cap}`;
+    }
+    return `-${this.formatVnd(item.discountValue)} ₫`;
+  }
+
+  getPlatformIneligibleText(item: CustomerClaimedCheckoutPromotionDto): string {
+    const dynamicMsg = this.platformPromoDynamicReasons()[item.code.toUpperCase()];
+    if (dynamicMsg) {
+      return dynamicMsg;
+    }
+    switch (item.ineligibleReasonCode) {
+      case 'BookingHotel:PromotionNotStarted':
+        return this.localization.instant(
+          '::CustomerBooking:PromoReasonStartsOn',
+          this.formatIsoDateShort(item.startDate),
+        );
+      case 'BookingHotel:PromotionStayDateOutOfRange':
+        return this.localization.instant(
+          '::CustomerBooking:PromoReasonStayRange',
+          this.formatIsoDateShort(item.startDate),
+          this.formatIsoDateShort(item.endDate),
+        );
+      case 'BookingHotel:PromotionMinNightsNotMet':
+        return this.localization.instant(
+          '::CustomerBooking:PromoReasonMinNights',
+          String(item.minNights ?? 1),
+        );
+      case 'BookingHotel:PromotionMinOrderNotMet':
+        return this.localization.instant(
+          '::CustomerBooking:PromoReasonMinOrder',
+          this.formatVnd(item.minOrderAmount),
+        );
+      default: {
+        if (item.ineligibleReasonCode) {
+          const key = `::${item.ineligibleReasonCode}`;
+          const translated = this.localization.instant(key);
+          if (translated && translated !== key) return translated;
+        }
+        return this.localization.instant('::CustomerBooking:PromoNotEligibleDefault');
+      }
+    }
+  }
+
+  selectAvailablePromo(item: CustomerAvailablePromotionDto): void {
+    if (!item.isEligible) {
+      return;
+    }
+    this.isPromoPickerOpen.set(false);
+    this.applyPromoCode(item.code);
+  }
+
+  getPromoDiscountSummary(item: CustomerAvailablePromotionDto): string {
+    if (item.discountType === 1) {
+      const cap = item.maxDiscountAmount
+        ? ` (${this.localization.instant('::Promotions:MaxDiscountCap', this.formatVnd(item.maxDiscountAmount))})`
+        : '';
+      return `-${item.discountValue}%${cap}`;
+    }
+    return `-${this.formatVnd(item.discountValue)} ₫`;
+  }
+
+  getPromoScopeText(item: CustomerAvailablePromotionDto): string {
+    if (item.scopeType === 2) {
+      const names = (item.targetNames ?? []).filter(Boolean);
+      return names.length > 0
+        ? names.join(', ')
+        : this.localization.instant('::Promotions:ScopeType:SpecificRoomTypes');
+    }
+    if (item.scopeType === 3) {
+      const names = (item.targetNames ?? []).filter(Boolean);
+      return names.length > 0
+        ? names.join(', ')
+        : this.localization.instant('::Promotions:ScopeType:SpecificRatePlans');
+    }
+    return this.localization.instant('::Promotions:ScopeType:AllRooms');
+  }
+
+  getPromoRemainingUses(item: CustomerAvailablePromotionDto): number {
+    if (!item.maxUsageCount) return 0;
+    return Math.max(0, item.maxUsageCount - (item.usedCount ?? 0));
+  }
+
+  getPromoIneligibleText(item: CustomerAvailablePromotionDto): string {
+    const dynamicMsg = this.hotelPromoDynamicReasons()[item.code.toUpperCase()];
+    if (dynamicMsg) {
+      return dynamicMsg;
+    }
+    switch (item.ineligibleReasonCode) {
+      case 'BookingHotel:PromotionNotStarted':
+        return this.localization.instant(
+          '::CustomerBooking:PromoReasonStartsOn',
+          this.formatIsoDateShort(item.startDate),
+        );
+      case 'BookingHotel:PromotionStayDateOutOfRange':
+        return this.localization.instant(
+          '::CustomerBooking:PromoReasonStayRange',
+          this.formatIsoDateShort(item.startDate),
+          this.formatIsoDateShort(item.endDate),
+        );
+      case 'BookingHotel:PromotionMinNightsNotMet':
+        return this.localization.instant(
+          '::CustomerBooking:PromoReasonMinNights',
+          String(item.minNights ?? 1),
+        );
+      case 'BookingHotel:PromotionMinOrderNotMet':
+        return this.localization.instant(
+          '::CustomerBooking:PromoReasonMinOrder',
+          this.formatVnd(item.minOrderAmount),
+        );
+      default: {
+        if (item.ineligibleReasonCode) {
+          const key = `::${item.ineligibleReasonCode}`;
+          const translated = this.localization.instant(key);
+          if (translated && translated !== key) return translated;
+        }
+        return this.localization.instant('::CustomerBooking:PromoNotEligibleDefault');
+      }
+    }
+  }
+
+  removePromoCode(): void {
+    const ctx = this.context();
+    const currentPlatformCode = this.appliedPromo()?.platformCode || null;
+    this.promoCodeInput.set('');
+    this.promoErrorMessage.set(null);
+    this.idempotencyKey = this.createUuid();
+
+    if (!currentPlatformCode || !ctx || !ctx.quote || !this.selection) {
+      this.appliedPromo.set(null);
+      this.toastr.info('::CustomerBooking:PromoRemovedToast', '::Toastr:Info');
+      return;
+    }
+
+    // Gỡ mã Khách sạn nhưng giữ mã Nền tảng → tính lại mã Nền tảng trên OriginalPrice
+    this.isApplyingPromo.set(true);
+    this.bookingService
+      .previewPromotion({
+        hotelId: ctx.hotelId,
+        roomTypeId: ctx.roomTypeId,
+        ratePlanId: ctx.quote.ratePlanId ?? undefined,
+        checkInDate: this.selection.checkInDate,
+        checkOutDate: this.selection.checkOutDate,
+        adults: ctx.adults,
+        children: ctx.children,
+        rooms: ctx.rooms,
+        promotionCode: null,
+        platformPromotionCode: currentPlatformCode,
+      })
+      .subscribe({
+        next: preview => {
+          this.isApplyingPromo.set(false);
+          this.appliedPromo.set(preview);
+          this.toastr.info('::CustomerBooking:PromoRemovedToast', '::Toastr:Info');
+        },
+        error: () => {
+          this.isApplyingPromo.set(false);
+          this.appliedPromo.set(null);
+          this.toastr.info('::CustomerBooking:PromoRemovedToast', '::Toastr:Info');
+        },
+      });
+  }
+
+  private revalidateAppliedPromo(): void {
+    const current = this.appliedPromo();
+    const ctx = this.context();
+    if (!current || !ctx || !ctx.quote || !this.selection) {
+      return;
+    }
+
+    const hotelCode = current.code || null;
+    const platformCode = current.platformCode || null;
+    if (!hotelCode && !platformCode) {
+      return;
+    }
+
+    this.isApplyingPromo.set(true);
+    this.bookingService
+      .previewPromotion({
+        hotelId: ctx.hotelId,
+        roomTypeId: ctx.roomTypeId,
+        ratePlanId: ctx.quote.ratePlanId ?? undefined,
+        checkInDate: this.selection.checkInDate,
+        checkOutDate: this.selection.checkOutDate,
+        adults: ctx.adults,
+        children: ctx.children,
+        rooms: ctx.rooms,
+        promotionCode: hotelCode,
+        platformPromotionCode: platformCode,
+      })
+      .subscribe({
+        next: updated => {
+          this.isApplyingPromo.set(false);
+          this.appliedPromo.set(updated);
+          this.promoErrorMessage.set(null);
+          this.platformPromoErrorMessage.set(null);
+        },
+        error: err => {
+          this.isApplyingPromo.set(false);
+          this.appliedPromo.set(null);
+          const reason = this.extractPromoErrorMessage(err);
+          if (platformCode && !hotelCode) {
+            this.platformPromoErrorMessage.set(reason);
+            this.toastr.warning(
+              this.localization.instant('::CustomerBooking:PlatformPromoRevalidatedRemovedToast'),
+              '::Toastr:Warning',
+            );
+          } else {
+            this.promoErrorMessage.set(reason);
+            this.toastr.warning(
+              this.localization.instant('::CustomerBooking:PromoRevalidatedRemovedToast'),
+              '::Toastr:Warning',
+            );
+          }
+        },
+      });
+  }
+
+  private extractPromoErrorMessage(err: any): string {
+    const apiErr = err?.error?.error;
+    if (apiErr?.message) {
+      return apiErr.message;
+    }
+    if (apiErr?.code) {
+      const translated = this.localization.instant(`::${apiErr.code}`);
+      if (translated && translated !== `::${apiErr.code}`) {
+        return translated;
+      }
+    }
+    return this.localization.instant('::Common:ErrorOccurred');
+  }
+
+  formatVnd(value: number | null | undefined): string {
+    return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(value ?? 0);
   }
 
   getResolvedRoomGuestDisplay(index: number): string {

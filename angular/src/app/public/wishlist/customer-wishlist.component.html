@@ -1,0 +1,597 @@
+<div class="bh-wishlist-page py-4 pb-5" [class.has-compare-bar]="compareIds().length > 0">
+  <div class="container">
+    <div class="bh-wishlist-wrap mx-auto">
+      <!-- Page Header -->
+      <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
+        <div>
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <h1 class="bh-wishlist-title mb-0">
+              <i class="bi bi-heart-fill text-crimson me-2"></i>
+              {{ '::Wishlist:PageTitle' | abpLocalization }}
+            </h1>
+            @if (wishlist.count() > 0) {
+              <span class="bh-saved-pill">
+                {{ '::Wishlist:SavedCountBadge' | abpLocalization: wishlist.count().toString() }}
+              </span>
+            }
+          </div>
+          <p class="text-muted small mb-0">{{ '::Wishlist:PageSubtitle' | abpLocalization }}</p>
+        </div>
+
+        @if (wishlist.count() > 0) {
+          <button
+            type="button"
+            class="btn btn-outline-crimson btn-sm rounded-pill px-3 fw-semibold"
+            (click)="openClearAllModal()"
+          >
+            <i class="bi bi-trash3 me-1"></i>
+            {{ '::Wishlist:ClearAllBtn' | abpLocalization }}
+          </button>
+        }
+      </div>
+
+      <!-- Guest Sync Banner (F3: points to /auth/login?returnUrl=/wishlist) -->
+      @if (!isAuthenticated && wishlist.count() > 0) {
+        <div class="bh-guest-sync-banner rounded-4 p-3 mb-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div class="d-flex align-items-start gap-2">
+            <i class="bi bi-cloud-arrow-up-fill text-crimson fs-5 mt-1"></i>
+            <div>
+              <div class="fw-bold text-dark small">{{ '::Wishlist:GuestSyncBannerTitle' | abpLocalization }}</div>
+              <div class="text-muted" style="font-size: 0.8rem;">{{ '::Wishlist:GuestSyncBannerDesc' | abpLocalization }}</div>
+            </div>
+          </div>
+          <a
+            routerLink="/auth/login"
+            [queryParams]="{ returnUrl: '/wishlist' }"
+            class="btn btn-crimson btn-sm rounded-pill px-3 fw-semibold"
+          >
+            {{ '::Wishlist:GuestSyncLoginBtn' | abpLocalization }}
+          </a>
+        </div>
+      }
+
+      <!-- Live Stay Criteria & Filter Toolbar (visible when user has saved hotels) -->
+      @if (wishlist.count() > 0) {
+        <div class="card border-0 shadow-sm rounded-4 p-3 mb-3 bh-wishlist-toolbar">
+          <div class="mb-3">
+            <bh-hotel-search-bar
+              variant="compact"
+              [criteria]="searchCriteria()"
+              [availableCities]="availableCities()"
+              [requireDestination]="false"
+              (searchSubmit)="onSearchBarSubmit($event)"
+            ></bh-hotel-search-bar>
+          </div>
+
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <div class="bh-toolbar-select">
+                <bh-searchable-select
+                  [options]="citySelectOptions()"
+                  [searchable]="true"
+                  [clearable]="true"
+                  [ngModel]="selectedCity()"
+                  (ngModelChange)="onCityChange($event)"
+                ></bh-searchable-select>
+              </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+              <div class="bh-toolbar-select">
+                <bh-searchable-select
+                  [options]="sortSelectOptions()"
+                  [searchable]="false"
+                  [clearable]="false"
+                  [ngModel]="sortMode()"
+                  (ngModelChange)="onSortChange($event)"
+                ></bh-searchable-select>
+              </div>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Subtle Notice When Saved Hotels Are Currently Unavailable / Unpriced (Q3) -->
+      @if (hiddenUnavailableCount() > 0) {
+        <div class="alert alert-light border rounded-3 py-2 px-3 small d-flex align-items-center gap-2 mb-3 text-muted">
+          <i class="bi bi-info-circle-fill text-crimson"></i>
+          <span>{{ '::Wishlist:UnavailableHiddenNotice' | abpLocalization: hiddenUnavailableCount().toString() }}</span>
+        </div>
+      }
+
+      <!-- Content States -->
+      @if (isLoadingHotels()) {
+        <div class="d-flex flex-column gap-3">
+          @for (item of skeletonItems; track item) {
+            <div class="bh-skeleton-card rounded-4 shadow-sm overflow-hidden">
+              <div class="sk-img"></div>
+              <div class="sk-body">
+                <div class="sk-line sk-w-60 sk-h-lg"></div>
+                <div class="sk-line sk-w-40"></div>
+                <div class="sk-pills">
+                  <span class="sk-pill"></span>
+                  <span class="sk-pill"></span>
+                  <span class="sk-pill"></span>
+                </div>
+              </div>
+              <div class="sk-aside">
+                <div class="sk-line sk-w-50"></div>
+                <div class="sk-line sk-w-80 sk-h-lg"></div>
+                <div class="sk-btn"></div>
+              </div>
+            </div>
+          }
+        </div>
+      } @else if (loadFailed()) {
+        <div class="bg-white rounded-4 shadow-sm p-5">
+          <bh-empty-state
+            iconClass="bi bi-wifi-off text-danger"
+            titleKey="::PublicDiscovery:LoadErrorTitle"
+            descriptionKey="::PublicDiscovery:LoadErrorDesc"
+            actionButtonKey="::PublicDiscovery:RetryButton"
+            (action)="retryLoad()"
+          ></bh-empty-state>
+        </div>
+      } @else if (wishlist.count() === 0 || loadedHotels().length === 0) {
+        <div class="bg-white rounded-4 shadow-sm p-5">
+          <bh-empty-state
+            iconClass="bi bi-heart text-danger"
+            titleKey="::Wishlist:EmptyTitle"
+            descriptionKey="::Wishlist:EmptyDesc"
+            actionButtonKey="::Wishlist:ExploreHotelsBtn"
+            (action)="exploreHotels()"
+          ></bh-empty-state>
+        </div>
+      } @else if (displayedHotels().length === 0) {
+        <div class="bg-white rounded-4 shadow-sm p-5">
+          <bh-empty-state
+            iconClass="bi bi-funnel text-danger"
+            titleKey="::Wishlist:EmptyCityFilterTitle"
+            descriptionKey="::Wishlist:EmptyCityFilterDesc"
+            actionButtonKey="::Wishlist:ShowAllSavedBtn"
+            (action)="clearCityFilter()"
+          ></bh-empty-state>
+        </div>
+      } @else {
+        <!-- Compact OTA Cards matching RM-036 + Compare Toggle -->
+        <div class="d-flex flex-column gap-3">
+          @for (hotel of displayedHotels(); track hotel.id) {
+            <article
+              class="bh-ota-hotel-card rounded-4 shadow-sm overflow-hidden"
+              [class.is-comparing]="isComparing(hotel.id)"
+              (click)="viewHotelDetail(hotel.id)"
+            >
+              <!-- Left Photo + Remove Heart -->
+              <div class="ota-media-col">
+                @if (hotel.thumbnailUrl) {
+                  <img [src]="hotel.thumbnailUrl" [alt]="hotel.name" class="ota-hotel-img" loading="lazy" />
+                } @else {
+                  <div class="ota-img-placeholder">
+                    <i class="bi bi-building"></i>
+                  </div>
+                }
+
+                <button
+                  type="button"
+                  class="ota-wishlist-btn is-favorite"
+                  [title]="'::PublicDiscovery:RemoveFromWishlist' | abpLocalization"
+                  [attr.aria-label]="'::PublicDiscovery:RemoveFromWishlist' | abpLocalization"
+                  (click)="removeFavorite(hotel, $event)"
+                >
+                  <i class="bi bi-heart-fill"></i>
+                </button>
+              </div>
+
+              <!-- Middle Essential Info -->
+              <div class="ota-info-col">
+                <div class="ota-head-row">
+                  <div class="min-w-0 flex-grow-1">
+                    <h2 class="ota-hotel-name mb-1">{{ hotel.name }}</h2>
+                    <div class="ota-stars-only" [attr.aria-label]="hotel.starRating + ' stars'">
+                      @for (star of getStarArray(hotel.starRating); track star) {
+                        <i class="bi bi-star-fill"></i>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="ota-review-corner">
+                    @if ((hotel.reviewCount ?? 0) > 0 && hotel.reviewScore != null) {
+                      <div class="ota-review-top">
+                        <span class="ota-score-box">{{ hotel.reviewScore | number: '1.1-1' }}/5</span>
+                        <span class="ota-score-word">{{ getReviewRatingLabelKey(hotel.reviewScore) | abpLocalization }}</span>
+                      </div>
+                      <div class="ota-score-count">
+                        ({{ '::Reviews:TotalReviewsCount' | abpLocalization: (hotel.reviewCount ?? 0).toString() }})
+                      </div>
+                    } @else {
+                      <span class="ota-no-review-pill">
+                        {{ '::PublicDiscovery:NoGuestReviewsYet' | abpLocalization }}
+                      </span>
+                    }
+                  </div>
+                </div>
+
+                <!-- Province/City + Map -->
+                <div class="ota-location-row">
+                  <span class="ota-city-tag">
+                    <i class="bi bi-geo-alt-fill me-1"></i>
+                    {{ formatCity(hotel.city) }}
+                  </span>
+                  <button type="button" class="ota-map-link" (click)="openMapModal(hotel, $event)">
+                    <i class="bi bi-map me-1"></i>
+                    {{ '::PublicDiscovery:ViewMapBtn' | abpLocalization }}
+                  </button>
+                </div>
+
+                <!-- Compact Amenities + Compare Toggle -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-auto">
+                  <div class="ota-amenities-strip">
+                    @for (amenity of getVisibleCardAmenities(hotel.amenities); track amenity) {
+                      <span class="ota-amenity-chip">{{ getAmenityLabel(amenity) }}</span>
+                    }
+                    @if (hotel.amenities.length > 3) {
+                      <span class="ota-amenity-more" [title]="getHiddenCardAmenitiesTooltip(hotel.amenities)">
+                        {{ hotel.amenities.length - 3 }}+
+                      </span>
+                    }
+                  </div>
+
+                  <button
+                    type="button"
+                    class="bh-compare-toggle-btn"
+                    [class.active]="isComparing(hotel.id)"
+                    (click)="toggleCompare(hotel, $event)"
+                  >
+                    <i class="bi" [ngClass]="isComparing(hotel.id) ? 'bi-check2-square' : 'bi-layout-split'"></i>
+                    <span>
+                      {{ (isComparing(hotel.id) ? '::Wishlist:ComparingBtn' : '::Wishlist:CompareBtn') | abpLocalization }}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Right Price & CTA -->
+              <div class="ota-price-col">
+                <div class="ota-availability-top">
+                  @if (hotel.hasBookableRooms && hotel.availableRoomCount > 0) {
+                    <span class="ota-avail-pill is-avail">
+                      @if (hotel.availableRoomCount === 1) {
+                        {{ '::PublicDiscovery:RoomAvailableSingle' | abpLocalization }}
+                      } @else {
+                        {{ '::PublicDiscovery:RoomsAvailable' | abpLocalization: hotel.availableRoomCount.toString() }}
+                      }
+                    </span>
+                  } @else {
+                    <span class="ota-avail-pill is-soldout">
+                      {{ '::PublicDiscovery:SoldOutLabel' | abpLocalization }}
+                    </span>
+                  }
+                </div>
+
+                <div class="ota-price-block">
+                  @if (hotel.startingNightlyPrice != null && hotel.startingNightlyPrice > 0) {
+                    <div class="ota-nightly-price">
+                      <span class="price-num">{{ formatAmountVnd(hotel.startingNightlyPrice) }} ₫</span>
+                      <span class="price-unit">{{ '::PublicDiscovery:PerNight' | abpLocalization }}</span>
+                    </div>
+
+                    <div
+                      class="ota-tax-note"
+                      [class.is-included]="hotel.isTaxAndFeeIncluded !== false"
+                      [class.is-excluded]="hotel.isTaxAndFeeIncluded === false"
+                    >
+                      <span>
+                        {{
+                          (hotel.isTaxAndFeeIncluded !== false
+                            ? '::PublicDiscovery:TaxesIncludedShort'
+                            : '::PublicDiscovery:TaxesExcludedNote') | abpLocalization
+                        }}
+                      </span>
+                    </div>
+                  } @else {
+                    <div class="ota-contact-price">{{ '::PublicDiscovery:ContactForPrice' | abpLocalization }}</div>
+                  }
+
+                  <button
+                    type="button"
+                    class="btn btn-crimson w-100 rounded-pill fw-semibold mt-2 ota-cta-btn"
+                    (click)="viewHotelDetail(hotel.id); $event.stopPropagation()"
+                  >
+                    {{ '::PublicDiscovery:SelectRoomButton' | abpLocalization }}
+                  </button>
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    </div>
+  </div>
+
+  <!-- Sticky Bottom Comparison Bar (Q2) -->
+  @if (comparedHotels().length > 0) {
+    <div class="bh-compare-sticky-bar">
+      <div class="container">
+        <div class="bh-compare-bar-inner mx-auto">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span class="compare-bar-label">
+              <i class="bi bi-layout-split me-1 text-crimson"></i>
+              {{ '::Wishlist:CompareBarLabel' | abpLocalization: comparedHotels().length.toString() }}
+            </span>
+
+            @for (ch of comparedHotels(); track ch.id) {
+              <span class="compare-item-chip">
+                <span class="chip-name">{{ ch.name }}</span>
+                <button type="button" class="chip-remove" (click)="removeFromCompare(ch.id)" aria-label="Remove">
+                  <i class="bi bi-x"></i>
+                </button>
+              </span>
+            }
+          </div>
+
+          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" (click)="clearCompareSelection()">
+              {{ '::Wishlist:CompareClearSelection' | abpLocalization }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-crimson btn-sm rounded-pill px-4 fw-semibold"
+              [disabled]="comparedHotels().length < 2"
+              (click)="openCompareModal()"
+            >
+              {{ '::Wishlist:CompareNowBtn' | abpLocalization: comparedHotels().length.toString() }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <!-- Side-by-Side Comparison Modal (Q2) -->
+  <bh-modal
+    [isOpen]="compareModalOpen()"
+    [config]="compareModalConfig"
+    (isOpenChange)="compareModalOpen.set($event)"
+    (confirm)="compareModalOpen.set(false)"
+    (cancel)="compareModalOpen.set(false)"
+  >
+    @if (comparedHotels().length >= 2) {
+      <div class="table-responsive bh-compare-table-wrap">
+        <table class="table table-bordered align-middle mb-0 bh-compare-table">
+          <thead>
+            <tr>
+              <th class="compare-row-header">{{ '::Wishlist:CompareRowHotel' | abpLocalization }}</th>
+              @for (ch of comparedHotels(); track ch.id) {
+                <th class="compare-hotel-col">
+                  <div class="compare-hotel-head">
+                    @if (ch.thumbnailUrl) {
+                      <img [src]="ch.thumbnailUrl" [alt]="ch.name" class="compare-hotel-thumb" />
+                    } @else {
+                      <div class="compare-thumb-placeholder"><i class="bi bi-building"></i></div>
+                    }
+                    <div class="fw-bold text-dark mt-2">{{ ch.name }}</div>
+                  </div>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Price (Highlights Best Price) -->
+            <tr>
+              <td class="compare-row-header">{{ '::Wishlist:CompareRowPrice' | abpLocalization }}</td>
+              @for (ch of comparedHotels(); track ch.id) {
+                <td [class.best-price-cell]="isBestComparePrice(ch)">
+                  @if (ch.startingNightlyPrice != null && ch.startingNightlyPrice > 0) {
+                    <div class="d-flex flex-column gap-1">
+                      <div class="fw-bold text-crimson fs-6">
+                        {{ formatAmountVnd(ch.startingNightlyPrice) }} ₫
+                        <span class="text-muted fw-normal small">{{ '::PublicDiscovery:PerNight' | abpLocalization }}</span>
+                      </div>
+                      @if (isBestComparePrice(ch)) {
+                        <span class="badge bg-success-subtle text-success border border-success-subtle align-self-start rounded-pill">
+                          <i class="bi bi-award-fill me-1"></i>
+                          {{ '::Wishlist:CompareBestPriceBadge' | abpLocalization }}
+                        </span>
+                      }
+                      <span class="text-muted" style="font-size: 0.72rem;">
+                        {{
+                          (ch.isTaxAndFeeIncluded !== false
+                            ? '::PublicDiscovery:TaxesIncludedShort'
+                            : '::PublicDiscovery:TaxesExcludedNote') | abpLocalization
+                        }}
+                      </span>
+                    </div>
+                  } @else {
+                    <span class="text-muted small">{{ '::PublicDiscovery:ContactForPrice' | abpLocalization }}</span>
+                  }
+                </td>
+              }
+            </tr>
+
+            <!-- Stars -->
+            <tr>
+              <td class="compare-row-header">{{ '::Wishlist:CompareRowStars' | abpLocalization }}</td>
+              @for (ch of comparedHotels(); track ch.id) {
+                <td>
+                  <div class="ota-stars-only">
+                    @for (s of getStarArray(ch.starRating); track s) {
+                      <i class="bi bi-star-fill"></i>
+                    }
+                  </div>
+                </td>
+              }
+            </tr>
+
+            <!-- Guest Reviews (RM-033 real data) -->
+            <tr>
+              <td class="compare-row-header">{{ '::Wishlist:CompareRowRating' | abpLocalization }}</td>
+              @for (ch of comparedHotels(); track ch.id) {
+                <td>
+                  @if ((ch.reviewCount ?? 0) > 0 && ch.reviewScore != null) {
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                      <span class="badge bg-crimson-solid">{{ ch.reviewScore | number: '1.1-1' }}/5</span>
+                      <span class="fw-semibold text-dark small">{{ getReviewRatingLabelKey(ch.reviewScore) | abpLocalization }}</span>
+                      <span class="text-muted small">({{ '::Reviews:TotalReviewsCount' | abpLocalization: (ch.reviewCount ?? 0).toString() }})</span>
+                    </div>
+                  } @else {
+                    <span class="text-muted small">{{ '::PublicDiscovery:NoGuestReviewsYet' | abpLocalization }}</span>
+                  }
+                </td>
+              }
+            </tr>
+
+            <!-- Location -->
+            <tr>
+              <td class="compare-row-header">{{ '::Wishlist:CompareRowLocation' | abpLocalization }}</td>
+              @for (ch of comparedHotels(); track ch.id) {
+                <td>
+                  <div class="fw-semibold text-dark small">
+                    <i class="bi bi-geo-alt-fill text-crimson me-1"></i>
+                    {{ formatCity(ch.city) }}
+                  </div>
+                </td>
+              }
+            </tr>
+
+            <!-- Availability -->
+            <tr>
+              <td class="compare-row-header">{{ '::Wishlist:CompareRowAvailability' | abpLocalization }}</td>
+              @for (ch of comparedHotels(); track ch.id) {
+                <td>
+                  @if (ch.hasBookableRooms && ch.availableRoomCount > 0) {
+                    <span class="badge bg-success-subtle text-success rounded-pill">
+                      @if (ch.availableRoomCount === 1) {
+                        {{ '::PublicDiscovery:RoomAvailableSingle' | abpLocalization }}
+                      } @else {
+                        {{ '::PublicDiscovery:RoomsAvailable' | abpLocalization: ch.availableRoomCount.toString() }}
+                      }
+                    </span>
+                  } @else {
+                    <span class="badge bg-danger-subtle text-danger rounded-pill">
+                      {{ '::PublicDiscovery:SoldOutLabel' | abpLocalization }}
+                    </span>
+                  }
+                </td>
+              }
+            </tr>
+
+            <!-- Booking Policies -->
+            <tr>
+              <td class="compare-row-header">{{ '::Wishlist:CompareRowPolicies' | abpLocalization }}</td>
+              @for (ch of comparedHotels(); track ch.id) {
+                <td>
+                  @if (ch.hasFreeCancellation || ch.hasBreakfastIncluded || ch.hasPayAtHotel) {
+                    <div class="d-flex flex-column gap-1 small">
+                      @if (ch.hasFreeCancellation) {
+                        <span class="text-success"><i class="bi bi-check2-circle me-1"></i>{{ '::PublicDiscovery:PolicyFreeCancellation' | abpLocalization }}</span>
+                      }
+                      @if (ch.hasBreakfastIncluded) {
+                        <span class="text-dark"><i class="bi bi-cup-hot me-1 text-warning"></i>{{ '::PublicDiscovery:PolicyBreakfastIncluded' | abpLocalization }}</span>
+                      }
+                      @if (ch.hasPayAtHotel) {
+                        <span class="text-dark"><i class="bi bi-cash-coin me-1 text-muted"></i>{{ '::PublicDiscovery:PolicyPayAtHotel' | abpLocalization }}</span>
+                      }
+                    </div>
+                  } @else {
+                    <span class="text-muted small">{{ '::Wishlist:CompareNoPolicies' | abpLocalization }}</span>
+                  }
+                </td>
+              }
+            </tr>
+
+            <!-- Amenities -->
+            <tr>
+              <td class="compare-row-header">{{ '::Wishlist:CompareRowAmenities' | abpLocalization }}</td>
+              @for (ch of comparedHotels(); track ch.id) {
+                <td>
+                  @if (ch.amenities && ch.amenities.length > 0) {
+                    <div class="d-flex flex-wrap gap-1">
+                      @for (am of ch.amenities; track am) {
+                        <span class="compare-amenity-chip">{{ getAmenityLabel(am) }}</span>
+                      }
+                    </div>
+                  } @else {
+                    <span class="text-muted small">{{ '::Wishlist:CompareNoAmenities' | abpLocalization }}</span>
+                  }
+                </td>
+              }
+            </tr>
+
+            <!-- Action Row -->
+            <tr>
+              <td class="compare-row-header"></td>
+              @for (ch of comparedHotels(); track ch.id) {
+                <td>
+                  <button
+                    type="button"
+                    class="btn btn-crimson btn-sm w-100 rounded-pill fw-semibold"
+                    (click)="viewHotelDetail(ch.id)"
+                  >
+                    {{ '::PublicDiscovery:SelectRoomButton' | abpLocalization }}
+                  </button>
+                </td>
+              }
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    }
+  </bh-modal>
+
+  <!-- Clear All Confirmation Modal -->
+  <bh-modal
+    [isOpen]="clearAllModalOpen()"
+    [config]="clearAllModalConfig"
+    (isOpenChange)="clearAllModalOpen.set($event)"
+    (confirm)="confirmClearAll()"
+    (cancel)="clearAllModalOpen.set(false)"
+  >
+    <p class="mb-0 small text-dark">{{ '::Wishlist:ClearAllModalDesc' | abpLocalization }}</p>
+  </bh-modal>
+
+  <!-- Google Maps Modal -->
+  <bh-modal
+    [isOpen]="mapModalOpen()"
+    [config]="mapModalConfig"
+    (isOpenChange)="mapModalOpen.set($event)"
+    (confirm)="closeMapModal()"
+    (cancel)="closeMapModal()"
+  >
+    @if (mapTargetHotel(); as mh) {
+      <div class="d-flex flex-column gap-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <div class="fw-bold text-dark fs-6">{{ mh.name }}</div>
+            <div class="text-muted small">
+              <i class="bi bi-geo-alt-fill text-crimson me-1"></i>
+              {{ mh.address }}, {{ formatCity(mh.city) }}
+            </div>
+          </div>
+          <a
+            [href]="mapExternalUrl()"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-outline-crimson btn-sm rounded-pill px-3 fw-semibold"
+          >
+            <i class="bi bi-box-arrow-up-right me-1"></i>
+            {{ '::PublicDiscovery:OpenInGoogleMaps' | abpLocalization }}
+          </a>
+        </div>
+
+        @if (mapEmbedUrl(); as safeUrl) {
+          <div class="rounded-3 overflow-hidden border">
+            <iframe
+              [src]="safeUrl"
+              width="100%"
+              height="380"
+              style="border: 0; display: block;"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"
+              [title]="mh.name"
+            ></iframe>
+          </div>
+        }
+      </div>
+    }
+  </bh-modal>
+</div>

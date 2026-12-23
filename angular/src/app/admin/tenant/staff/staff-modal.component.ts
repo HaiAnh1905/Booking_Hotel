@@ -459,15 +459,21 @@ export class StaffModalComponent implements OnChanges {
     return this.selectedManagerHotelIds.some((id) => id?.toLowerCase() === lower);
   }
 
+  private isValidManagerId(id?: string | null): boolean {
+    if (!id) return false;
+    const trimmed = id.trim();
+    return trimmed.length > 0 && trimmed !== '00000000-0000-0000-0000-000000000000';
+  }
+
   isCurrentUserManager(h: HotelDto): boolean {
     if (!this.user) {
       return false;
     }
-    if (this.user.id && h.managerUserId && h.managerUserId.toLowerCase() === this.user.id.toLowerCase()) {
+    if (this.user.id && this.isValidManagerId(h.managerUserId) && h.managerUserId!.toLowerCase() === this.user.id.toLowerCase()) {
       return true;
     }
     const currentFullName = `${this.user.surname || ''} ${this.user.name || ''}`.trim();
-    if (h.managerName) {
+    if (h.managerName && h.managerName.trim().length > 0) {
       const mName = h.managerName.trim().toLowerCase();
       const cleanMName = mName.split('(')[0].trim();
       if (currentFullName && (mName === currentFullName.toLowerCase() || cleanMName === currentFullName.toLowerCase())) {
@@ -484,8 +490,8 @@ export class StaffModalComponent implements OnChanges {
   }
 
   hasOtherManager(h: HotelDto): boolean {
-    const hasManager = !!(h.managerUserId || (h.managerName && h.managerName.trim().length > 0));
-    if (!hasManager) {
+    const hasManagerName = !!(h.managerName && h.managerName.trim().length > 0);
+    if (!hasManagerName) {
       return false;
     }
     return !this.isCurrentUserManager(h);

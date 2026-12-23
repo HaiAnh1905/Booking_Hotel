@@ -4,11 +4,12 @@ import { LocalizationPipe } from '@abp/ng.core';
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
 import { BhModalConfig } from '../../../shared/models/ui-models';
 import { TenantBookingSurveillanceDto } from '../../services/tenant-dashboard.service';
-
+
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'bh-booking-detail-modal',
   standalone: true,
-  imports: [CommonModule, LocalizationPipe, BhModalComponent],
+  imports: [ BhDatePipe, CommonModule, LocalizationPipe, BhModalComponent],
   template: `
     <bh-modal
       [isOpen]="isOpen"
@@ -43,7 +44,7 @@ import { TenantBookingSurveillanceDto } from '../../services/tenant-dashboard.se
           <div class="col-md-6">
             <label class="form-label text-muted small">{{ 'TenantBookings:ColDates' | abpLocalization }}</label>
             <div class="fw-semibold text-dark">
-              {{ booking.checkInDate | date:'dd/MM/yyyy' }} — {{ booking.checkOutDate | date:'dd/MM/yyyy' }}
+              {{ booking.checkInDate | bhDate }} — {{ booking.checkOutDate | bhDate }}
             </div>
           </div>
 
@@ -65,14 +66,18 @@ import { TenantBookingSurveillanceDto } from '../../services/tenant-dashboard.se
           <div class="col-md-6">
             <label class="form-label text-muted small">{{ 'TenantBookings:ColStatus' | abpLocalization }}</label>
             <div>
-              <span class="badge bg-success-subtle text-success fs-6">{{ booking.status }}</span>
+              <span class="badge fs-6" [ngClass]="getStatusBadgeClass(booking.status)">
+                {{ getStatusKey(booking.status) | abpLocalization }}
+              </span>
             </div>
           </div>
 
           <div class="col-md-6">
             <label class="form-label text-muted small">{{ 'TenantBookings:ColPaymentStatus' | abpLocalization }}</label>
             <div>
-              <span class="badge bg-primary-subtle text-primary fs-6">{{ booking.paymentStatus }}</span>
+              <span class="badge fs-6" [ngClass]="getPaymentBadgeClass(booking.paymentStatus)">
+                {{ getPaymentStatusKey(booking.paymentStatus) | abpLocalization }}
+              </span>
             </div>
           </div>
         </div>
@@ -99,5 +104,48 @@ export class BookingDetailModalComponent {
 
   onClose(): void {
     this.close.emit();
+  }
+
+  getStatusKey(status: string): string {
+    return `CustomerBooking:BookingStatus:${status}`;
+  }
+
+  getPaymentStatusKey(paymentStatus: string): string {
+    const normalized = paymentStatus === 'FullyPaid' ? 'Paid' : paymentStatus;
+    return `CustomerBooking:PaymentStatus:${normalized}`;
+  }
+
+  getStatusBadgeClass(status: string): string {
+    switch (status) {
+      case 'Confirmed':
+        return 'bg-primary-subtle text-primary';
+      case 'CheckedIn':
+        return 'bg-info-subtle text-info';
+      case 'Completed':
+        return 'bg-success-subtle text-success';
+      case 'PendingPayment':
+      case 'PendingConfirmation':
+        return 'bg-warning-subtle text-warning-emphasis';
+      case 'Cancelled':
+      case 'Rejected':
+      case 'NoShow':
+        return 'bg-danger-subtle text-danger';
+      default:
+        return 'bg-secondary-subtle text-secondary';
+    }
+  }
+
+  getPaymentBadgeClass(paymentStatus: string): string {
+    switch (paymentStatus) {
+      case 'FullyPaid':
+      case 'Paid':
+        return 'bg-success-subtle text-success';
+      case 'PartiallyPaid':
+        return 'bg-warning-subtle text-warning-emphasis';
+      case 'Refunded':
+        return 'bg-info-subtle text-info';
+      default:
+        return 'bg-secondary-subtle text-secondary';
+    }
   }
 }

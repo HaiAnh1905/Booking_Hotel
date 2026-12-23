@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using BookingHotel.Notifications;
+using BookingHotel.Realtime;
 using BookingHotel.Permissions;
 using BookingHotel.Rooms;
 using Microsoft.AspNetCore.Authorization;
@@ -12,33 +14,44 @@ using Volo.Abp.Domain.Repositories;
 namespace BookingHotel.TenantRates;
 
 [RemoteService(IsEnabled = false)]
-[Authorize]
-public class TenantRatePlanAppService : ApplicationService, ITenantRatePlanAppService
+[Authorize(BookingHotelPermissions.Hotels.ManageBranches)]
+public class TenantRatePlanAppService : BookingHotelAppService, ITenantRatePlanAppService
 {
     private readonly IRepository<RatePlan, Guid> _ratePlanRepository;
     private readonly IRepository<HotelRatePlan, Guid> _hotelRatePlanRepository;
+    private readonly IStaffNotificationPublisher? _staffNotificationPublisher;
 
     public TenantRatePlanAppService(
         IRepository<RatePlan, Guid> ratePlanRepository,
-        IRepository<HotelRatePlan, Guid> hotelRatePlanRepository)
+        IRepository<HotelRatePlan, Guid> hotelRatePlanRepository,
+        IStaffNotificationPublisher? staffNotificationPublisher = null)
     {
         _ratePlanRepository = ratePlanRepository;
         _hotelRatePlanRepository = hotelRatePlanRepository;
+        _staffNotificationPublisher = staffNotificationPublisher;
     }
 
     public async Task<List<RatePlanDto>> GetListAsync()
     {
         var plans = await _ratePlanRepository.GetListAsync();
+        var planIds = plans.Select(p => p.Id).ToList();
+        var mappingsByPlan = planIds.Count > 0
+            ? (await _hotelRatePlanRepository.GetListAsync(hp => planIds.Contains(hp.RatePlanId)))
+                .GroupBy(hp => hp.RatePlanId)
+                .ToDictionary(g => g.Key, g => g.ToList())
+            : new Dictionary<Guid, List<HotelRatePlan>>();
+
         return plans
             .OrderBy(p => p.CreationTime)
-            .Select(MapToDto)
+            .Select(p => MapToDto(p, mappingsByPlan.GetValueOrDefault(p.Id)))
             .ToList();
     }
 
     public async Task<RatePlanDto> GetAsync(Guid id)
     {
         var plan = await _ratePlanRepository.GetAsync(id);
-        return MapToDto(plan);
+        var mappings = await _hotelRatePlanRepository.GetListAsync(hp => hp.RatePlanId == id);
+        return MapToDto(plan, mappings);
     }
 
     public async Task<RatePlanDto> CreateAsync(CreateUpdateRatePlanDto input)
@@ -67,6 +80,7 @@ public class TenantRatePlanAppService : ApplicationService, ITenantRatePlanAppSe
         );
 
         await _ratePlanRepository.InsertAsync(plan);
+        await PublishTenantRealtimeAsync(RealtimeEventType.RatePlanUpdated, RealtimeModules.Pricing, plan.Id, "Created");
         return MapToDto(plan);
     }
 
@@ -91,6 +105,30 @@ public class TenantRatePlanAppService : ApplicationService, ITenantRatePlanAppSe
         plan.DefaultPriceAdjustmentPercent = input.DefaultPriceAdjustmentPercent;
 
         await _ratePlanRepository.UpdateAsync(plan);
+
+        if (_staffNotificationPublisher != null)
+        {
+            await _staffNotificationPublisher.PublishAsync(new StaffNotificationPublishRequest
+            {
+                TargetRole = StaffNotificationTargetRole.TenantAdmin,
+                TenantId = CurrentTenant.Id,
+                ActorUserId = CurrentUser.Id,
+                Category = StaffNotificationCategory.HotelOperations,
+                EventType = StaffNotificationEventType.RatePlanPolicyChanged,
+                Severity = StaffNotificationSeverity.Info,
+                Parameters = new Dictionary<string, string?>
+                {
+                    ["ratePlanName"] = plan.Name,
+                    ["ratePlanCode"] = plan.Code,
+                    ["action"] = "updated / cập nhật"
+                },
+                ActionUrl = "/tenant/rate-plans",
+                RelatedEntityId = plan.Id
+            });
+        }
+
+        await PublishTenantRealtimeAsync(RealtimeEventType.RatePlanUpdated, RealtimeModules.Pricing, plan.Id, "Updated");
+
         return MapToDto(plan);
     }
 
@@ -107,10 +145,36 @@ public class TenantRatePlanAppService : ApplicationService, ITenantRatePlanAppSe
         }
 
         await _ratePlanRepository.DeleteAsync(plan);
+        await PublishTenantRealtimeAsync(RealtimeEventType.RatePlanUpdated, RealtimeModules.Pricing, plan.Id, "Deleted");
+
+        if (_staffNotificationPublisher != null)
+        {
+            await _staffNotificationPublisher.PublishAsync(new StaffNotificationPublishRequest
+            {
+                TargetRole = StaffNotificationTargetRole.TenantAdmin,
+                TenantId = CurrentTenant.Id,
+                ActorUserId = CurrentUser.Id,
+                Category = StaffNotificationCategory.HotelOperations,
+                EventType = StaffNotificationEventType.RatePlanPolicyChanged,
+                Severity = StaffNotificationSeverity.Warning,
+                Parameters = new Dictionary<string, string?>
+                {
+                    ["ratePlanName"] = plan.Name,
+                    ["ratePlanCode"] = plan.Code,
+                    ["action"] = "deactivated & deleted / ngừng mở bán"
+                },
+                ActionUrl = "/tenant/rate-plans",
+                RelatedEntityId = plan.Id
+            });
+        }
     }
 
-    private static RatePlanDto MapToDto(RatePlan plan)
+    private static RatePlanDto MapToDto(RatePlan plan, IReadOnlyList<HotelRatePlan>? mappings = null)
     {
+        var linkedHotelsCount = mappings?.Select(m => m.HotelId).Distinct().Count() ?? 0;
+        var linkedRoomTypesCount = mappings?.Select(m => m.RoomTypeId).Distinct().Count() ?? 0;
+        var activeMappingsCount = mappings?.Count(m => m.IsActive) ?? 0;
+
         return new RatePlanDto
         {
             Id = plan.Id,
@@ -121,6 +185,9 @@ public class TenantRatePlanAppService : ApplicationService, ITenantRatePlanAppSe
             IncludesBreakfast = plan.IncludesBreakfast,
             CancellationCutoffHours = plan.CancellationCutoffHours,
             DefaultPriceAdjustmentPercent = plan.DefaultPriceAdjustmentPercent,
+            LinkedHotelsCount = linkedHotelsCount,
+            LinkedRoomTypesCount = linkedRoomTypesCount,
+            ActiveMappingsCount = activeMappingsCount,
             CreationTime = plan.CreationTime,
             CreatorId = plan.CreatorId,
             LastModificationTime = plan.LastModificationTime,

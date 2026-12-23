@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using BookingHotel.Bookings;
 using BookingHotel.Hotels;
 using BookingHotel.Identity;
 using BookingHotel.Permissions;
@@ -54,7 +55,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
     public async Task<RoomTypePricingContextDto> GetPricingContextAsync(Guid hotelId, Guid roomTypeId)
     {
         var (hotel, roomType) = await ValidateHotelAndRoomTypeAsync(hotelId, roomTypeId);
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
 
         var masterPlans = (await _ratePlanRepository.GetListAsync())
             .OrderBy(p => p.Name)
@@ -71,7 +72,13 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
         var planItems = new List<RoomRatePlanItemDto>();
         foreach (var master in masterPlans)
         {
+            // RM-031: Tab 2 Lịch giá theo ngày chỉ hiển thị các gói giá đã liên kết tường minh (HotelRatePlan) với hạng phòng.
             var branchConfig = hotelPlans.FirstOrDefault(x => x.RatePlanId == master.Id);
+            if (branchConfig == null)
+            {
+                continue;
+            }
+
             var planOverrides = allOverrides.Where(o => o.RatePlanId == master.Id).ToList();
             planItems.Add(BuildRatePlanItemDto(roomType, master, branchConfig, planOverrides, today));
         }
@@ -93,9 +100,9 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
 
     public async Task<RoomRatePlanItemDto> ToggleRatePlanStatusAsync(ToggleRoomRatePlanStatusDto input)
     {
-        var (_, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
+        var (hotel, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
         var masterPlan = await GetRequiredRatePlanAsync(input.RatePlanId);
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
 
         var hotelPlan = await _hotelRatePlanRepository.FirstOrDefaultAsync(hp =>
             hp.HotelId == input.HotelId &&
@@ -155,9 +162,9 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
             throw new BusinessException("BookingHotel:InvalidEffectivePrice");
         }
 
-        var (_, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
+        var (hotel, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
         var masterPlan = await GetRequiredRatePlanAsync(input.RatePlanId);
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
 
         var hotelPlan = await _hotelRatePlanRepository.FirstOrDefaultAsync(hp =>
             hp.HotelId == input.HotelId &&
@@ -220,7 +227,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
             throw new BusinessException("BookingHotel:InvalidDateRange");
         }
 
-        var (_, roomType) = await ValidateHotelAndRoomTypeAsync(hotelId, roomTypeId);
+        var (hotel, roomType) = await ValidateHotelAndRoomTypeAsync(hotelId, roomTypeId);
         var masterPlan = await GetRequiredRatePlanAsync(ratePlanId);
         var hotelPlan = await _hotelRatePlanRepository.FirstOrDefaultAsync(hp =>
             hp.HotelId == hotelId && hp.RoomTypeId == roomTypeId && hp.RatePlanId == ratePlanId);
@@ -233,7 +240,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
 
         var monthStart = new DateTime(year, month, 1);
         var monthEnd = monthStart.AddMonths(1).AddDays(-1);
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
 
         var overrides = await _overrideRepository.GetListAsync(o =>
             o.HotelId == hotelId &&
@@ -266,7 +273,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
 
     public async Task<DailyPricingCellDto> QuickEditDailyPricingAsync(QuickEditDailyPricingDto input)
     {
-        var (_, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
+        var (hotel, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
         var masterPlan = await GetRequiredRatePlanAsync(input.RatePlanId);
         var hotelPlan = await _hotelRatePlanRepository.FirstOrDefaultAsync(hp =>
             hp.HotelId == input.HotelId && hp.RoomTypeId == input.RoomTypeId && hp.RatePlanId == input.RatePlanId);
@@ -277,7 +284,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
             throw new BusinessException("BookingHotel:RatePlanInactive");
         }
 
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
         var targetDate = input.ApplicableDate.Date;
         if (targetDate < today)
         {
@@ -368,7 +375,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
     public async Task<BulkPriceAdjustmentPreviewDto> PreviewBulkAdjustmentAsync(BulkPriceAdjustmentPreviewInputDto input)
     {
         var (hotel, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
         var start = input.StartDate.Date;
         var end = input.EndDate.Date;
 
@@ -470,8 +477,8 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
 
     public async Task<BulkPriceAdjustmentResultDto> ApplyBulkAdjustmentAsync(ApplyBulkPriceAdjustmentDto input)
     {
-        var (_, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
-        var today = Clock.Now.Date;
+        var (hotel, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
+        var today = GetHotelToday(hotel);
         var start = input.StartDate.Date;
         var end = input.EndDate.Date;
 
@@ -620,9 +627,9 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
 
     public async Task<List<RoomPriceOverrideDto>> GetPriceOverridesAsync(Guid hotelId, Guid roomTypeId, Guid ratePlanId)
     {
-        await ValidateHotelAndRoomTypeAsync(hotelId, roomTypeId);
+        var (hotel, _) = await ValidateHotelAndRoomTypeAsync(hotelId, roomTypeId);
         await GetRequiredRatePlanAsync(ratePlanId);
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
 
         var overrides = await _overrideRepository.GetListAsync(o =>
             o.HotelId == hotelId &&
@@ -646,7 +653,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
             throw new BusinessException("BookingHotel:CrossHotelOperationForbidden");
         }
 
-        var (_, roomType) = await ValidateHotelAndRoomTypeAsync(existing.HotelId, existing.RoomTypeId);
+        var (hotel, roomType) = await ValidateHotelAndRoomTypeAsync(existing.HotelId, existing.RoomTypeId);
         var masterPlan = await GetRequiredRatePlanAsync(existing.RatePlanId);
         var hotelPlan = await _hotelRatePlanRepository.FirstOrDefaultAsync(hp =>
             hp.HotelId == existing.HotelId &&
@@ -658,7 +665,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
             throw new BusinessException("BookingHotel:RatePlanInactive");
         }
 
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
         if (existing.EndDate.Date < today)
         {
             throw new BusinessException("BookingHotel:CannotModifyPastPricing");
@@ -784,7 +791,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
             throw new BusinessException("BookingHotel:CrossHotelOperationForbidden");
         }
 
-        var (_, roomType) = await ValidateHotelAndRoomTypeAsync(existing.HotelId, existing.RoomTypeId);
+        var (hotel, roomType) = await ValidateHotelAndRoomTypeAsync(existing.HotelId, existing.RoomTypeId);
         var masterPlan = await GetRequiredRatePlanAsync(existing.RatePlanId);
         var hotelPlan = await _hotelRatePlanRepository.FirstOrDefaultAsync(hp =>
             hp.HotelId == existing.HotelId &&
@@ -797,7 +804,7 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
             hotelPlan?.CustomBasePrice);
 
         var beforeSnapshot = CreateOverrideAuditSnapshot(existing, basePrice);
-        var today = Clock.Now.Date;
+        var today = GetHotelToday(hotel);
 
         var (shouldDeleteRecord, affectedStart, affectedEnd) =
             _pricingDomainService.PrepareDeleteWithPastProtection(existing, today);
@@ -890,6 +897,11 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
         return new PagedResultDto<PricingAuditLogDto>(totalCount, dtos);
     }
 
+    private DateTime GetHotelToday(Hotel hotel)
+    {
+        return HotelTimeZoneHelper.GetHotelNow(Clock.Now, hotel.TimeZoneId).Date;
+    }
+
     private async Task<(Hotel Hotel, RoomType RoomType)> ValidateHotelAndRoomTypeAsync(Guid hotelId, Guid roomTypeId)
     {
         await CheckHotelManagerAccessAsync(hotelId);
@@ -954,6 +966,8 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
             EffectivePrice = effectivePrice,
             IsTodayOverridden = isTodayOverridden,
             IsActive = isActive,
+            MinNights = branchConfig?.MinNights,
+            MaxNights = branchConfig?.MaxNights,
             OverrideCount = planOverrides.Count(o => o.EndDate.Date >= today)
         };
     }
@@ -1139,5 +1153,405 @@ public class ManagerRateAppService : ManagerAppServiceBase, IManagerRateAppServi
             CurrentTenant.Id);
 
         await _auditLogRepository.InsertAsync(log, autoSave: true);
+
+        await PublishHotelRealtimeAsync(
+            hotelId,
+            actionType == PricingAuditActionType.ToggleRatePlanStatus
+                || actionType == PricingAuditActionType.LinkRatePlan
+                || actionType == PricingAuditActionType.UnlinkRatePlan
+                || actionType == PricingAuditActionType.BulkMapRatePlans
+                ? BookingHotel.Realtime.RealtimeEventType.HotelRatePlanUpdated
+                : BookingHotel.Realtime.RealtimeEventType.RoomPriceUpdated,
+            BookingHotel.Realtime.RealtimeModules.Pricing,
+            ratePlan.Id,
+            actionType.ToString());
+    }
+
+    // ==================== RM-030: Room Type × Rate Plan Mapping Matrix ====================
+
+    public async Task<RatePlanMappingMatrixDto> GetRatePlanMappingMatrixAsync(Guid hotelId)
+    {
+        await CheckHotelManagerAccessAsync(hotelId);
+
+        var hotel = await _hotelRepository.GetAsync(hotelId);
+        var roomTypes = (await _roomTypeRepository.GetListAsync(rt => rt.HotelId == hotelId))
+            .OrderBy(rt => rt.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var masterPlans = (await _ratePlanRepository.GetListAsync())
+            .OrderBy(rp => rp.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var hotelPlans = await _hotelRatePlanRepository.GetListAsync(hp => hp.HotelId == hotelId);
+        var planMap = hotelPlans
+            .GroupBy(hp => (hp.RoomTypeId, hp.RatePlanId))
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var roomRepository = LazyServiceProvider?.LazyGetService<IRepository<Room, Guid>>();
+        var activeRoomCountByType = new Dictionary<Guid, int>();
+        if (roomRepository != null)
+        {
+            var rooms = await roomRepository.GetListAsync(r => r.HotelId == hotelId && r.IsActive);
+            activeRoomCountByType = rooms
+                .GroupBy(r => r.RoomTypeId)
+                .ToDictionary(g => g.Key, g => g.Count());
+        }
+
+        var cells = new List<RatePlanMappingCellDto>();
+        int activeCount = 0;
+        int inactiveCount = 0;
+        int unlinkedCount = 0;
+
+        foreach (var rt in roomTypes)
+        {
+            foreach (var rp in masterPlans)
+            {
+                planMap.TryGetValue((rt.Id, rp.Id), out var linked);
+                var autoPrice = _pricingDomainService.ResolveBranchBasePrice(rt.BasePrice, rp.DefaultPriceAdjustmentPercent, null);
+                var effectivePrice = linked != null
+                    ? _pricingDomainService.ResolveBranchBasePrice(rt.BasePrice, rp.DefaultPriceAdjustmentPercent, linked.CustomBasePrice)
+                    : autoPrice;
+
+                if (linked == null)
+                {
+                    unlinkedCount++;
+                }
+                else if (linked.IsActive)
+                {
+                    activeCount++;
+                }
+                else
+                {
+                    inactiveCount++;
+                }
+
+                cells.Add(new RatePlanMappingCellDto
+                {
+                    HotelRatePlanId = linked?.Id,
+                    RoomTypeId = rt.Id,
+                    RatePlanId = rp.Id,
+                    IsLinked = linked != null,
+                    IsActive = linked?.IsActive ?? false,
+                    IsCustomPrice = linked?.CustomBasePrice.HasValue ?? false,
+                    CustomBasePrice = linked?.CustomBasePrice,
+                    AutoCalculatedBasePrice = autoPrice,
+                    EffectiveBasePrice = effectivePrice,
+                    MinNights = linked?.MinNights,
+                    MaxNights = linked?.MaxNights
+                });
+            }
+        }
+
+        return new RatePlanMappingMatrixDto
+        {
+            HotelId = hotel.Id,
+            HotelName = hotel.Name,
+            HotelCode = hotel.Code,
+            TotalPairs = roomTypes.Count * masterPlans.Count,
+            ActiveCount = activeCount,
+            InactiveCount = inactiveCount,
+            UnlinkedCount = unlinkedCount,
+            RoomTypes = roomTypes.Select(rt => new RatePlanMappingRoomTypeRowDto
+            {
+                RoomTypeId = rt.Id,
+                Name = rt.Name,
+                BasePrice = rt.BasePrice,
+                MaxGuests = rt.MaxOccupancy,
+                ActiveRoomsCount = activeRoomCountByType.GetValueOrDefault(rt.Id, 0)
+            }).ToList(),
+            RatePlans = masterPlans.Select(rp => new RatePlanMappingPlanColDto
+            {
+                RatePlanId = rp.Id,
+                Code = rp.Code,
+                Name = rp.Name,
+                Description = rp.Description,
+                IsRefundable = rp.IsRefundable,
+                IncludesBreakfast = rp.IncludesBreakfast,
+                CancellationCutoffHours = rp.CancellationCutoffHours,
+                DefaultPriceAdjustmentPercent = rp.DefaultPriceAdjustmentPercent
+            }).ToList(),
+            Cells = cells
+        };
+    }
+
+    public async Task<RatePlanMappingCellDto> UpsertRatePlanMappingCellAsync(UpsertRatePlanMappingCellDto input)
+    {
+        var (_, roomType) = await ValidateHotelAndRoomTypeAsync(input.HotelId, input.RoomTypeId);
+        var ratePlan = await _ratePlanRepository.GetAsync(input.RatePlanId);
+
+        _pricingDomainService.ValidateStayLengthConstraints(input.MinNights, input.MaxNights);
+
+        decimal? customBasePrice = input.UseAutoPrice ? null : input.CustomBasePrice;
+        if (!input.UseAutoPrice && (!customBasePrice.HasValue || customBasePrice.Value <= 0m))
+        {
+            throw new BusinessException("BookingHotel:InvalidEffectivePrice");
+        }
+
+        var effectivePrice = _pricingDomainService.ResolveBranchBasePrice(
+            roomType.BasePrice,
+            ratePlan.DefaultPriceAdjustmentPercent,
+            customBasePrice);
+
+        var existing = await _hotelRatePlanRepository.FirstOrDefaultAsync(hp =>
+            hp.HotelId == input.HotelId &&
+            hp.RoomTypeId == input.RoomTypeId &&
+            hp.RatePlanId == input.RatePlanId);
+
+        object? beforeState = existing != null
+            ? new
+            {
+                existing.IsActive,
+                existing.CustomBasePrice,
+                existing.MinNights,
+                existing.MaxNights
+            }
+            : null;
+
+        PricingAuditActionType actionType;
+        if (existing == null)
+        {
+            existing = new HotelRatePlan(
+                GuidGenerator.Create(),
+                input.HotelId,
+                input.RoomTypeId,
+                input.RatePlanId,
+                isActive: input.IsActive,
+                customBasePrice: customBasePrice,
+                priceMultiplier: 1.0m,
+                tenantId: CurrentTenant.Id,
+                minNights: input.MinNights,
+                maxNights: input.MaxNights);
+            await _hotelRatePlanRepository.InsertAsync(existing, autoSave: true);
+            actionType = PricingAuditActionType.LinkRatePlan;
+        }
+        else
+        {
+            existing.IsActive = input.IsActive;
+            existing.CustomBasePrice = customBasePrice;
+            existing.MinNights = input.MinNights;
+            existing.MaxNights = input.MaxNights;
+            await _hotelRatePlanRepository.UpdateAsync(existing, autoSave: true);
+            actionType = PricingAuditActionType.UpdateBasePrice;
+        }
+
+        await WriteAuditLogAsync(
+            input.HotelId,
+            roomType,
+            ratePlan,
+            actionType,
+            beforeState,
+            new
+            {
+                existing.IsActive,
+                existing.CustomBasePrice,
+                EffectiveBasePrice = effectivePrice,
+                existing.MinNights,
+                existing.MaxNights
+            },
+            null,
+            null,
+            $"Mapping {(actionType == PricingAuditActionType.LinkRatePlan ? "linked" : "updated")}: {roomType.Name} × {ratePlan.Code}");
+
+        var autoPrice = _pricingDomainService.ResolveBranchBasePrice(roomType.BasePrice, ratePlan.DefaultPriceAdjustmentPercent, null);
+        return new RatePlanMappingCellDto
+        {
+            HotelRatePlanId = existing.Id,
+            RoomTypeId = roomType.Id,
+            RatePlanId = ratePlan.Id,
+            IsLinked = true,
+            IsActive = existing.IsActive,
+            IsCustomPrice = existing.CustomBasePrice.HasValue,
+            CustomBasePrice = existing.CustomBasePrice,
+            AutoCalculatedBasePrice = autoPrice,
+            EffectiveBasePrice = effectivePrice,
+            MinNights = existing.MinNights,
+            MaxNights = existing.MaxNights
+        };
+    }
+
+    public async Task DeleteRatePlanMappingCellAsync(Guid hotelId, Guid roomTypeId, Guid ratePlanId)
+    {
+        var (_, roomType) = await ValidateHotelAndRoomTypeAsync(hotelId, roomTypeId);
+        var ratePlan = await _ratePlanRepository.GetAsync(ratePlanId);
+
+        var existing = await _hotelRatePlanRepository.FirstOrDefaultAsync(hp =>
+            hp.HotelId == hotelId &&
+            hp.RoomTypeId == roomTypeId &&
+            hp.RatePlanId == ratePlanId);
+
+        if (existing == null)
+        {
+            return;
+        }
+
+        var beforeState = new
+        {
+            existing.IsActive,
+            existing.CustomBasePrice,
+            existing.MinNights,
+            existing.MaxNights
+        };
+
+        await _hotelRatePlanRepository.DeleteAsync(existing, autoSave: true);
+
+        await WriteAuditLogAsync(
+            hotelId,
+            roomType,
+            ratePlan,
+            PricingAuditActionType.UnlinkRatePlan,
+            beforeState,
+            null,
+            null,
+            null,
+            $"Mapping unlinked: {roomType.Name} × {ratePlan.Code}");
+    }
+
+    public async Task<BulkUpsertRatePlanMappingsResultDto> BulkUpsertRatePlanMappingsAsync(BulkUpsertRatePlanMappingsDto input)
+    {
+        await CheckHotelManagerAccessAsync(input.HotelId);
+
+        if (input.RoomTypeIds == null || input.RoomTypeIds.Count == 0 ||
+            input.RatePlanIds == null || input.RatePlanIds.Count == 0)
+        {
+            return new BulkUpsertRatePlanMappingsResultDto();
+        }
+
+        _pricingDomainService.ValidateStayLengthConstraints(input.MinNights, input.MaxNights);
+
+        decimal? customBasePrice = input.UseAutoPrice ? null : input.CustomBasePrice;
+        if (!input.UseAutoPrice && (!customBasePrice.HasValue || customBasePrice.Value <= 0m))
+        {
+            throw new BusinessException("BookingHotel:InvalidEffectivePrice");
+        }
+
+        var roomTypes = await _roomTypeRepository.GetListAsync(rt =>
+            rt.HotelId == input.HotelId && input.RoomTypeIds.Contains(rt.Id));
+        var ratePlans = await _ratePlanRepository.GetListAsync(rp => input.RatePlanIds.Contains(rp.Id));
+        var existingPlans = await _hotelRatePlanRepository.GetListAsync(hp => hp.HotelId == input.HotelId);
+        var existingMap = existingPlans
+            .GroupBy(hp => (hp.RoomTypeId, hp.RatePlanId))
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var result = new BulkUpsertRatePlanMappingsResultDto();
+
+        foreach (var rt in roomTypes)
+        {
+            foreach (var rp in ratePlans)
+            {
+                existingMap.TryGetValue((rt.Id, rp.Id), out var existing);
+                if (existing != null && !input.OverwriteExisting)
+                {
+                    result.SkippedCount++;
+                    continue;
+                }
+
+                var effectivePrice = _pricingDomainService.ResolveBranchBasePrice(
+                    rt.BasePrice,
+                    rp.DefaultPriceAdjustmentPercent,
+                    customBasePrice);
+
+                if (existing == null)
+                {
+                    var created = new HotelRatePlan(
+                        GuidGenerator.Create(),
+                        input.HotelId,
+                        rt.Id,
+                        rp.Id,
+                        isActive: input.IsActive,
+                        customBasePrice: customBasePrice,
+                        priceMultiplier: 1.0m,
+                        tenantId: CurrentTenant.Id,
+                        minNights: input.MinNights,
+                        maxNights: input.MaxNights);
+                    await _hotelRatePlanRepository.InsertAsync(created, autoSave: true);
+                    existingMap[(rt.Id, rp.Id)] = created;
+                    result.CreatedCount++;
+                }
+                else
+                {
+                    existing.IsActive = input.IsActive;
+                    existing.CustomBasePrice = customBasePrice;
+                    existing.MinNights = input.MinNights;
+                    existing.MaxNights = input.MaxNights;
+                    await _hotelRatePlanRepository.UpdateAsync(existing, autoSave: true);
+                    result.UpdatedCount++;
+                }
+
+                await WriteAuditLogAsync(
+                    input.HotelId,
+                    rt,
+                    rp,
+                    PricingAuditActionType.BulkMapRatePlans,
+                    null,
+                    new
+                    {
+                        input.IsActive,
+                        CustomBasePrice = customBasePrice,
+                        EffectiveBasePrice = effectivePrice,
+                        input.MinNights,
+                        input.MaxNights
+                    },
+                    null,
+                    null,
+                    $"Bulk mapped: {rt.Name} × {rp.Code}");
+            }
+        }
+
+        return result;
+    }
+
+    public async Task<int> BulkToggleRatePlanMappingsAsync(BulkToggleRatePlanMappingsDto input)
+    {
+        await CheckHotelManagerAccessAsync(input.HotelId);
+
+        if (!input.RoomTypeId.HasValue && !input.RatePlanId.HasValue)
+        {
+            return 0;
+        }
+
+        var targets = await _hotelRatePlanRepository.GetListAsync(hp =>
+            hp.HotelId == input.HotelId &&
+            (!input.RoomTypeId.HasValue || hp.RoomTypeId == input.RoomTypeId.Value) &&
+            (!input.RatePlanId.HasValue || hp.RatePlanId == input.RatePlanId.Value));
+
+        if (targets.Count == 0)
+        {
+            return 0;
+        }
+
+        var roomTypeIds = targets.Select(t => t.RoomTypeId).Distinct().ToList();
+        var ratePlanIds = targets.Select(t => t.RatePlanId).Distinct().ToList();
+        var roomTypes = (await _roomTypeRepository.GetListAsync(rt => roomTypeIds.Contains(rt.Id)))
+            .ToDictionary(rt => rt.Id);
+        var ratePlans = (await _ratePlanRepository.GetListAsync(rp => ratePlanIds.Contains(rp.Id)))
+            .ToDictionary(rp => rp.Id);
+
+        int changed = 0;
+        foreach (var hp in targets)
+        {
+            if (hp.IsActive == input.IsActive)
+            {
+                continue;
+            }
+
+            var prev = hp.IsActive;
+            hp.IsActive = input.IsActive;
+            await _hotelRatePlanRepository.UpdateAsync(hp, autoSave: true);
+            changed++;
+
+            if (roomTypes.TryGetValue(hp.RoomTypeId, out var rt) && ratePlans.TryGetValue(hp.RatePlanId, out var rp))
+            {
+                await WriteAuditLogAsync(
+                    input.HotelId,
+                    rt,
+                    rp,
+                    PricingAuditActionType.ToggleRatePlanStatus,
+                    new { IsActive = prev },
+                    new { IsActive = hp.IsActive },
+                    null,
+                    null,
+                    $"Bulk toggle {(hp.IsActive ? "ON" : "OFF")}: {rt.Name} × {rp.Code}");
+            }
+        }
+
+        return changed;
     }
 }

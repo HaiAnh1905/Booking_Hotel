@@ -118,13 +118,19 @@
       <div class="row g-3 mb-4 pb-4 border-bottom">
         <div class="col-md-6">
           <label class="form-label">{{ 'TenantOrg:DefaultCheckInTime' | abpLocalization }} <span class="text-danger">*</span></label>
-          <input type="time" class="form-control" formControlName="defaultCheckInTime" />
+          <bh-time-input
+            formControlName="defaultCheckInTime"
+            [presets]="['12:00', '13:00', '14:00', '15:00']"
+          ></bh-time-input>
           <div class="form-text">{{ 'TenantOrg:DefaultCheckInHelp' | abpLocalization }}</div>
         </div>
 
         <div class="col-md-6">
           <label class="form-label">{{ 'TenantOrg:DefaultCheckOutTime' | abpLocalization }} <span class="text-danger">*</span></label>
-          <input type="time" class="form-control" formControlName="defaultCheckOutTime" />
+          <bh-time-input
+            formControlName="defaultCheckOutTime"
+            [presets]="['10:00', '11:00', '12:00', '13:00']"
+          ></bh-time-input>
           <div class="form-text">{{ 'TenantOrg:DefaultCheckOutHelp' | abpLocalization }}</div>
         </div>
       </div>

@@ -42,11 +42,7 @@
           {{ 'Frontdesk:AddRoomCheckInDateLabel' | abpLocalization }}
           <span class="text-danger fw-normal">*</span>
         </label>
-        <input
-          type="date"
-          class="form-control"
-          [ngModel]="checkInDate()"
-          (ngModelChange)="checkInDate.set($event); onDatesOrCountChanged()" />
+        <bh-date-input [ngModel]="checkInDate()" (ngModelChange)="checkInDate.set($event); onDatesOrCountChanged()"></bh-date-input>
       </div>
 
       <div class="form-group">
@@ -54,11 +50,7 @@
           {{ 'Frontdesk:AddRoomCheckOutDateLabel' | abpLocalization }}
           <span class="text-danger fw-normal">*</span>
         </label>
-        <input
-          type="date"
-          class="form-control"
-          [ngModel]="checkOutDate()"
-          (ngModelChange)="checkOutDate.set($event); onDatesOrCountChanged()" />
+        <bh-date-input [ngModel]="checkOutDate()" (ngModelChange)="checkOutDate.set($event); onDatesOrCountChanged()"></bh-date-input>
       </div>
 
       <div class="form-group">
@@ -196,7 +188,7 @@
         </div>
         <div class="daily-list" *ngIf="p.dailyPrices.length > 0">
           <div class="daily-item" *ngFor="let d of p.dailyPrices">
-            <span>{{ d.date | date: 'dd/MM/yyyy' }} ({{ d.roomsCount }} × {{ d.unitPrice | number: '1.0-0' }} ₫)</span>
+            <span>{{ d.date | bhDate }} ({{ d.roomsCount }} × {{ d.unitPrice | number: '1.0-0' }} ₫)</span>
             <strong>{{ d.lineTotal | number: '1.0-0' }} ₫</strong>
           </div>
         </div>

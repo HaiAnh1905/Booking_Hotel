@@ -3,6 +3,7 @@ import { SystemAdminLayoutComponent } from './system-admin-layout/system-admin-l
 import { systemAdminGuard } from '../guards/role-guards';
 import { roleBasedRedirectGuard } from '../guards/role-based-redirect.guard';
 import { firstLoginPasswordChangeGuard } from '../../auth/guards/first-login-password-change.guard';
+import { StaffNotificationTargetRole } from '../services/notifications/staff-notification.service';
 
 export const SYSTEM_ROUTES: Routes = [
   {
@@ -27,6 +28,13 @@ export const SYSTEM_ROUTES: Routes = [
           import('./tenant-management/tenant-list.component').then(c => c.TenantListComponent),
       },
       {
+        path: 'promotions',
+        loadComponent: () =>
+          import('./promotions/platform-promotion-list.component').then(
+            c => c.PlatformPromotionListComponent
+          ),
+      },
+      {
         path: 'users',
         loadComponent: () =>
           import('../../identity/users/user-list.component').then(c => c.UserListComponent),
@@ -36,9 +44,18 @@ export const SYSTEM_ROUTES: Routes = [
         loadComponent: () =>
           import('../../identity/roles/role-list.component').then(c => c.RoleListComponent),
       },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('../../shared/components/role-notifications/bh-role-notification-list.component').then(
+            c => c.BhRoleNotificationListComponent
+          ),
+        data: { targetRole: StaffNotificationTargetRole.SystemAdmin, themeVariant: 'management' },
+      },
       // Hỗ trợ alias tương thích
       { path: 'system/dashboard', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'system/tenants', redirectTo: 'tenants', pathMatch: 'full' },
+      { path: 'system/promotions', redirectTo: 'promotions', pathMatch: 'full' },
       { path: 'system/users', redirectTo: 'users', pathMatch: 'full' },
       { path: 'system/roles', redirectTo: 'roles', pathMatch: 'full' },
     ],

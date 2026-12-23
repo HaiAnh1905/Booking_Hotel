@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   effect,
   inject,
@@ -19,6 +20,8 @@ import {
 } from '../../../shared/components/searchable-select/bh-searchable-select.component';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
 import { PropertyContextService } from '../../services/property-context.service';
+import { bindRealtimeRefresh } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import {
   BookingStatus,
   FrontdeskRoomRackStatus,
@@ -46,6 +49,7 @@ import {
 import { FrontdeskAddRoomModalComponent } from '../components/frontdesk-add-room-modal/frontdesk-add-room-modal.component';
 import { FrontdeskAlertsRefreshService } from '../services/frontdesk-alerts-refresh.service';
 
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
 export interface TimelineDayColumn {
   isoDate: string;
   dayOfMonth: number;
@@ -62,6 +66,8 @@ export interface TimelineBarLayout {
   clippedRight: boolean;
 }
 
+export type TimelineKpiHighlightMode = 'rooms' | 'bookings' | 'unassigned' | 'partial' | 'warnings' | 'closures';
+
 export interface TimelinePositionedBar {
   bar: RoomTimelineAssignmentBarDto;
   layout: TimelineBarLayout;
@@ -71,7 +77,7 @@ export interface TimelinePositionedBar {
 @Component({
   selector: 'bh-room-timeline',
   standalone: true,
-  imports: [
+  imports: [ BhDatePipe, 
     CommonModule,
     FormsModule,
     RouterModule,
@@ -95,6 +101,8 @@ export class RoomTimelineComponent {
   private readonly sessionState = inject(SessionStateService);
   private readonly toastr = inject(BhToastrService);
   private readonly alertsRefresh = inject(FrontdeskAlertsRefreshService);
+  private readonly destroyRef = inject(DestroyRef);
+  private kpiHighlightTimer: ReturnType<typeof setTimeout> | null = null;
   readonly addRoomModalOpen = signal<boolean>(false);
 
   openAddRoomFromDrawer(): void {
@@ -134,6 +142,90 @@ export class RoomTimelineComponent {
   readonly keyword = signal<string>('');
   readonly includeCompleted = signal<boolean>(true);
   readonly includePendingUnassigned = signal<boolean>(false);
+  readonly activeKpiHighlight = signal<TimelineKpiHighlightMode | null>(null);
+
+  toggleKpiHighlight(mode: TimelineKpiHighlightMode): void {
+    if (this.kpiHighlightTimer) {
+      clearTimeout(this.kpiHighlightTimer);
+      this.kpiHighlightTimer = null;
+    }
+
+    this.activeKpiHighlight.set(mode);
+    this.kpiHighlightTimer = setTimeout(() => {
+      this.activeKpiHighlight.set(null);
+      this.kpiHighlightTimer = null;
+    }, 3500);
+
+    if (typeof document === 'undefined') {
+      return;
+    }
+
+    const targetId = mode === 'unassigned' ? 'timeline-unassigned-panel' : 'timeline-board-section';
+    const el = document.getElementById(targetId);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  isRowHighlighted(row: RoomTimelineRowDto): boolean {
+    const mode = this.activeKpiHighlight();
+    if (!mode) return false;
+    if (mode === 'rooms') return true;
+    if (mode === 'bookings') return row.assignments.length > 0;
+    if (mode === 'partial') return row.assignments.some(b => b.assignedRoomsCount < b.roomsCount);
+    if (mode === 'warnings') {
+      return (
+        row.turnoverGaps.some(g => g.status !== TimelineTurnoverStatus.Valid) ||
+        row.assignments.some(b => b.hasClosureConflict)
+      );
+    }
+    if (mode === 'closures') return row.closures.length > 0;
+    return false;
+  }
+
+  isBarHighlighted(row: RoomTimelineRowDto, bar: RoomTimelineAssignmentBarDto): boolean {
+    const mode = this.activeKpiHighlight();
+    if (!mode) return false;
+    if (mode === 'bookings') return true;
+    if (mode === 'partial') return bar.assignedRoomsCount < bar.roomsCount;
+    if (mode === 'warnings') {
+      if (bar.hasClosureConflict) return true;
+      return row.turnoverGaps.some(
+        g =>
+          g.status !== TimelineTurnoverStatus.Valid &&
+          (g.previousBookingId === bar.bookingId || g.nextBookingId === bar.bookingId)
+      );
+    }
+    return false;
+  }
+
+  isBarDimmed(row: RoomTimelineRowDto, bar: RoomTimelineAssignmentBarDto): boolean {
+    const mode = this.activeKpiHighlight();
+    if (!mode || mode === 'rooms' || mode === 'unassigned') return false;
+    return !this.isBarHighlighted(row, bar);
+  }
+
+  isClosureHighlighted(): boolean {
+    return this.activeKpiHighlight() === 'closures';
+  }
+
+  isClosureDimmed(): boolean {
+    const mode = this.activeKpiHighlight();
+    return mode === 'bookings' || mode === 'partial' || mode === 'warnings';
+  }
+
+  isGapHighlighted(gap: RoomTimelineTurnoverGapDto): boolean {
+    return this.activeKpiHighlight() === 'warnings' && gap.status !== TimelineTurnoverStatus.Valid;
+  }
+
+  isUnassignedCardHighlighted(u: RoomTimelineUnassignedBookingDto): boolean {
+    const mode = this.activeKpiHighlight();
+    if (mode === 'unassigned') {
+      return u.roomAssignmentStatus === RoomAssignmentStatus.Unassigned || u.assignedRoomsCount === 0;
+    }
+    if (mode === 'partial') {
+      return u.roomAssignmentStatus === RoomAssignmentStatus.PartiallyAssigned;
+    }
+    return false;
+  }
 
   // Drawer selected bar
   readonly selectedBar = signal<{ row: RoomTimelineRowDto; bar: RoomTimelineAssignmentBarDto } | null>(null);
@@ -226,6 +318,19 @@ export class RoomTimelineComponent {
       const hotelId = this.currentHotelId();
       if (hotelId) {
         this.loadTimeline();
+      }
+    });
+
+    bindRealtimeRefresh([RealtimeModules.Bookings, RealtimeModules.Rooms, RealtimeModules.StayOperations], () => {
+      if (this.currentHotelId()) {
+        this.loadTimeline();
+      }
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.kpiHighlightTimer) {
+        clearTimeout(this.kpiHighlightTimer);
+        this.kpiHighlightTimer = null;
       }
     });
   }

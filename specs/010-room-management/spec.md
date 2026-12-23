@@ -48,9 +48,10 @@ Khu vực tổng quan cung cấp các chỉ số đo lường tức thời (Real
 - **Reserved Rooms**: Số phòng có booking hợp lệ đã được xác nhận trong khoảng thời gian đang xét.
 - **Unavailable Rooms**: Số phòng tạm thời không thể khai thác (do bảo trì, sự cố, bị khóa hoặc đóng theo lịch).
 
-#### Phân Rã Theo 2 Chiều Trạng Thái
-- **Occupancy Status (Sử dụng)**: `Vacant` (Trống), `Reserved` (Đã giữ chỗ), `Occupied` (Đang ở), `Blocked` (Bị khóa).
-- **Operational Status (Vận hành)**: `Active` (Hoạt động), `Under Maintenance` (Bảo trì), `Out of Service` (Ngừng kinh doanh).
+#### Phân Rã Theo 3 Chiều Trạng Thái (Đồng bộ `008` và `Room.cs`)
+- **Occupancy Status (Sử dụng hiện tại)**: `Vacant` (Trống), `Reserved` (Đã giữ chỗ — phản chiếu từ `RoomAssignment`), `Occupied` (Đang ở), `Blocked` (Bị khóa).
+- **Operational Status (Vận hành kỹ thuật)**: `Active` (Hoạt động), `Under Maintenance` (Bảo trì), `Out of Service` (Ngừng kinh doanh).
+- **Housekeeping Status (Vệ sinh buồng phòng)**: `Clean` (Sạch), `Dirty` (Bẩn / Chờ dọn), `Cleaning` (Đang dọn), `Inspected` (Đã kiểm tra) — bắt buộc `Clean`/`Inspected` khi Check-in.
 
 *Nguyên tắc tính toán*: Dữ liệu đặt phòng được tính toán động theo khoảng thời gian thực tế (`FromDate` - `ToDate`), không coi trạng thái booking là thuộc tính tĩnh cố định vĩnh viễn của phòng.
 
@@ -103,16 +104,19 @@ Hệ thống phân chia rạch ròi 2 trục trạng thái độc lập:
 - `Under Maintenance`: Phòng đang được bảo trì/sửa chữa kỹ thuật.
 - `Out of Service`: Phòng ngừng khai thác do sự cố nghiêm trọng, hỏng hóc hoặc cải tạo dài hạn.
 
-#### C. Quy Tắc Tính Khả Dụng Đặt Phòng (`Room Availability`)
-Khả năng đặt phòng (`isAvailable`) không được đánh đồng với `OccupancyStatus == Vacant`. Phòng chỉ khả dụng cho một khoảng thời gian $[T_{start}, T_{end}]$ khi thỏa mãn đồng thời 6 điều kiện:
-1. Phòng thuộc đúng `HotelId` được ủy quyền.
-2. Phòng đang ở trạng thái kích hoạt (`IsActive == true`).
-3. Trạng thái vận hành là `Active` (`OperationalStatus == Active`).
-4. Không bị khóa (`OccupancyStatus != Blocked`).
-5. Không có bất kỳ Booking nào trùng lặp thời gian lưu trú:
-   $$\neg \exists b \in \text{Bookings} : (b.\text{RoomId} = r.\text{Id}) \land (b.\text{FromDate} < T_{end}) \land (b.\text{ToDate} > T_{start}) \land (b.\text{Status} \notin \{\text{Cancelled}, \text{Rejected}\})$$
-6. Không có bất kỳ Room Closure nào có hiệu lực giao cắt với khoảng thời gian:
-   $$\neg \exists c \in \text{RoomClosures} : (c.\text{RoomId} = r.\text{Id}) \land (c.\text{StartDate} < T_{end}) \land (c.\text{EndDate} > T_{start}) \land (c.\text{Status} = \text{Active})$$
+#### C. Quy Tắc Tính Khả Dụng Đặt Phòng (`Room Availability` — 2 cấp)
+Khả năng đặt phòng (`isAvailable`) không được đánh đồng với `OccupancyStatus == Vacant` và phải phân biệt rõ 2 cấp:
+
+1. **Cấp Phòng Vật Lý (dùng cho Gán phòng & Check-in)**: Phòng khả dụng trong $[T_{start}, T_{end}]$ khi thỏa mãn đồng thời 6 điều kiện:
+   1. Phòng thuộc đúng `HotelId` được ủy quyền.
+   2. Phòng đang ở trạng thái kích hoạt (`IsActive == true`).
+   3. Trạng thái vận hành là `Active` (`OperationalStatus == Active`).
+   4. Không bị khóa (`OccupancyStatus != Blocked`); và nếu Check-in ngay thì `HousekeepingStatus ∈ {Clean, Inspected}`.
+   5. Không có bất kỳ `RoomAssignment` đang hoạt động nào giao cắt khoảng thời gian (kèm khoảng đệm chuyển giao theo `RM-018`).
+   6. Không có bất kỳ `RoomClosure` nào có hiệu lực giao cắt khoảng thời gian:
+      $$\neg \exists c \in \text{RoomClosures} : (c.\text{RoomId} = r.\text{Id}) \land (c.\text{StartDate} < T_{end}) \land (c.\text{EndDate} > T_{start}) \land (c.\text{Status} = \text{Active})$$
+2. **Cấp Tồn Kho Hạng Phòng (`RoomType Sellable Inventory` — đồng bộ `013 FR-015` & `BookingStatusExtensions.InventoryOccupyingStatuses`)**: Khi tính số phòng mở bán cho khách đặt mới trên khoảng ngày $[T_{start}, T_{end})$, hệ thống tính theo tổng phòng vật lý `Active` (loại trừ phòng bị `RoomClosure` giao cắt) **trừ đi tổng `RoomsCount` của TẤT CẢ các đơn đang chiếm tồn kho (`PendingConfirmation`, `PendingPayment`, `Confirmed`, `CheckedIn`) giao cắt ngày đó — bao gồm cả các đơn chưa gán phòng vật lý (`Unassigned`)**.
+3. **Quy tắc Đóng khẩn cấp khi đang có khách lưu trú (`Occupied` / `CheckedIn`)**: Nếu phòng gặp sự cố khẩn cấp khi khách đang ở thực tế (`Occupied`), Lễ tân/Quản lý BẮT BUỘC phải thực hiện **chuyển phòng (`Room Move`)** cho khách sang một phòng sạch khả dụng khác trước, sau đó mới chuyển phòng sự cố sang `UnderMaintenance` / `OutOfService`.
 
 ---
 

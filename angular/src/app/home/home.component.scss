@@ -154,4 +154,81 @@
       color: #ffffff;
     }
   }
+
+  .bh-home-amenity-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #334155;
+    font-size: 0.74rem;
+    font-weight: 500;
+    line-height: 1.3;
+  }
+}
+
+/* Platform Deals Highlight Section (RM-041) */
+.bh-home-deal-card {
+  display: flex;
+  flex-direction: column;
+  padding: 1.1rem;
+  border-radius: 16px;
+  border: 1px solid #e2e8f0;
+  background: linear-gradient(180deg, #ffffff 0%, #fffbfb 100%);
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(153, 0, 0, 0.1);
+  }
+
+  .deal-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.65rem;
+  }
+
+  .deal-discount-badge {
+    display: inline-block;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: #990000;
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.88rem;
+  }
+
+  .deal-code-tag {
+    font-family: var(--bh-font-sans, 'Be Vietnam Pro', system-ui, -apple-system, sans-serif);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: #0f172a;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    padding: 0.24rem 0.6rem;
+    border-radius: 6px;
+    line-height: 1.25;
+  }
+
+  .deal-title {
+    font-size: 0.96rem;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0 0 0.5rem;
+    line-height: 1.35;
+  }
+
+  .deal-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    font-size: 0.78rem;
+  }
 }

@@ -1,0 +1,321 @@
+.bh-deals-page {
+  min-height: 70vh;
+  background: #f8fafc;
+}
+
+.bh-deals-hero {
+  background: linear-gradient(135deg, #000000 0%, #3b0000 55%, #990000 100%);
+  color: #ffffff;
+}
+
+.hero-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.28rem 0.85rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.hero-title {
+  font-size: 1.85rem;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.hero-subtitle {
+  color: rgba(255, 255, 255, 0.85);
+  max-width: 640px;
+  font-size: 0.95rem;
+}
+
+.deals-tabs {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.12);
+  padding: 0.3rem;
+  border-radius: 999px;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+.deals-tab-btn {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: all 0.16s ease;
+
+  .tab-count {
+    padding: 0.08rem 0.45rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.2);
+    font-size: 0.74rem;
+  }
+
+  &.active {
+    background: #ffffff;
+    color: #990000;
+
+    .tab-count {
+      background: #990000;
+      color: #ffffff;
+    }
+  }
+}
+
+.wallet-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.wallet-filter-pill {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  padding: 0.42rem 0.9rem;
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  .count {
+    padding: 0.05rem 0.42rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    font-size: 0.74rem;
+  }
+
+  &.active {
+    background: #000000;
+    border-color: #000000;
+    color: #ffffff;
+
+    .count {
+      background: #990000;
+      color: #ffffff;
+    }
+  }
+}
+
+.voucher-card {
+  display: flex;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  overflow: hidden;
+  height: 100%;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.09);
+  }
+
+  &.is-inactive {
+    opacity: 0.72;
+
+    .voucher-stub {
+      background: linear-gradient(160deg, #334155 0%, #64748b 100%);
+    }
+  }
+}
+
+.voucher-stub {
+  width: 132px;
+  flex-shrink: 0;
+  background: linear-gradient(160deg, #000000 0%, #990000 100%);
+  color: #ffffff;
+  padding: 1rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-right: 2px dashed rgba(255, 255, 255, 0.35);
+  gap: 0.35rem;
+}
+
+.stub-brand {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  opacity: 0.8;
+}
+
+.stub-value {
+  font-size: 1.35rem;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.stub-cap {
+  font-size: 0.7rem;
+  opacity: 0.9;
+}
+
+.stub-scope {
+  margin-top: 0.25rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.wallet-status-badge {
+  margin-top: 0.25rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+
+  &.status-available {
+    background: #dcfce7;
+    color: #166534;
+  }
+  &.status-used {
+    background: #dbeafe;
+    color: #1e40af;
+  }
+  &.status-expired {
+    background: #e2e8f0;
+    color: #475569;
+  }
+}
+
+.voucher-body {
+  flex: 1;
+  min-width: 0;
+  padding: 0.95rem 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.voucher-code-pill {
+  display: inline-block;
+  padding: 0.22rem 0.6rem;
+  border-radius: 6px;
+  background: #fef2f2;
+  color: #990000;
+  border: 1px solid #fecaca;
+  font-family: var(--bh-font-sans, 'Be Vietnam Pro', system-ui, -apple-system, sans-serif);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.25;
+}
+
+.btn-copy-mini {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  padding: 0.15rem 0.35rem;
+  border-radius: 6px;
+  cursor: pointer;
+
+  &:hover {
+    background: #f1f5f9;
+    color: #0f172a;
+  }
+}
+
+.btn-terms-link {
+  border: none;
+  background: transparent;
+  color: #64748b;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0;
+  cursor: pointer;
+
+  &:hover {
+    color: #990000;
+  }
+}
+
+.voucher-name {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.3;
+}
+
+.voucher-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #64748b;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.voucher-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  font-size: 0.76rem;
+  color: #475569;
+}
+
+.voucher-footer {
+  margin-top: auto;
+  padding-top: 0.65rem;
+  border-top: 1px dashed #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.btn-bh-claim {
+  background: #990000;
+  color: #ffffff;
+  border: 1px solid #990000;
+
+  &:hover:not(:disabled) {
+    background: #7a0000;
+    border-color: #7a0000;
+    color: #ffffff;
+  }
+}
+
+.claimed-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #15803d;
+  background: #dcfce7;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+}
+
+@media (max-width: 575.98px) {
+  .voucher-stub {
+    width: 108px;
+  }
+  .stub-value {
+    font-size: 1.12rem;
+  }
+}

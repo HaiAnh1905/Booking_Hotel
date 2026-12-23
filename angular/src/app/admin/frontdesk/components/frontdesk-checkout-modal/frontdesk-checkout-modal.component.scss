@@ -1,3 +1,7 @@
+:host ::ng-deep .bh-modal-backdrop {
+  z-index: 1300;
+}
+
 .co-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -140,6 +144,81 @@
   }
 }
 
+.waiver-confirm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+
+  &.d-none {
+    display: none;
+  }
+
+  .btn-request-waiver {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 8px;
+    border: 1px solid #f59e0b;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover {
+      background: #fef3c7;
+      border-color: #d97706;
+    }
+  }
+
+  .guest-confirm-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: #1e293b;
+    line-height: 1.4;
+    cursor: pointer;
+
+    input[type='checkbox'] {
+      width: 16px;
+      height: 16px;
+      margin-top: 2px;
+      flex-shrink: 0;
+      accent-color: #15803d;
+      cursor: pointer;
+    }
+  }
+
+  .waiver-direct-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .waiver-reason-block {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    .form-label {
+      margin: 0;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #334155;
+    }
+  }
+}
+
 .debt-warning-box {
   background: #fef2f2;
   border: 1px solid #fca5a5;
@@ -254,6 +333,66 @@
     &:disabled {
       background: #94a3b8;
       cursor: not-allowed;
+    }
+  }
+}
+
+.co-pay-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  .co-pay-summary-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.9rem;
+
+    .co-pay-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #334155;
+    }
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    .form-label {
+      margin: 0;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #0f172a;
+    }
+  }
+
+  .co-pay-quick-btns {
+    display: flex;
+    gap: 8px;
+    margin-top: 4px;
+    flex-wrap: wrap;
+
+    .btn-quick-pay {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid #808080;
+      background: #ffffff;
+      color: #000000;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+
+      &:hover {
+        background: #f1f5f9;
+        border-color: #000000;
+      }
     }
   }
 }

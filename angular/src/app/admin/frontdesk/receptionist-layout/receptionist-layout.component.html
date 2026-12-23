@@ -86,6 +86,15 @@
           [hotelId]="propertyService.currentHotel()?.id || null">
         </bh-frontdesk-stay-alerts-bell>
 
+        <bh-realtime-status-dot />
+        <!-- Chuông Thông báo Nội bộ Lễ Tân (RM-028, đặt cạnh RM-020 theo Q1) -->
+        <bh-role-notification-bell
+          [targetRole]="StaffNotificationTargetRole.Receptionist"
+          [hotelId]="propertyService.currentHotel()?.id || null"
+          listRoute="/frontdesk/notifications"
+          themeVariant="frontdesk">
+        </bh-role-notification-bell>
+
         <!-- Nút chuyển đổi nhanh về Bàn Quản Lý (Nếu người dùng kiêm nhiệm HotelManager) -->
         <bh-portal-switcher currentPortal="frontdesk"></bh-portal-switcher>
 
@@ -99,7 +108,10 @@
             (click)="toggleUserMenu()"
             [attr.aria-expanded]="isUserMenuOpen()">
             <div class="user-avatar">
-              <i class="fa-solid fa-user"></i>
+              <img *ngIf="currentUserAvatarUrl() as avatarSrc; else defaultAvatarIcon" [src]="avatarSrc" [alt]="currentUserName()" class="user-avatar-img" />
+              <ng-template #defaultAvatarIcon>
+                <i class="fa-solid fa-user"></i>
+              </ng-template>
             </div>
             <span class="user-role-label">{{ 'Frontdesk:StaffRole' | abpLocalization }}</span>
             <i class="fa-solid fa-chevron-down caret-icon"></i>
@@ -111,6 +123,9 @@
               <div class="user-email" *ngIf="currentUserEmail()">{{ currentUserEmail() }}</div>
             </div>
             <hr class="dropdown-divider" />
+            <a routerLink="/frontdesk/profile" class="dropdown-item" (click)="toggleUserMenu()">
+              <i class="fa-solid fa-id-badge"></i> {{ 'FrontdeskProfile:MenuLink' | abpLocalization }}
+            </a>
             <a routerLink="/auth/change-password" class="dropdown-item" (click)="toggleUserMenu()">
               <i class="fa-solid fa-key"></i> {{ 'Common:ChangePassword' | abpLocalization }}
             </a>

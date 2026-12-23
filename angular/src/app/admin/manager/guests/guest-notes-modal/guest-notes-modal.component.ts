@@ -8,11 +8,12 @@ import {
   BhSearchableSelectComponent,
   SelectOption,
 } from '../../../../shared/components/searchable-select/bh-searchable-select.component';
-
+
+import { BhDatePipe } from '../../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'bh-guest-notes-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe, BhSearchableSelectComponent],
+  imports: [ BhDatePipe, CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe, BhSearchableSelectComponent],
   template: `
     <div class="modal-backdrop" *ngIf="isOpen && guest">
       <div class="modal-dialog">
@@ -90,7 +91,7 @@ import {
                     {{ n.category }}
                   </span>
                   <div class="audit-meta small text-muted">
-                    <i class="fa-solid fa-user-shield me-1"></i> {{ n.creatorName || 'Staff' }} • {{ n.creationTime | date:'dd/MM/yyyy HH:mm' }}
+                    <i class="fa-solid fa-user-shield me-1"></i> {{ n.creatorName || 'Staff' }} • {{ n.creationTime | bhDate:'datetime' }}
                   </div>
                   <button type="button" class="btn-delete-note" (click)="deleteNote(n)" title="Xóa ghi chú">
                     <i class="fa-solid fa-trash-can"></i>

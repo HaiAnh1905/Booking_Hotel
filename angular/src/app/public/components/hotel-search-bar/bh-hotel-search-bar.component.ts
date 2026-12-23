@@ -102,21 +102,27 @@ export class BhHotelSearchBarComponent implements OnInit, OnChanges, OnDestroy {
   });
 
   dateRangeSummary = computed(() => {
-    const lang = this.currentLang();
-    const locale = lang.toLowerCase().startsWith('en') ? 'en-US' : 'vi-VN';
+    void this.currentLang();
     const start = this.parseDate(this.checkInDate()) ?? this.today;
     const end = this.parseDate(this.checkOutDate()) ?? this.addDays(start, 1);
     const nightCount = this.nights();
 
-    const startText = this.formatLocalizedShortDate(start, locale);
-    const endText = this.formatLocalizedShortDate(end, locale);
+    const startText = this.formatCompactNumericDate(start);
+    const endText = this.formatCompactNumericDate(end);
     const nightLabel =
       nightCount === 1
         ? this.localization.instant('::PublicDiscovery:NightSingle')
         : this.localization.instant('::PublicDiscovery:NightsCount', nightCount.toString());
 
-    return `${startText} - ${endText} (${nightLabel})`;
+    return `${startText} – ${endText} (${nightLabel})`;
   });
+
+  private formatCompactNumericDate(date: Date): string {
+    const day = String(date.getDate()).padStart(2, '0');
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const year = date.getFullYear();
+    return `${day}/${month}/${year}`;
+  }
 
   guestsRoomsSummary = computed(() => {
     // Depend on currentLang so switching VI <-> EN re-computes immediately

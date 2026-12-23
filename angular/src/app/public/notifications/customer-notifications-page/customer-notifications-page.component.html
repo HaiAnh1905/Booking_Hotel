@@ -1,0 +1,145 @@
+<div class="bh-notifications-page container py-4 py-lg-5">
+  <!-- Header -->
+  <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+    <div>
+      <h1 class="h3 fw-bold text-dark mb-1">
+        <i class="fa-regular fa-bell me-2 text-bh-primary"></i>
+        {{ '::CustomerNotification:PageTitle' | abpLocalization }}
+      </h1>
+      <p class="text-muted mb-0 small">
+        {{ '::CustomerNotification:PageSubtitle' | abpLocalization }}
+      </p>
+    </div>
+
+    <div class="d-flex align-items-center gap-3">
+      @if (unreadCount() > 0) {
+        <span class="bh-unread-summary-pill">
+          {{ '::CustomerNotification:UnreadCountLabel' | abpLocalization : unreadCount().toString() }}
+        </span>
+        <button
+          type="button"
+          class="btn btn-bh-primary btn-sm"
+          [disabled]="isMarkingAll()"
+          (click)="onMarkAllRead()"
+        >
+          <i class="fa-solid fa-check-double me-1"></i>
+          {{ '::CustomerNotification:MarkAllRead' | abpLocalization }}
+        </button>
+      } @else {
+        <span class="bh-all-read-pill">
+          <i class="fa-solid fa-circle-check me-1"></i>
+          {{ '::CustomerNotification:AllReadLabel' | abpLocalization }}
+        </span>
+      }
+    </div>
+  </div>
+
+  <!-- Content -->
+  @if (isLoading()) {
+    <div class="py-5">
+      <bh-loading-spinner></bh-loading-spinner>
+    </div>
+  } @else if (items().length === 0) {
+    <div class="card border-0 shadow-sm p-4">
+      <bh-empty-state
+        iconClass="fa-regular fa-bell-slash text-muted"
+        titleKey="::CustomerNotification:EmptyTitle"
+        descriptionKey="::CustomerNotification:EmptyDescription"
+      ></bh-empty-state>
+    </div>
+  } @else {
+    <div class="d-flex flex-column gap-2">
+      @for (item of items(); track item.id) {
+        <div
+          class="bh-notif-card"
+          [class.unread]="!item.isRead"
+          [class.severity-critical]="item.severity === Severity.Critical"
+          [class.severity-warning]="item.severity === Severity.Warning"
+          (click)="onOpenNotification(item)"
+          role="button"
+          tabindex="0"
+          (keydown.enter)="onOpenNotification(item)"
+        >
+          <div class="bh-notif-card-icon">
+            <i [class]="getCategoryIcon(item.category)"></i>
+          </div>
+
+          <div class="bh-notif-card-body">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                @if (!item.isRead) {
+                  <span class="bh-unread-dot" aria-hidden="true"></span>
+                }
+                <span class="bh-notif-card-title">{{ item.title }}</span>
+                <span class="bh-category-tag">
+                  {{ getCategoryLabelKey(item.category) | abpLocalization }}
+                </span>
+                @if (item.severity !== Severity.Info) {
+                  <span
+                    class="bh-severity-tag"
+                    [class.critical]="item.severity === Severity.Critical"
+                    [class.warning]="item.severity === Severity.Warning"
+                  >
+                    {{ getSeverityLabelKey(item.severity) | abpLocalization }}
+                  </span>
+                }
+              </div>
+              <span class="text-muted small">{{ formatDateTime(item.creationTime) }}</span>
+            </div>
+
+            <p class="mb-0 bh-notif-card-message">{{ item.message }}</p>
+          </div>
+
+          @if (!item.isRead) {
+            <div class="bh-notif-card-actions">
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary bh-mark-single-btn"
+                (click)="onMarkSingleRead($event, item)"
+                [title]="'::CustomerNotification:MarkAsRead' | abpLocalization"
+              >
+                <i class="fa-solid fa-check"></i>
+              </button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Pagination -->
+    @if (totalPages() > 1) {
+      <div class="d-flex flex-column flex-sm-row align-items-center justify-content-between gap-3 mt-4">
+        <span class="text-muted small">
+          {{
+            '::CustomerNotification:PaginationSummary'
+              | abpLocalization : pageRangeStart().toString() : pageRangeEnd().toString() : totalCount().toString()
+          }}
+        </span>
+
+        <div class="d-flex align-items-center gap-2">
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-dark"
+            [disabled]="currentPage() <= 1"
+            (click)="goToPage(currentPage() - 1)"
+          >
+            <i class="fa-solid fa-chevron-left me-1"></i>
+            {{ '::CustomerNotification:PreviousPage' | abpLocalization }}
+          </button>
+
+          <span class="small fw-semibold px-2">{{ currentPage() }} / {{ totalPages() }}</span>
+
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-dark"
+            [disabled]="currentPage() >= totalPages()"
+            (click)="goToPage(currentPage() + 1)"
+          >
+            {{ '::CustomerNotification:NextPage' | abpLocalization }}
+            <i class="fa-solid fa-chevron-right ms-1"></i>
+          </button>
+        </div>
+      </div>
+    }
+  }
+</div>
