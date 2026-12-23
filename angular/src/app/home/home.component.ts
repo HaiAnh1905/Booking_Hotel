@@ -1,13 +1,22 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
-import { AuthService, LocalizationPipe } from '@abp/ng.core';
+import { AuthService, ConfigStateService, LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { OAuthStorage } from 'angular-oauth2-oidc';
+import { formatAmenityDisplayLabel } from '../shared/utils/amenity-label.util';
 import { BhLoadingSpinnerComponent } from '../shared/components/loading-spinner/bh-loading-spinner.component';
 import { BhEmptyStateComponent } from '../shared/components/empty-state/bh-empty-state.component';
 import { BhHotelSearchBarComponent } from '../public/components/hotel-search-bar/bh-hotel-search-bar.component';
 import { PublicHotelService } from '../public/services/public-hotel.service';
 import { ListingSearchSessionService } from '../public/services/listing-search-session.service';
 import { PublicHotelSummaryDto, UnifiedHotelSearchCriteria } from '../public/models/public-hotel.models';
+import {
+  CustomerPlatformPromotionService,
+  PublicPlatformPromotionDto,
+} from '../public/services/customer-platform-promotion.service';
+import { isCustomerOnlyRole } from '../admin/guards/role-based-redirect.guard';
+import { BhToastrService } from '../shared/components/toastr/bh-toastr.service';
+import { BhDatePipe } from '../shared/pipes/bh-date.pipe';
 
 interface AmenityItem {
   icon: string;
@@ -25,6 +34,7 @@ interface AmenityItem {
     BhLoadingSpinnerComponent,
     BhEmptyStateComponent,
     BhHotelSearchBarComponent,
+    BhDatePipe,
   ],
   templateUrl: './home.component.html',
   styleUrls: ['./home.component.scss'],
@@ -32,13 +42,20 @@ interface AmenityItem {
 })
 export class HomeComponent implements OnInit {
   private readonly authService = inject(AuthService);
+  private readonly oAuthStorage = inject(OAuthStorage);
+  private readonly configState = inject(ConfigStateService);
   private readonly router = inject(Router);
+  private readonly localization = inject(LocalizationService);
+  private readonly toastr = inject(BhToastrService);
   private readonly publicHotelService = inject(PublicHotelService);
   private readonly listingSearchSession = inject(ListingSearchSessionService);
+  private readonly platformDealsService = inject(CustomerPlatformPromotionService);
 
   searchCriteria: UnifiedHotelSearchCriteria = this.listingSearchSession.createDefaultCriteria();
 
   featuredHotels = signal<PublicHotelSummaryDto[]>([]);
+  platformDeals = signal<PublicPlatformPromotionDto[]>([]);
+  claimingDealId = signal<string | null>(null);
   availableCities = signal<string[]>([]);
   totalActiveHotelsCount = signal<number>(0);
   totalCitiesCount = signal<number>(0);
@@ -72,6 +89,10 @@ export class HomeComponent implements OnInit {
     return this.authService.isAuthenticated;
   }
 
+  formatAmenityLabel(raw: string): string {
+    return formatAmenityDisplayLabel(raw, this.localization);
+  }
+
   ngOnInit(): void {
     this.loadHomeData();
   }
@@ -98,6 +119,67 @@ export class HomeComponent implements OnInit {
       next: cities => this.availableCities.set(cities ?? []),
       error: () => this.availableCities.set([]),
     });
+
+    this.platformDealsService.getPublicList(4).subscribe({
+      next: deals => this.platformDeals.set(deals ?? []),
+      error: () => this.platformDeals.set([]),
+    });
+  }
+
+  get isCustomerRoleOnly(): boolean {
+    if (!this.hasLoggedIn) return false;
+    return isCustomerOnlyRole(this.oAuthStorage, this.configState);
+  }
+
+  claimPlatformDeal(deal: PublicPlatformPromotionDto): void {
+    if (!this.hasLoggedIn) {
+      this.toastr.info('::CustomerDeals:LoginToClaimToast', '::Toastr:Info');
+      this.router.navigate(['/auth/login'], { queryParams: { returnUrl: '/deals' } });
+      return;
+    }
+
+    if (!this.isCustomerRoleOnly) {
+      this.toastr.warning('::BookingHotel:CustomerOnlyDealsAction', '::Toastr:Warning');
+      return;
+    }
+
+    if (this.claimingDealId() || deal.isClaimed) {
+      return;
+    }
+
+    this.claimingDealId.set(deal.id);
+    this.platformDealsService.claim(deal.id).subscribe({
+      next: res => {
+        this.claimingDealId.set(null);
+        this.platformDeals.update(list =>
+          list.map(d =>
+            d.id === deal.id
+              ? { ...d, isClaimed: true, canClaim: false, claimedAt: res.claimedAt }
+              : d
+          )
+        );
+        this.toastr.success(
+          this.localization.instant(
+            res.alreadyClaimed
+              ? '::CustomerDeals:AlreadyClaimedToast'
+              : '::CustomerDeals:ClaimSuccessToast',
+            res.code
+          ),
+          '::Toastr:Success'
+        );
+      },
+      error: err => {
+        this.claimingDealId.set(null);
+        this.toastr.error(
+          err?.error?.error?.message || this.localization.instant('::Common:ErrorOccurred'),
+          '::Toastr:Error'
+        );
+      },
+    });
+  }
+
+  formatDealVnd(value: number | null | undefined): string {
+    return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(value ?? 0);
   }
 
   onSearchSubmit(criteria: UnifiedHotelSearchCriteria): void {

@@ -1,8 +1,9 @@
-import { Component, OnInit, AfterViewInit, inject, ChangeDetectorRef } from '@angular/core';
+import { Component, DestroyRef, OnInit, AfterViewInit, inject, ChangeDetectorRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { AuthService, ConfigStateService, LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { AuthService, ConfigStateService, LocalizationPipe, LocalizationService, SessionStateService } from '@abp/ng.core';
 import { OAuthStorage } from 'angular-oauth2-oidc';
 import { environment } from '../../../environments/environment';
 import { AuthProxyService } from '../services/auth-proxy.service';
@@ -26,7 +27,9 @@ export class RegisterComponent implements OnInit, AfterViewInit {
   private oAuthStorage = inject(OAuthStorage);
   private configState = inject(ConfigStateService);
   private localization = inject(LocalizationService);
+  private sessionState = inject(SessionStateService);
   private cdr = inject(ChangeDetectorRef);
+  private destroyRef = inject(DestroyRef);
 
   currentStep = 1; // 1: Account, 2: Name, 3: Phone, 4: Done
   registrationToken = '';
@@ -67,7 +70,7 @@ export class RegisterComponent implements OnInit, AfterViewInit {
     });
 
     // Tự động chuyển đổi Họ và tên thành Tên đăng nhập chuẩn không dấu thời gian thực
-    this.step2Form.get('fullName')?.valueChanges.subscribe((name: string) => {
+    this.step2Form.get('fullName')?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((name: string) => {
       if (!this.isUserNameManuallyEdited) {
         const slug = this.generateUserNameSlug(name);
         this.step2Form.patchValue({ userName: slug }, { emitEvent: false });
@@ -82,7 +85,7 @@ export class RegisterComponent implements OnInit, AfterViewInit {
     });
 
     // Kiểm tra nếu có Google Token hoặc Onboarding Token từ query param
-    this.route.queryParams.subscribe(params => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       if (params['token']) {
         this.isGoogleOnboarding = true;
         this.registrationToken = params['token'];
@@ -125,14 +128,21 @@ export class RegisterComponent implements OnInit, AfterViewInit {
 
         const btnEl = document.getElementById('googleBtnRegister');
         if (btnEl) {
-          google.accounts.id.renderButton(btnEl, {
-            theme: 'outline',
-            size: 'large',
-            width: 320,
-            text: 'signup_with',
-            shape: 'rectangular',
-            logo_alignment: 'left'
-          });
+          const renderBtn = (lang: string) => {
+            const locale = (lang || 'vi').toLowerCase().startsWith('en') ? 'en' : 'vi';
+            btnEl.innerHTML = '';
+            google.accounts.id.renderButton(btnEl, {
+              theme: 'outline',
+              size: 'large',
+              width: 320,
+              text: 'signup_with',
+              shape: 'rectangular',
+              logo_alignment: 'left',
+              locale
+            });
+          };
+          renderBtn(this.sessionState.getLanguage());
+          this.sessionState.getLanguage$().subscribe(lang => renderBtn(lang));
           this.isGoogleLoaded = true;
           this.cdr.detectChanges();
         }
@@ -260,10 +270,9 @@ export class RegisterComponent implements OnInit, AfterViewInit {
       next: (res) => {
         this.isLoading = false;
         if (res.isSuccess) {
-          if (res.accessToken) {
-            this.handleSuccessfulAuth(res.accessToken, res.expiresIn);
-          }
-          this.currentStep = 4; // Hoàn tất
+          // 002 FR-014: Không tự động lưu token hay kích hoạt phiên sau khi đăng ký;
+          // chuyển sang Bước 4 để người dùng chủ động bấm "Quay lại Đăng nhập".
+          this.currentStep = 4;
         } else {
           this.errorMessage = res.message || this.localization.instant('Auth:CompleteRegistrationFailed');
         }
@@ -283,10 +292,6 @@ export class RegisterComponent implements OnInit, AfterViewInit {
     if (expiresIn) {
       const expiresAt = Date.now() + expiresIn * 1000;
       this.oAuthStorage.setItem('expires_at', expiresAt.toString());
-    }
-
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('access_token', accessToken);
     }
 
     this.configState.refreshAppState().subscribe();

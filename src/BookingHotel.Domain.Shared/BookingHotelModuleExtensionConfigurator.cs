@@ -89,6 +89,70 @@ public static class BookingHotelModuleExtensionConfigurator
                             property.DefaultValue = false;
                         }
                     );
+
+                    user.AddOrUpdateProperty<string>(
+                        Identity.BookingHotelIdentityConsts.GoogleEmailProperty,
+                        property =>
+                        {
+                            property.Attributes.Add(new StringLengthAttribute(256));
+                        }
+                    );
+
+                    user.AddOrUpdateProperty<string>(
+                        Identity.BookingHotelIdentityConsts.AvatarUrlProperty,
+                        property =>
+                        {
+                            property.Attributes.Add(new StringLengthAttribute(512));
+                        }
+                    );
+
+                    user.AddOrUpdateProperty<string>(
+                        Identity.BookingHotelIdentityConsts.DateOfBirthProperty,
+                        property =>
+                        {
+                            property.Attributes.Add(new StringLengthAttribute(16));
+                        }
+                    );
+
+                    user.AddOrUpdateProperty<string>(
+                        Identity.BookingHotelIdentityConsts.GenderProperty,
+                        property =>
+                        {
+                            property.Attributes.Add(new StringLengthAttribute(32));
+                        }
+                    );
+
+                    user.AddOrUpdateProperty<string>(
+                        Identity.BookingHotelIdentityConsts.NationalityProperty,
+                        property =>
+                        {
+                            property.Attributes.Add(new StringLengthAttribute(64));
+                        }
+                    );
+
+                    user.AddOrUpdateProperty<string>(
+                        Identity.BookingHotelIdentityConsts.AddressProperty,
+                        property =>
+                        {
+                            property.Attributes.Add(new StringLengthAttribute(512));
+                        }
+                    );
+
+                    user.AddOrUpdateProperty<string>(
+                        Identity.BookingHotelIdentityConsts.LastProfileUpdatedAtUtcProperty,
+                        property =>
+                        {
+                            property.Attributes.Add(new StringLengthAttribute(64));
+                        }
+                    );
+
+                    user.AddOrUpdateProperty<string>(
+                        Identity.BookingHotelIdentityConsts.LastPasswordChangedAtUtcProperty,
+                        property =>
+                        {
+                            property.Attributes.Add(new StringLengthAttribute(64));
+                        }
+                    );
                 });
             });
     }

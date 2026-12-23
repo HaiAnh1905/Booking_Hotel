@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using BookingHotel.Controllers;
 using BookingHotel.Frontdesk;
@@ -32,6 +33,16 @@ public class ManagerBookingController : BookingHotelController, IManagerBookingA
         return _bookingAppService.GetAsync(id, hotelId);
     }
 
+    [HttpGet("direct-booking-availability")]
+    public Task<DirectBookingAvailabilityDto> GetDirectBookingAvailabilityAsync(
+        [FromQuery] Guid hotelId,
+        [FromQuery] Guid roomTypeId,
+        [FromQuery] DateTime checkInDate,
+        [FromQuery] DateTime checkOutDate)
+    {
+        return _bookingAppService.GetDirectBookingAvailabilityAsync(hotelId, roomTypeId, checkInDate, checkOutDate);
+    }
+
     [HttpPost("direct-booking")]
     public Task<ManagerBookingDto> CreateDirectBookingAsync([FromBody] CreateDirectBookingDto input)
     {
@@ -54,6 +65,18 @@ public class ManagerBookingController : BookingHotelController, IManagerBookingA
     public Task<NoShowResultDto> MarkNoShowAsync(Guid id, [FromBody] MarkNoShowDto input)
     {
         return _bookingAppService.MarkNoShowAsync(id, input);
+    }
+
+    [HttpGet("{id}/available-rooms")]
+    public Task<List<ManagerAvailableRoomDto>> GetAvailableRoomsAsync(Guid id, [FromQuery] Guid hotelId)
+    {
+        return _bookingAppService.GetAvailableRoomsAsync(id, hotelId);
+    }
+
+    [HttpPost("{id}/reassign-room")]
+    public Task<ManagerBookingDto> ReassignRoomAsync(Guid id, [FromBody] ManagerReassignRoomDto input)
+    {
+        return _bookingAppService.ReassignRoomAsync(id, input);
     }
 
     [HttpGet("stay-audit-logs")]

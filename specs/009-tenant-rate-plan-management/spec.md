@@ -1,9 +1,9 @@
-# Feature Specification: RM-007 - Quản Lý Gói Giá Chuỗi Cho Admin Tenant (Tenant Master Rate Plans Management)
+# Feature Specification: RM-009 - Quản Lý Gói Giá Chuỗi Cho Admin Tenant (Tenant Master Rate Plans Management)
 
 **Feature Branch**: `009-tenant-rate-plan-management`  
 **Created**: 2026-11-20  
 **Status**: Draft  
-**Input**: User request: "RM-007 Xây dựng trang "Quản lý Gói Giá Chuỗi" bên Admin Tenant (nằm ở thanh Menu bên trái cùng cấp với Khách sạn, Nhân sự, Đặt phòng, Báo cáo). Admin Chuỗi có quyền: Tạo mới gói giá (Tên gói, Mã gói, Chính sách hoàn hủy, Suất ăn sáng, % điều chỉnh giá mặc định), Chỉnh sửa hoặc Xóa gói. Ngay khi Admin Chuỗi tạo xong, tất cả các khách sạn chi nhánh (Hotel Managers) sẽ lập tức thấy gói đó xuất hiện để Bật/Tắt mở bán."
+**Input**: User request: "RM-009 Xây dựng trang "Quản lý Gói Giá Chuỗi" bên Admin Tenant (nằm ở thanh Menu bên trái cùng cấp với Khách sạn, Nhân sự, Đặt phòng, Báo cáo). Admin Chuỗi có quyền: Tạo mới gói giá (Tên gói, Mã gói, Chính sách hoàn hủy, Suất ăn sáng, % điều chỉnh giá mặc định), Chỉnh sửa hoặc Xóa gói. Ngay khi Admin Chuỗi tạo xong, tất cả các khách sạn chi nhánh (Hotel Managers) sẽ lập tức thấy gói đó xuất hiện để Bật/Tắt mở bán."
 
 ---
 
@@ -19,9 +19,9 @@
 
 - **Q2: Cơ chế áp dụng tỷ lệ điều chỉnh giá mặc định (`DefaultPriceAdjustmentPercent`)**: Tỷ lệ điều chỉnh giá của gói giá sẽ tác động xuống giá bán phòng tại các chi nhánh theo quy tắc nào?
   $\rightarrow$ **A (Chốt - Option A: Tự động tính khởi tạo linh hoạt)**:
-  - Giá bán khởi tạo của gói giá tại từng khách sạn được tính tự động theo công thức:
-    $$\text{Giá Gói} = \text{Giá Hạng Phòng} \times \left(1 + \frac{\text{DefaultPriceAdjustmentPercent}}{100}\right)$$
-  - Quản lý cơ sở (`HotelManager`) vẫn giữ quyền chủ động điều chỉnh hoặc ghi đè giá bán linh hoạt theo ngày/mùa (`DailyRateOverride`) tại bảng bên phải của trang `/manager/rates` để tối ưu doanh thu thực tế.
+  - **Giá cơ sở Gói giá khởi tạo tại chi nhánh (`HotelRatePlan.BasePrice`)** được tính mặc định từ **Giá gốc Hạng phòng (`RoomType.BasePrice`)** theo công thức:
+    $$\text{HotelRatePlan.BasePrice (khởi tạo)} = \text{RoomType.BasePrice} \times \left(1 + \frac{\text{DefaultPriceAdjustmentPercent}}{100}\right)$$
+  - Quản lý cơ sở (`HotelManager`) vẫn giữ quyền chủ động điều chỉnh độc lập `HotelRatePlan.BasePrice` hoặc ghi đè giá theo ngày (`RoomPriceOverride`) tại trang `/manager/rates` (RM-011) để tối ưu doanh thu thực tế.
 
 - **Q3: Phân quyền truy cập trang Quản lý Gói Giá Chuỗi (`/tenant/rate-plans`)**: Ai bên phía Chuỗi được phép thao tác trên trang này?
   $\rightarrow$ **A (Chốt - Option A: Giới hạn nghiêm ngặt chỉ tài khoản Tenant Admin)**:
@@ -136,7 +136,7 @@ Là Quản lý khách sạn (`HotelManager`), tôi muốn thấy ngay gói giá 
 **Acceptance Scenarios**:
 1. **Given** Tenant Admin vừa thêm một gói giá mới vào hệ thống.
 2. **When** Hotel Manager truy cập trang `/manager/rates`.
-3. **Then** Gói giá mới hiển thị ngay lập tức trong danh sách các gói có sẵn của cơ sở, trạng thái mặc định là sẵn sàng mở bán (`Active`).
+3. **Then** Gói giá mới hiển thị ngay lập tức trong danh sách danh mục chuẩn của cơ sở ở trạng thái mặc định **Tắt / Chưa mở bán (`Inactive`)** để Hotel Manager rà soát giá chi nhánh trước khi chủ động bật công tắc mở bán (`Active`).
 
 ---
 
@@ -154,9 +154,10 @@ Là Quản lý khách sạn (`HotelManager`), tôi muốn thấy ngay gói giá 
   - `IncludesBreakfast` (Checkbox/Switch).
   - `DefaultPriceAdjustmentPercent` (Số thập phân từ -99% đến +500%).
 - **FR-005**: Hệ thống PHẢI kiểm tra tính duy nhất của `Code` trong cùng Tenant; nếu trùng mã phải thông báo lỗi rõ ràng.
-- **FR-006**: Hệ thống PHẢI ngăn chặn việc xóa gói giá nếu gói giá đang có các đơn đặt phòng (Bookings) đang hoạt động liên kết tới.
+- **FR-006 (Xóa mềm & Bảo toàn đơn đã đặt)**: Khi Admin Chuỗi xóa một gói giá, hệ thống PHẢI áp dụng **Soft Delete**, tự động tắt mở bán (`IsActive = false`) trên toàn bộ bản ghi `HotelRatePlan` liên kết ở các chi nhánh để lập tức dừng nhận đơn mới; các đơn đặt phòng đã tạo trước đó vẫn giữ nguyên điều kiện, trạng thái và toàn bộ lịch sử tài chính.
 - **FR-007**: Hệ thống PHẢI tuân thủ nguyên tắc **Zero Hardcoded Text**: 100% văn bản giao diện, tiêu đề, nhãn, nút bấm, thông báo lỗi phải được cấu hình song ngữ trong `vi.json`, `en.json` và `fallback-localizations.ts`.
 - **FR-008**: Hệ thống PHẢI tuân thủ nguyên tắc **Zero Mock Data**: Dữ liệu lấy 100% từ CSDL thật thông qua API Backend. Khi chưa có gói giá nào, phải hiển thị Trạng thái trống (`Empty State`) đạt chuẩn.
+- **FR-009 (Bất biến Snapshot trên Đơn đã đặt)**: Khi Admin Chuỗi chỉnh sửa thông tin hoặc chính sách hoàn/hủy (`IsRefundable`, `CancellationCutoffHours`) của gói giá, thay đổi chỉ áp dụng cho các đơn đặt mới về sau; mọi đơn đặt phòng đã tạo trước đó PHẢI giữ nguyên điều kiện hoàn/hủy đã chụp (*snapshot*) tại thời điểm đặt phòng.
 
 ---
 

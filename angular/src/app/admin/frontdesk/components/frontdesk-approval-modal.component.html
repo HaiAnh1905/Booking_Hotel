@@ -1,5 +1,6 @@
 <bh-modal
   [isOpen]="isOpen"
+  [busy]="isSubmitting()"
   [config]="{
     titleKey: 'RoomRack:ExceptionModalTitle',
     confirmTextKey: 'RoomRack:ExceptionModalSend',
@@ -45,13 +46,13 @@
             placeholder="15" />
         </div>
 
-        <div class="form-group" *ngIf="ticketType() === 2 || ticketType() === 1 || ticketType() === 3">
+        <div class="form-group" *ngIf="ticketType() === 2 || ticketType() === 1 || ticketType() === 3 || ticketType() === 4 || ticketType() === 6">
           <label for="amount" class="form-label">{{ 'RoomRack:AmountLabel' | abpLocalization }}</label>
           <input 
             type="number" 
             id="amount" 
             class="form-control" 
-            [readonly]="lockTicketType && ticketType() === 3"
+            [readonly]="lockTicketType && (ticketType() === 3 || ticketType() === 4 || ticketType() === 6)"
             [ngModel]="amount()" 
             (ngModelChange)="amount.set($event)" 
             name="amount"

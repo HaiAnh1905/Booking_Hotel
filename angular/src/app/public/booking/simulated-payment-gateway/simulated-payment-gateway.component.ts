@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
@@ -13,7 +13,7 @@ import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.ser
   styleUrls: ['./simulated-payment-gateway.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SimulatedPaymentGatewayComponent implements OnInit {
+export class SimulatedPaymentGatewayComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly paymentService = inject(BookingPaymentService);
@@ -28,6 +28,28 @@ export class SimulatedPaymentGatewayComponent implements OnInit {
   readonly selectedBankCode = signal<string>('VNPAYQR');
   readonly isProcessing = signal<boolean>(false);
   readonly isInvalidSession = signal<boolean>(false);
+  readonly expiresAtMs = signal<number | null>(null);
+  readonly nowMs = signal<number>(Date.now());
+  private countdownTimer: ReturnType<typeof setInterval> | null = null;
+
+  readonly remainingSeconds = computed<number | null>(() => {
+    const exp = this.expiresAtMs();
+    if (exp === null) return null;
+    return Math.max(0, Math.floor((exp - this.nowMs()) / 1000));
+  });
+
+  readonly isExpired = computed<boolean>(() => {
+    const rem = this.remainingSeconds();
+    return rem !== null && rem <= 0;
+  });
+
+  readonly countdownText = computed<string | null>(() => {
+    const rem = this.remainingSeconds();
+    if (rem === null) return null;
+    const mins = Math.floor(rem / 60);
+    const secs = rem % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  });
 
   readonly methods = [
     { code: 'VNPAYQR', icon: 'bi bi-qr-code-scan', labelKey: '::Payment:SimulatedMethodQr' },
@@ -42,6 +64,7 @@ export class SimulatedPaymentGatewayComponent implements OnInit {
     const bookingCode = params.get('bookingCode') || '';
     const amount = Number(params.get('amount') || '0');
     const sig = params.get('sig') || '';
+    const expiresAtParam = params.get('expiresAt');
 
     if (!txnCode || !sig || amount <= 0) {
       this.isInvalidSession.set(true);
@@ -53,6 +76,23 @@ export class SimulatedPaymentGatewayComponent implements OnInit {
     this.bookingCode.set(bookingCode);
     this.amount.set(amount);
     this.signature.set(sig);
+
+    if (expiresAtParam) {
+      const parsed = new Date(expiresAtParam).getTime();
+      if (!Number.isNaN(parsed)) {
+        this.expiresAtMs.set(parsed);
+        this.countdownTimer = setInterval(() => {
+          this.nowMs.set(Date.now());
+        }, 1000);
+      }
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.countdownTimer) {
+      clearInterval(this.countdownTimer);
+      this.countdownTimer = null;
+    }
   }
 
   submitOutcome(outcome: 'Success' | 'Failed' | 'Cancelled'): void {

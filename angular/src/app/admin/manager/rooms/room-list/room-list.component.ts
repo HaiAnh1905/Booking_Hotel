@@ -9,8 +9,13 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { from, of } from 'rxjs';
+import { catchError, concatMap, toArray } from 'rxjs/operators';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { PropertyContextService } from '../../../services/property-context.service';
+import { bindRealtimeRefresh } from '../../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../../shared/services/realtime/realtime.models';
 import {
   ManagerRoomService,
   RoomDto,
@@ -41,6 +46,7 @@ import {
 } from '../../../../shared/components/date-range-picker/bh-date-range-picker.component';
 import { BhConfirmService } from '../../../../shared/components/confirm-modal/bh-confirm.service';
 
+import { BhDatePipe } from '../../../../shared/pipes/bh-date.pipe';
 export interface FloorGroup {
   floor: number;
   rooms: RoomDto[];
@@ -50,8 +56,10 @@ export interface FloorGroup {
   selector: 'bh-room-list',
   standalone: true,
   imports: [
+    BhDatePipe,
     CommonModule,
     FormsModule,
+    RouterLink,
     LocalizationPipe,
     RoomStatusModalComponent,
     RoomTypeModalComponent,
@@ -65,6 +73,7 @@ export interface FloorGroup {
 export class RoomListComponent implements OnInit {
   readonly propertyService = inject(PropertyContextService);
   private roomService = inject(ManagerRoomService);
+  private route = inject(ActivatedRoute);
   private localizationService = inject(LocalizationService);
   private confirmService = inject(BhConfirmService);
 
@@ -74,6 +83,18 @@ export class RoomListComponent implements OnInit {
       return this.localizationService.instant(matched.key);
     }
     return am;
+  }
+
+  getAmenityIcon(am: string): string {
+    const matched = AVAILABLE_ROOM_AMENITIES.find(item => item.id === am || item.legacyVi === am);
+    return matched?.icon || 'fa-check';
+  }
+
+  getRemainingAmenitiesTooltip(amenities: string[], visibleCount = 2): string {
+    return (amenities || [])
+      .slice(visibleCount)
+      .map(am => this.getAmenityLabel(am))
+      .join(', ');
   }
 
   readonly RoomOperationalStatus = RoomOperationalStatus;
@@ -136,19 +157,40 @@ export class RoomListComponent implements OnInit {
   get occupancyFilterOptions(): SelectOption[] {
     return [
       { value: null, label: this.localizationService.instant('Common:All') },
-      { value: RoomOccupancyStatus.Vacant, label: this.localizationService.instant('RoomManagement:Occupancy:Vacant') },
-      { value: RoomOccupancyStatus.Reserved, label: this.localizationService.instant('RoomManagement:Occupancy:Reserved') },
-      { value: RoomOccupancyStatus.Occupied, label: this.localizationService.instant('RoomManagement:Occupancy:Occupied') },
-      { value: RoomOccupancyStatus.Blocked, label: this.localizationService.instant('RoomManagement:Occupancy:Blocked') },
+      {
+        value: RoomOccupancyStatus.Vacant,
+        label: this.localizationService.instant('RoomManagement:Occupancy:Vacant'),
+      },
+      {
+        value: RoomOccupancyStatus.Reserved,
+        label: this.localizationService.instant('RoomManagement:Occupancy:Reserved'),
+      },
+      {
+        value: RoomOccupancyStatus.Occupied,
+        label: this.localizationService.instant('RoomManagement:Occupancy:Occupied'),
+      },
+      {
+        value: RoomOccupancyStatus.Blocked,
+        label: this.localizationService.instant('RoomManagement:Occupancy:Blocked'),
+      },
     ];
   }
 
   get operationalFilterOptions(): SelectOption[] {
     return [
       { value: null, label: this.localizationService.instant('Common:All') },
-      { value: RoomOperationalStatus.Active, label: this.localizationService.instant('RoomManagement:Operational:Active') },
-      { value: RoomOperationalStatus.UnderMaintenance, label: this.localizationService.instant('RoomManagement:Operational:UnderMaintenance') },
-      { value: RoomOperationalStatus.OutOfService, label: this.localizationService.instant('RoomManagement:Operational:OutOfService') },
+      {
+        value: RoomOperationalStatus.Active,
+        label: this.localizationService.instant('RoomManagement:Operational:Active'),
+      },
+      {
+        value: RoomOperationalStatus.UnderMaintenance,
+        label: this.localizationService.instant('RoomManagement:Operational:UnderMaintenance'),
+      },
+      {
+        value: RoomOperationalStatus.OutOfService,
+        label: this.localizationService.instant('RoomManagement:Operational:OutOfService'),
+      },
     ];
   }
 
@@ -168,6 +210,14 @@ export class RoomListComponent implements OnInit {
   newRoomTypeId = '';
   newRoomBuilding = '';
   newRoomDescription = '';
+
+  // Bulk Room Creation
+  addRoomMode = signal<'single' | 'bulk'>('single');
+  bulkPrefix = '';
+  bulkStartNumber = 101;
+  bulkEndNumber = 105;
+  bulkCustomList = '';
+  readonly maxBulkRooms = 50;
 
   // Planned Closure Modal
   isPlannedClosureModalOpen = signal<boolean>(false);
@@ -316,6 +366,12 @@ export class RoomListComponent implements OnInit {
   });
 
   constructor() {
+    bindRealtimeRefresh([RealtimeModules.Rooms, RealtimeModules.StayOperations], () => {
+      const hotelId = this.propertyService.currentHotelId();
+      if (hotelId) {
+        this.loadData(hotelId);
+      }
+    });
     effect(() => {
       const hotelId = this.propertyService.currentHotelId();
       if (hotelId) {
@@ -324,7 +380,24 @@ export class RoomListComponent implements OnInit {
     });
   }
 
-  ngOnInit(): void {}
+  ngOnInit(): void {
+    this.route.queryParams.subscribe(params => {
+      if (params['occupancy']) {
+        const occ = Number(params['occupancy']);
+        if (!Number.isNaN(occ)) {
+          this.selectedOccupancyStatus.set(occ as RoomOccupancyStatus);
+          this.activeTab.set('rooms');
+        }
+      }
+      if (params['operational']) {
+        const op = Number(params['operational']);
+        if (!Number.isNaN(op)) {
+          this.selectedOperationalStatus.set(op as RoomOperationalStatus);
+          this.activeTab.set('rooms');
+        }
+      }
+    });
+  }
 
   loadData(hotelId: string): void {
     this.isLoading.set(true);
@@ -508,6 +581,7 @@ export class RoomListComponent implements OnInit {
   // Quick Add / Edit Room
   openAddRoomModal(): void {
     this.editingRoomId.set(null);
+    this.addRoomMode.set('single');
     if (this.roomTypes().length > 0) {
       this.newRoomTypeId = this.roomTypes()[0].id;
     } else {
@@ -517,17 +591,95 @@ export class RoomListComponent implements OnInit {
     this.newRoomFloor = 1;
     this.newRoomBuilding = '';
     this.newRoomDescription = '';
+    this.bulkPrefix = '';
+    this.bulkStartNumber = 101;
+    this.bulkEndNumber = 105;
+    this.bulkCustomList = '';
     this.isAddRoomModalOpen.set(true);
   }
 
   openEditRoomModal(room: RoomDto): void {
+    if (room.occupancyStatus === RoomOccupancyStatus.Occupied) {
+      return;
+    }
     this.editingRoomId.set(room.id);
+    this.addRoomMode.set('single');
     this.newRoomNumber = room.roomNumber;
     this.newRoomFloor = room.floor;
     this.newRoomTypeId = room.roomTypeId;
     this.newRoomBuilding = room.building || '';
     this.newRoomDescription = room.description || '';
     this.isAddRoomModalOpen.set(true);
+  }
+
+  onBulkFloorChange(floorValue: number): void {
+    const f = Number(floorValue);
+    if (!Number.isFinite(f) || f < 1) return;
+    if (!this.bulkCustomList.trim()) {
+      this.bulkStartNumber = f * 100 + 1;
+      this.bulkEndNumber = f * 100 + 5;
+    }
+  }
+
+  get isSingleRoomNumberDuplicate(): boolean {
+    const num = (this.newRoomNumber || '').trim().toUpperCase();
+    if (!num) return false;
+    const editingId = this.editingRoomId();
+    return this.rooms().some(
+      r => r.roomNumber.trim().toUpperCase() === num && (!editingId || r.id !== editingId),
+    );
+  }
+
+  get bulkPreviewItems(): Array<{ roomNumber: string; isDuplicate: boolean }> {
+    const existingSet = new Set(this.rooms().map(r => r.roomNumber.trim().toUpperCase()));
+    const rawNumbers: string[] = [];
+
+    if (this.bulkCustomList.trim()) {
+      const tokens = this.bulkCustomList
+        .split(/[\s,;]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      const seen = new Set<string>();
+      for (const token of tokens) {
+        const num = `${this.bulkPrefix.trim()}${token}`;
+        const key = num.toUpperCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          rawNumbers.push(num);
+          if (rawNumbers.length >= this.maxBulkRooms) break;
+        }
+      }
+    } else {
+      const start = Math.floor(Number(this.bulkStartNumber));
+      const end = Math.floor(Number(this.bulkEndNumber));
+      if (Number.isFinite(start) && Number.isFinite(end) && end >= start && start >= 0) {
+        const count = Math.min(end - start + 1, this.maxBulkRooms);
+        const prefix = this.bulkPrefix.trim();
+        for (let i = 0; i < count; i++) {
+          rawNumbers.push(`${prefix}${start + i}`);
+        }
+      }
+    }
+
+    return rawNumbers.map(roomNumber => ({
+      roomNumber,
+      isDuplicate: existingSet.has(roomNumber.toUpperCase()),
+    }));
+  }
+
+  get bulkNewRoomNumbers(): string[] {
+    return this.bulkPreviewItems.filter(i => !i.isDuplicate).map(i => i.roomNumber);
+  }
+
+  get bulkDuplicateCount(): number {
+    return this.bulkPreviewItems.filter(i => i.isDuplicate).length;
+  }
+
+  get isBulkRangeOverLimit(): boolean {
+    if (this.bulkCustomList.trim()) return false;
+    const start = Math.floor(Number(this.bulkStartNumber));
+    const end = Math.floor(Number(this.bulkEndNumber));
+    return Number.isFinite(start) && Number.isFinite(end) && end - start + 1 > this.maxBulkRooms;
   }
 
   closeRoomModal(): void {
@@ -537,10 +689,55 @@ export class RoomListComponent implements OnInit {
 
   saveRoom(): void {
     const hotelId = this.propertyService.currentHotelId();
-    if (!hotelId || !this.newRoomNumber?.trim() || !this.newRoomTypeId) return;
+    if (!hotelId || !this.newRoomTypeId) return;
 
-    this.isSavingRoom.set(true);
     const roomId = this.editingRoomId();
+
+    if (!roomId && this.addRoomMode() === 'bulk') {
+      const targetNumbers = this.bulkNewRoomNumbers;
+      if (targetNumbers.length === 0) return;
+
+      this.isSavingRoom.set(true);
+      const floor = Number(this.newRoomFloor);
+      const building = this.newRoomBuilding.trim() || undefined;
+      const description = this.newRoomDescription.trim() || undefined;
+
+      from(targetNumbers)
+        .pipe(
+          concatMap(roomNumber =>
+            this.roomService
+              .createPhysicalRoom({
+                hotelId,
+                roomNumber,
+                floor,
+                roomTypeId: this.newRoomTypeId,
+                building,
+                description,
+              })
+              .pipe(catchError(() => of(null))),
+          ),
+          toArray(),
+        )
+        .subscribe({
+          next: results => {
+            const createdRooms = results.filter((r): r is RoomDto => r !== null);
+            if (createdRooms.length > 0) {
+              this.rooms.update(list => [...list, ...createdRooms]);
+              this.loadData(hotelId);
+            }
+            this.isSavingRoom.set(false);
+            this.closeRoomModal();
+          },
+          error: () => {
+            this.isSavingRoom.set(false);
+            alert('Không thể tạo phòng hàng loạt');
+          },
+        });
+      return;
+    }
+
+    if (!this.newRoomNumber?.trim() || this.isSingleRoomNumberDuplicate) return;
+    this.isSavingRoom.set(true);
 
     if (roomId) {
       this.roomService
@@ -705,6 +902,18 @@ export class RoomListComponent implements OnInit {
   }
 
   // Emergency Closure
+  isRoomAlreadyEmergencyClosed(room: RoomDto): boolean {
+    if (room.operationalStatus === RoomOperationalStatus.OutOfService) {
+      return true;
+    }
+    return this.closures().some(
+      c =>
+        c.roomId === room.id &&
+        c.closureType === RoomClosureType.Emergency &&
+        c.status === RoomClosureStatus.Active,
+    );
+  }
+
   openEmergencyClosureModal(): void {
     const today = new Date();
     this.emergencyStartDate = today.toISOString().split('T')[0];
@@ -764,10 +973,16 @@ export class RoomListComponent implements OnInit {
           : undefined,
       })
       .subscribe({
-        next: () => {
+        next: createdClosures => {
           this.isSavingEmergencyClosure.set(false);
           this.closeEmergencyClosureModal();
           this.loadData(hotelId);
+
+          // Nếu phòng vừa đóng khẩn cấp có khách đang ở / booking bị ảnh hưởng → mở ngay modal điều phối phương án xử lý
+          const affectedClosure = (createdClosures || []).find(c => c.resolutions && c.resolutions.length > 0);
+          if (affectedClosure) {
+            this.openResolutionModal(affectedClosure);
+          }
         },
         error: err => {
           this.isSavingEmergencyClosure.set(false);
@@ -974,6 +1189,47 @@ export class RoomListComponent implements OnInit {
         return 'Manager:Housekeeping:Inspected';
       default:
         return '';
+    }
+  }
+
+  // ==================== CLOSURE DETAIL MODAL ====================
+  selectedClosureForDetail = signal<RoomClosureDto | null>(null);
+  expandedAmenityRoomTypeIds = signal<Set<string>>(new Set());
+
+  isRoomTypeAmenitiesExpanded(roomTypeId: string): boolean {
+    return this.expandedAmenityRoomTypeIds().has(roomTypeId);
+  }
+
+  toggleRoomTypeAmenities(roomTypeId: string): void {
+    const next = new Set(this.expandedAmenityRoomTypeIds());
+    if (next.has(roomTypeId)) {
+      next.delete(roomTypeId);
+    } else {
+      next.add(roomTypeId);
+    }
+    this.expandedAmenityRoomTypeIds.set(next);
+  }
+
+  openClosureDetailModal(closure: RoomClosureDto): void {
+    this.selectedClosureForDetail.set(closure);
+  }
+
+  closeClosureDetailModal(): void {
+    this.selectedClosureForDetail.set(null);
+  }
+
+  getResolutionTypeLabel(type?: AffectedBookingResolutionType): string {
+    switch (type) {
+      case AffectedBookingResolutionType.RoomChange:
+        return 'Đổi phòng tương đương';
+      case AffectedBookingResolutionType.RoomUpgrade:
+        return 'Nâng hạng phòng';
+      case AffectedBookingResolutionType.Refund:
+        return 'Hoàn tiền / Hủy đơn';
+      case AffectedBookingResolutionType.OtherResolution:
+        return 'Phương án khác';
+      default:
+        return 'Chưa xử lý';
     }
   }
 }

@@ -1,0 +1,96 @@
+<div class="bh-notif-bell position-relative">
+  <button
+    type="button"
+    class="btn btn-sm bh-notif-bell-btn position-relative"
+    [class.active]="isOpen()"
+    (click)="toggleDropdown()"
+    [attr.aria-label]="'::CustomerNotification:BellAriaLabel' | abpLocalization"
+    [attr.aria-expanded]="isOpen()"
+  >
+    <i class="fa-regular fa-bell"></i>
+    @if (unreadCount() > 0) {
+      <span class="bh-notif-badge">{{ badgeText }}</span>
+    }
+  </button>
+
+  @if (isOpen()) {
+    <div class="bh-notif-dropdown shadow-lg" role="menu">
+      <!-- Header -->
+      <div class="bh-notif-dropdown-header d-flex align-items-center justify-content-between">
+        <div class="d-flex align-items-center gap-2">
+          <span class="fw-semibold text-dark">{{ '::CustomerNotification:DropdownTitle' | abpLocalization }}</span>
+          @if (unreadCount() > 0) {
+            <span class="bh-notif-count-pill">
+              {{ '::CustomerNotification:UnreadCountLabel' | abpLocalization : unreadCount().toString() }}
+            </span>
+          }
+        </div>
+
+        @if (unreadCount() > 0) {
+          <button
+            type="button"
+            class="btn btn-link btn-sm p-0 bh-mark-all-btn"
+            [disabled]="isMarkingAll()"
+            (click)="markAllRead($event)"
+          >
+            <i class="fa-solid fa-check-double me-1"></i>
+            {{ '::CustomerNotification:MarkAllRead' | abpLocalization }}
+          </button>
+        }
+      </div>
+
+      <!-- Body -->
+      <div class="bh-notif-dropdown-body">
+        @if (isLoading() && items().length === 0) {
+          <div class="p-4 text-center text-muted small">
+            <span class="spinner-border spinner-border-sm me-2 text-danger" role="status"></span>
+            {{ '::Common:Loading' | abpLocalization }}
+          </div>
+        } @else if (items().length === 0) {
+          <div class="p-3">
+            <bh-empty-state
+              iconClass="fa-regular fa-bell-slash text-muted"
+              titleKey="::CustomerNotification:EmptyTitle"
+              descriptionKey="::CustomerNotification:EmptyDescription"
+            ></bh-empty-state>
+          </div>
+        } @else {
+          <div class="bh-notif-list">
+            @for (item of items(); track item.id) {
+              <button
+                type="button"
+                class="bh-notif-item w-100 text-start"
+                [class.unread]="!item.isRead"
+                [class.severity-critical]="item.severity === Severity.Critical"
+                [class.severity-warning]="item.severity === Severity.Warning"
+                (click)="onNotificationClick(item)"
+              >
+                <div class="bh-notif-item-icon">
+                  <i [class]="getCategoryIcon(item.category)"></i>
+                </div>
+                <div class="bh-notif-item-content">
+                  <div class="d-flex align-items-start justify-content-between gap-2">
+                    <span class="bh-notif-item-title">{{ item.title }}</span>
+                    @if (!item.isRead) {
+                      <span class="bh-unread-dot" aria-hidden="true"></span>
+                    }
+                  </div>
+                  <p class="bh-notif-item-msg mb-1">{{ item.message }}</p>
+                  <span class="bh-notif-item-time">{{ formatRelativeTime(item.creationTime) }}</span>
+                </div>
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Footer -->
+      <div class="bh-notif-dropdown-footer text-center">
+        <a routerLink="/notifications" class="bh-view-all-link" (click)="closeDropdown()">
+          {{ '::CustomerNotification:ViewAll' | abpLocalization }}
+          <i class="fa-solid fa-arrow-right ms-1 small"></i>
+        </a>
+      </div>
+    </div>
+  }
+</div>

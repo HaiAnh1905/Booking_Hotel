@@ -90,7 +90,7 @@ export interface BhToastMessage {
   type: ToastType;
   titleKey?: string;
   messageKey: string;
-  messageParams?: any[];
+  messageParams?: unknown[];
   durationMs: number;
   timestamp: Date;
 }

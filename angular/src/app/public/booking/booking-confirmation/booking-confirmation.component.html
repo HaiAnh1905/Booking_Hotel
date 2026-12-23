@@ -77,7 +77,7 @@
                 <div class="actual-checkin-chip mt-1">
                   <i class="bi bi-check-circle-fill"></i>
                   {{ '::CustomerBooking:ActualCheckInTimeLabel' | abpLocalization }}:
-                  <strong>{{ b.actualCheckInTime | date: 'dd/MM/yyyy HH:mm' }}</strong>
+                  <strong>{{ b.actualCheckInTime | bhDate:'datetime' }}</strong>
                 </div>
               }
             </div>
@@ -114,7 +114,7 @@
               <i class="bi bi-receipt-cutoff"></i>
               {{ '::CustomerBooking:BookedAtLabel' | abpLocalization }}
             </span>
-            <div class="booked-date-value">{{ b.creationTime | date: 'dd/MM/yyyy' }}</div>
+            <div class="booked-date-value">{{ b.creationTime | bhDate }}</div>
             <div class="booked-time-badge">
               <i class="bi bi-clock"></i>
               {{ b.creationTime | date: 'HH:mm' }}
@@ -143,12 +143,26 @@
                           | abpLocalization: ((b.outstandingAmount && b.outstandingAmount > 0 ? b.outstandingAmount : (b.expectedPaymentAmount > 0 ? b.expectedPaymentAmount : b.totalAmount)) | number: '1.0-0')!
                       }}
                     </div>
+                    @if (getPaymentRemainingSeconds(b); as confRemSec) {
+                      <div
+                        class="mt-2 badge rounded-pill px-3 py-2 small fw-semibold d-inline-flex align-items-center gap-1"
+                        [ngClass]="confRemSec <= 180 ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'"
+                      >
+                        <i class="bi bi-clock-history"></i>
+                        <span>{{ '::CustomerBooking:PaymentCountdownDetail' | abpLocalization: formatCountdown(confRemSec) }}</span>
+                      </div>
+                    } @else if (isPaymentExpired(b)) {
+                      <div class="mt-2 badge rounded-pill px-3 py-2 small fw-semibold bg-danger-subtle text-danger border border-danger-subtle d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-exclamation-octagon"></i>
+                        <span>{{ '::CustomerBooking:PaymentExpiredLabel' | abpLocalization }}</span>
+                      </div>
+                    }
                   </div>
                 </div>
                 <button
                   type="button"
                   class="btn btn-crimson rounded-pill px-4 fw-semibold"
-                  [disabled]="isInitiatingPayment()"
+                  [disabled]="isInitiatingPayment() || isPaymentExpired(b)"
                   (click)="payNow()"
                 >
                   <i class="bi bi-wallet2 me-2"></i>
@@ -325,7 +339,7 @@
                           <span class="badge bg-dark ms-1">+{{ ext.addedNights }}</span>
                         </div>
                         <div class="small text-muted">
-                          {{ ext.ratePlanNameSnapshot }} · {{ ext.creationTime | date: 'dd/MM/yyyy HH:mm' }}
+                          {{ ext.ratePlanNameSnapshot }} · {{ ext.creationTime | bhDate:'datetime' }}
                         </div>
                       </div>
                       <div class="fw-bold text-crimson">+{{ ext.additionalAmount | number: '1.0-0' }} ₫</div>
@@ -353,7 +367,7 @@
                           <span class="small text-secondary">{{ getPaymentMethodKey(tx.method) | abpLocalization }}</span>
                         </div>
                         @if (tx.paidAt) {
-                          <div class="small text-muted">{{ tx.paidAt | date: 'dd/MM/yyyy HH:mm' }}</div>
+                          <div class="small text-muted">{{ tx.paidAt | bhDate:'datetime' }}</div>
                         }
                       </div>
                       <div class="text-end">
@@ -411,6 +425,37 @@
                   </div>
                 }
 
+                @if (((b.discountAmount ?? 0) > 0 && b.promotionCode) || ((b.platformDiscountAmount ?? 0) > 0 && b.platformPromotionCode)) {
+                  <div class="fin-row">
+                    <span class="fin-label">{{ '::CustomerBooking:PromoOriginalPrice' | abpLocalization }}</span>
+                    <span class="fin-value text-muted text-decoration-line-through tabular-nums">
+                      {{ (b.originalTotalAmount || b.totalAmount) | number: '1.0-0' }} ₫
+                    </span>
+                  </div>
+                  @if ((b.discountAmount ?? 0) > 0 && b.promotionCode) {
+                    <div class="fin-row">
+                      <span class="fin-label text-success fw-semibold">
+                        <i class="bi bi-ticket-perforated-fill me-1"></i>
+                        {{ '::CustomerBooking:HotelDiscountLabel' | abpLocalization: b.promotionCode }}
+                      </span>
+                      <span class="fin-value text-success fw-semibold tabular-nums">
+                        -{{ b.discountAmount | number: '1.0-0' }} ₫
+                      </span>
+                    </div>
+                  }
+                  @if ((b.platformDiscountAmount ?? 0) > 0 && b.platformPromotionCode) {
+                    <div class="fin-row">
+                      <span class="fin-label text-success fw-semibold">
+                        <i class="bi bi-stars me-1"></i>
+                        {{ '::CustomerBooking:PlatformDiscountLabel' | abpLocalization: b.platformPromotionCode }}
+                      </span>
+                      <span class="fin-value text-success fw-semibold tabular-nums">
+                        -{{ b.platformDiscountAmount | number: '1.0-0' }} ₫
+                      </span>
+                    </div>
+                  }
+                }
+
                 <div class="fin-total-row">
                   <span class="fin-total-label">{{ '::PublicDiscovery:TotalPayableLabel' | abpLocalization }}</span>
                   <span class="fin-total-amount tabular-nums">{{ b.totalAmount | number: '1.0-0' }} ₫</span>
@@ -437,7 +482,7 @@
                   <button
                     type="button"
                     class="btn btn-crimson rounded-pill py-2 fw-semibold w-100"
-                    [disabled]="isInitiatingPayment()"
+                    [disabled]="isInitiatingPayment() || isPaymentExpired(b)"
                     (click)="payNow()"
                   >
                     <i class="bi bi-wallet2 me-2"></i>

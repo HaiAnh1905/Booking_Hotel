@@ -68,8 +68,8 @@ export class ChangePasswordComponent implements OnInit {
         this.isSuccess = true;
         if (res.accessToken) {
           this.oAuthStorage.setItem('access_token', res.accessToken);
-          if (typeof localStorage !== 'undefined') {
-            localStorage.setItem('access_token', res.accessToken);
+          if (res.expiresIn) {
+            this.oAuthStorage.setItem('expires_at', '' + (Date.now() + res.expiresIn * 1000));
           }
         }
         this.cdr.detectChanges();

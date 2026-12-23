@@ -50,9 +50,40 @@
       }
     }
 
+    .bh-header-wishlist-btn {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #334155;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      font-size: 0.98rem;
+      transition: all 0.15s ease;
+
+      &:hover,
+      &.active {
+        border-color: #990000;
+        background: #fff5f5;
+        color: #990000;
+      }
+    }
+
     .user-avatar-btn {
       border-radius: var(--bh-radius-full);
       padding: 0.35rem 0.85rem;
+
+      .header-avatar-img {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 1.5px solid #990000;
+      }
     }
 
     .user-dropdown-menu {
@@ -64,6 +95,81 @@
       border-radius: var(--bh-radius-md);
       border: 1px solid rgba(0, 0, 0, 0.08);
       z-index: 1070;
+    }
+  }
+
+  .bh-customer-breadcrumb-bar {
+    background: #ffffff;
+    border-bottom: 1px solid #e5e7eb;
+    padding: 10px 0;
+
+    .bh-breadcrumb-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .bh-breadcrumb-back-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      border: 1px solid #d1d5db;
+      background: #ffffff;
+      color: #374151;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.78rem;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.15s ease;
+
+      &:hover {
+        border-color: #990000;
+        color: #990000;
+        background: #fff5f5;
+      }
+    }
+
+    .bh-breadcrumb-divider {
+      width: 1px;
+      height: 16px;
+      background: #e5e7eb;
+      flex-shrink: 0;
+    }
+
+    .bh-breadcrumb-nav {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+
+    .bh-breadcrumb-link {
+      display: inline-flex;
+      align-items: center;
+      color: #6b7280;
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 0.15s ease;
+
+      &:hover {
+        color: #990000;
+      }
+    }
+
+    .bh-breadcrumb-sep {
+      font-size: 0.65rem;
+      color: #9ca3af;
+    }
+
+    .bh-breadcrumb-current {
+      color: #111111;
+      font-weight: 700;
     }
   }
 

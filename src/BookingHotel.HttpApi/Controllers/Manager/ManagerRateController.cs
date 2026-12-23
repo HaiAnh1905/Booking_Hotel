@@ -97,4 +97,38 @@ public class ManagerRateController : BookingHotelController, IManagerRateAppServ
     {
         return _rateAppService.GetPricingAuditLogsAsync(input);
     }
+
+    // RM-030: Room Type × Rate Plan Mapping Matrix Management
+    [HttpGet("mappings")]
+    public Task<RatePlanMappingMatrixDto> GetRatePlanMappingMatrixAsync([FromQuery] Guid hotelId)
+    {
+        return _rateAppService.GetRatePlanMappingMatrixAsync(hotelId);
+    }
+
+    [HttpPut("mappings/cell")]
+    public Task<RatePlanMappingCellDto> UpsertRatePlanMappingCellAsync([FromBody] UpsertRatePlanMappingCellDto input)
+    {
+        return _rateAppService.UpsertRatePlanMappingCellAsync(input);
+    }
+
+    [HttpDelete("mappings/cell")]
+    public Task DeleteRatePlanMappingCellAsync(
+        [FromQuery] Guid hotelId,
+        [FromQuery] Guid roomTypeId,
+        [FromQuery] Guid ratePlanId)
+    {
+        return _rateAppService.DeleteRatePlanMappingCellAsync(hotelId, roomTypeId, ratePlanId);
+    }
+
+    [HttpPost("mappings/bulk-upsert")]
+    public Task<BulkUpsertRatePlanMappingsResultDto> BulkUpsertRatePlanMappingsAsync([FromBody] BulkUpsertRatePlanMappingsDto input)
+    {
+        return _rateAppService.BulkUpsertRatePlanMappingsAsync(input);
+    }
+
+    [HttpPost("mappings/bulk-toggle")]
+    public Task<int> BulkToggleRatePlanMappingsAsync([FromBody] BulkToggleRatePlanMappingsDto input)
+    {
+        return _rateAppService.BulkToggleRatePlanMappingsAsync(input);
+    }
 }

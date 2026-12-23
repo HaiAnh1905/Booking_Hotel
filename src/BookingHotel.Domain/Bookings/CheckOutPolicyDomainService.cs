@@ -126,18 +126,39 @@ public class CheckOutPolicyDomainService : DomainService
 
     public static HotelCheckOutPolicy ResolveHotelPolicy(Hotel hotel)
     {
+        var std = NormalizeTimeOfDay(hotel.StandardCheckOutTime);
+        var latest = NormalizeTimeOfDay(hotel.LatestAllowedCheckOutTime);
         var tiers = DeserializeTiers(hotel.LateCheckOutTiersJson);
-        if (hotel.AllowLateCheckOut && tiers.Count == 0)
+
+        if (hotel.AllowLateCheckOut)
         {
-            return BuildDefaultPolicy(hotel.StandardCheckOutTime);
+            if (tiers.Count == 0 || latest <= std)
+            {
+                return BuildDefaultPolicy(std);
+            }
+
+            // Re-align legacy/backfilled or post-StandardCheckOutTime-edit tiers so they stay valid
+            var ordered = tiers.OrderBy(t => t.FromTime).ToList();
+            if (ordered[0].FromTime != std || ordered[^1].ToTime != latest)
+            {
+                var filtered = ordered.Where(t => t.ToTime > std && t.FromTime < latest).ToList();
+                if (filtered.Count == 0)
+                {
+                    return BuildDefaultPolicy(std);
+                }
+
+                filtered[0] = filtered[0] with { FromTime = std };
+                filtered[^1] = filtered[^1] with { ToTime = latest };
+                tiers = filtered;
+            }
         }
 
         return new HotelCheckOutPolicy(
-            StandardCheckOutTime: NormalizeTimeOfDay(hotel.StandardCheckOutTime),
+            StandardCheckOutTime: std,
             CheckOutGraceMinutes: Math.Clamp(hotel.CheckOutGraceMinutes, MinGraceMinutes, MaxGraceMinutes),
             CheckOutAlertLeadMinutes: Math.Clamp(hotel.CheckOutAlertLeadMinutes, MinAlertLeadMinutes, MaxAlertLeadMinutes),
             AllowLateCheckOut: hotel.AllowLateCheckOut,
-            LatestAllowedCheckOutTime: NormalizeTimeOfDay(hotel.LatestAllowedCheckOutTime),
+            LatestAllowedCheckOutTime: latest,
             LateCheckOutTiers: tiers,
             EarlyCheckOutPenaltyType: hotel.EarlyCheckOutPenaltyType,
             EarlyCheckOutPenaltyValue: hotel.EarlyCheckOutPenaltyType == EarlyCheckOutPenaltyType.PercentageOfUnusedNights

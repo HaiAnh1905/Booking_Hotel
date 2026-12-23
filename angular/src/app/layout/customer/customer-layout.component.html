@@ -3,7 +3,7 @@
   <header
     #headerContainer
     class="bh-customer-header"
-    [class.has-open-menu]="isUserMenuOpen() || isMobileMenuOpen() || isLangMenuOpen()"
+    [class.has-open-menu]="isUserMenuOpen() || isMobileMenuOpen() || isLangMenuOpen() || isNotifMenuOpen()"
   >
     <div class="container-fluid px-lg-5 d-flex align-items-center justify-content-between h-100">
       <!-- Brand Logo -->
@@ -20,12 +20,40 @@
         <a routerLink="/hotels" routerLinkActive="active" class="bh-nav-link">
           {{ '::Menu:Hotels' | abpLocalization }}
         </a>
+        <a routerLink="/deals" routerLinkActive="active" class="bh-nav-link">
+          <i class="bi bi-ticket-perforated-fill text-danger me-1"></i>
+          {{ '::Customer:NavDeals' | abpLocalization }}
+        </a>
       </nav>
 
       <!-- Right Action Controls -->
       <div class="d-flex align-items-center gap-3">
+        <!-- Wishlist Quick Icon (RM-037) -->
+        <a
+          routerLink="/wishlist"
+          routerLinkActive="active"
+          class="bh-header-wishlist-btn"
+          [title]="'::Menu:Wishlist' | abpLocalization"
+          [attr.aria-label]="'::Menu:Wishlist' | abpLocalization"
+        >
+          <i class="bi" [ngClass]="wishlist.count() > 0 ? 'bi-heart-fill' : 'bi-heart'"></i>
+        </a>
+
         <!-- Language Switcher Dropdown -->
         <bh-language-switcher (openChange)="onLangMenuOpenChange($event)"></bh-language-switcher>
+
+        <!-- Role-Based Notification Bell (FR-001) -->
+        @if (isCustomerRoleOnly) {
+          <bh-customer-notifications-bell (openChange)="onNotifMenuOpenChange($event)"></bh-customer-notifications-bell>
+        } @else if (isReceptionist && receptionistHotelId()) {
+          <bh-frontdesk-stay-alerts-bell [hotelId]="receptionistHotelId()"></bh-frontdesk-stay-alerts-bell>
+          <bh-role-notification-bell
+            [targetRole]="StaffNotificationTargetRole.Receptionist"
+            [hotelId]="receptionistHotelId()"
+            listRoute="/frontdesk/notifications"
+            themeVariant="frontdesk"
+          ></bh-role-notification-bell>
+        }
 
         <!-- Auth Actions / User Menu -->
         @if (!isAuthenticated) {
@@ -42,7 +70,11 @@
               class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-2 user-avatar-btn"
               (click)="toggleUserMenu()"
             >
-              <i class="fa-solid fa-circle-user fa-lg text-secondary"></i>
+              @if (userAvatarUrl) {
+                <img [src]="userAvatarUrl" [alt]="userDisplayName" class="header-avatar-img" />
+              } @else {
+                <i class="fa-solid fa-circle-user fa-lg text-secondary"></i>
+              }
               <span class="d-none d-sm-inline fw-semibold">{{ userDisplayName || ('::Menu:Profile' | abpLocalization) }}</span>
               <i class="fa-solid fa-chevron-down small"></i>
             </button>
@@ -52,14 +84,39 @@
                 @if (userDisplayName) {
                   <div class="px-3 py-2 border-bottom">
                     <p class="mb-0 small fw-bold text-dark text-truncate">{{ userDisplayName }}</p>
-                    <p class="mb-0 text-muted small text-truncate" style="font-size: 0.75rem;">{{ currentUser?.email || '' }}</p>
+                    <p class="mb-0 text-muted small text-truncate" style="font-size: 0.75rem;">{{ userEmail }}</p>
                   </div>
                 }
 
-                <a routerLink="/my-bookings" class="dropdown-item py-2" (click)="isUserMenuOpen.set(false)">
-                  <i class="fa-solid fa-suitcase-rolling me-2 text-danger"></i>
-                  {{ '::Menu:MyBookings' | abpLocalization }}
+                <a routerLink="/profile" class="dropdown-item py-2" (click)="isUserMenuOpen.set(false)">
+                  <i class="fa-regular fa-id-badge me-2 text-danger"></i>
+                  {{ 'Profile:MenuLink' | abpLocalization }}
                 </a>
+                @if (isCustomerRoleOnly) {
+                  <a routerLink="/my-bookings" class="dropdown-item py-2" (click)="isUserMenuOpen.set(false)">
+                    <i class="fa-solid fa-suitcase-rolling me-2 text-danger"></i>
+                    {{ '::Menu:MyBookings' | abpLocalization }}
+                  </a>
+                  <a
+                    routerLink="/deals"
+                    [queryParams]="{ tab: 'wallet' }"
+                    class="dropdown-item py-2"
+                    (click)="isUserMenuOpen.set(false)"
+                  >
+                    <i class="bi bi-ticket-perforated-fill me-2 text-danger"></i>
+                    {{ '::Customer:MenuMyVouchers' | abpLocalization }}
+                  </a>
+                }
+                <a routerLink="/wishlist" class="dropdown-item py-2" (click)="isUserMenuOpen.set(false)">
+                  <i class="bi bi-heart-fill me-2 text-danger"></i>
+                  {{ '::Menu:Wishlist' | abpLocalization }}
+                </a>
+                @if (isCustomerRoleOnly) {
+                  <a routerLink="/notifications" class="dropdown-item py-2" (click)="isUserMenuOpen.set(false)">
+                    <i class="fa-regular fa-bell me-2 text-danger"></i>
+                    {{ '::Menu:Notifications' | abpLocalization }}
+                  </a>
+                }
                 <div class="dropdown-divider"></div>
 
                 <!-- CHỈ hiển thị khi người dùng đăng nhập vào KHÔNG PHẢI là Customer (có vai trò Quản lý / Nhân sự) -->
@@ -102,9 +159,33 @@
           <a routerLink="/hotels" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
             <i class="fa-solid fa-hotel me-2"></i> {{ '::Menu:Hotels' | abpLocalization }}
           </a>
+          <a routerLink="/deals" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
+            <i class="bi bi-ticket-perforated-fill me-2 text-danger"></i> {{ '::Customer:NavDeals' | abpLocalization }}
+          </a>
+          <a routerLink="/wishlist" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
+            <i class="bi bi-heart-fill me-2 text-danger"></i> {{ '::Menu:Wishlist' | abpLocalization }}
+          </a>
           @if (isAuthenticated) {
-            <a routerLink="/my-bookings" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
-              <i class="fa-solid fa-suitcase-rolling me-2 text-danger"></i> {{ '::Menu:MyBookings' | abpLocalization }}
+            <a routerLink="/profile" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
+              <i class="fa-regular fa-id-badge me-2 text-danger"></i> {{ 'Profile:MenuLink' | abpLocalization }}
+            </a>
+            @if (isCustomerRoleOnly) {
+              <a routerLink="/my-bookings" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
+                <i class="fa-solid fa-suitcase-rolling me-2 text-danger"></i> {{ '::Menu:MyBookings' | abpLocalization }}
+              </a>
+              <a
+                routerLink="/deals"
+                [queryParams]="{ tab: 'wallet' }"
+                class="nav-link py-2"
+                (click)="isMobileMenuOpen.set(false)"
+              >
+                <i class="bi bi-ticket-perforated-fill me-2 text-danger"></i> {{ '::Customer:MenuMyVouchers' | abpLocalization }}
+              </a>
+            }
+          }
+          @if (isCustomerRoleOnly) {
+            <a routerLink="/notifications" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
+              <i class="fa-regular fa-bell me-2 text-danger"></i> {{ '::Menu:Notifications' | abpLocalization }}
             </a>
           }
           @if (isAuthenticated && hasManagementRole) {
@@ -122,6 +203,49 @@
       </div>
     }
   </header>
+
+  <!-- Customer Breadcrumb Bar (hidden on Home) -->
+  @if (breadcrumbs().length > 0) {
+    <div class="bh-customer-breadcrumb-bar">
+      <div class="bh-breadcrumb-inner">
+        <button
+          type="button"
+          class="bh-breadcrumb-back-btn"
+          (click)="goBack()"
+          [title]="'Common:Back' | abpLocalization"
+          aria-label="Go back"
+        >
+          <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+        </button>
+
+        <span class="bh-breadcrumb-divider" aria-hidden="true"></span>
+
+        <nav aria-label="breadcrumb" class="bh-breadcrumb-nav">
+          @for (item of breadcrumbs(); track item.labelKey; let isLast = $last) {
+            @if (!$first) {
+              <i class="fa-solid fa-chevron-right bh-breadcrumb-sep" aria-hidden="true"></i>
+            }
+            @if (!isLast && item.route) {
+              <a [routerLink]="item.route" class="bh-breadcrumb-link">
+                @if (item.isHome) {
+                  <i class="fa-solid fa-house me-1" aria-hidden="true"></i>
+                }
+                <span>{{ item.labelKey | abpLocalization }}</span>
+              </a>
+            } @else {
+              <span class="bh-breadcrumb-current" aria-current="page">
+                {{
+                  item.useDynamicTitle && dynamicBreadcrumbTitle()
+                    ? dynamicBreadcrumbTitle()
+                    : (item.labelKey | abpLocalization)
+                }}
+              </span>
+            }
+          }
+        </nav>
+      </div>
+    </div>
+  }
 
   <!-- Main Viewport Router Outlet -->
   <main class="bh-customer-main">

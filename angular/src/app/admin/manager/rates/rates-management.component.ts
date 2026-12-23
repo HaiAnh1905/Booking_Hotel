@@ -10,6 +10,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { PropertyContextService } from '../../services/property-context.service';
+import { bindRealtimeRefresh } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import { ManagerRoomService, RoomTypeDto } from '../../services/manager/manager-room.service';
 import {
   DailyPricingCellDto,
@@ -33,11 +35,17 @@ import { DayPricingDetailModalComponent } from './components/day-pricing-detail-
 import { BulkPriceAdjustmentComponent } from './components/bulk-price-adjustment/bulk-price-adjustment.component';
 import { EditOverrideModalComponent } from './components/edit-override-modal/edit-override-modal.component';
 import { PricingAuditLogDrawerComponent } from './components/pricing-audit-log-drawer/pricing-audit-log-drawer.component';
+import {
+  OpenCalendarForMappingEvent,
+  RatePlanMappingMatrixComponent,
+} from './components/rate-plan-mapping-matrix/rate-plan-mapping-matrix.component';
 
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'bh-rates-management',
   standalone: true,
   imports: [
+    BhDatePipe,
     CommonModule,
     FormsModule,
     LocalizationPipe,
@@ -49,6 +57,7 @@ import { PricingAuditLogDrawerComponent } from './components/pricing-audit-log-d
     BulkPriceAdjustmentComponent,
     EditOverrideModalComponent,
     PricingAuditLogDrawerComponent,
+    RatePlanMappingMatrixComponent,
   ],
   templateUrl: './rates-management.component.html',
   styleUrls: ['./rates-management.component.scss'],
@@ -63,6 +72,9 @@ export class RatesManagementComponent {
   private readonly localization = inject(LocalizationService);
 
   readonly PriceAdjustmentType = PriceAdjustmentType;
+
+  // RM-030 (Q1): 2-tab workspace — Mapping Matrix & Daily Pricing Calendar
+  readonly activeTab = signal<'mappings' | 'calendar'>('mappings');
 
   readonly roomTypes = signal<RoomTypeDto[]>([]);
   readonly selectedRoomTypeId = signal<string>('');
@@ -91,7 +103,9 @@ export class RatesManagementComponent {
 
   readonly auditDrawerOpen = signal<boolean>(false);
 
-  readonly ratePlans = computed<RoomRatePlanItemDto[]>(() => this.pricingContext()?.ratePlans ?? []);
+  readonly ratePlans = computed<RoomRatePlanItemDto[]>(
+    () => this.pricingContext()?.ratePlans ?? [],
+  );
 
   readonly selectedRatePlan = computed<RoomRatePlanItemDto | null>(() => {
     const id = this.selectedRatePlanId();
@@ -122,6 +136,25 @@ export class RatesManagementComponent {
   });
 
   constructor() {
+    bindRealtimeRefresh(
+      [RealtimeModules.Pricing],
+      () => {
+        const hotelId = this.propertyService.currentHotelId();
+        const roomTypeId = this.selectedRoomTypeId();
+        const ratePlanId = this.selectedRatePlanId();
+        if (
+          hotelId &&
+          roomTypeId &&
+          ratePlanId &&
+          !this.editBasePriceModalOpen() &&
+          !this.dayDetailModalOpen() &&
+          !this.overrideModalOpen()
+        ) {
+          this.loadCalendarAndOverrides(hotelId, roomTypeId, ratePlanId);
+        }
+      },
+      350,
+    );
     effect(() => {
       const hotelId = this.propertyService.currentHotelId();
       this.resetWorkspaceState();
@@ -161,6 +194,23 @@ export class RatesManagementComponent {
         this.isLoadingContext.set(false);
       },
     });
+  }
+
+  openCalendarForMapping(evt: OpenCalendarForMappingEvent): void {
+    const hotelId = this.propertyService.currentHotelId();
+    this.activeTab.set('calendar');
+    if (!hotelId) return;
+    this.selectedRoomTypeId.set(evt.roomTypeId);
+    this.selectedRatePlanId.set(evt.ratePlanId);
+    this.loadPricingContext(hotelId, evt.roomTypeId, false);
+  }
+
+  onMappingMatrixChanged(): void {
+    const hotelId = this.propertyService.currentHotelId();
+    const rtId = this.selectedRoomTypeId();
+    if (hotelId && rtId) {
+      this.loadPricingContext(hotelId, rtId, false);
+    }
   }
 
   onRoomTypeChange(roomTypeId: string): void {
@@ -212,11 +262,23 @@ export class RatesManagementComponent {
   }
 
   loadCalendarAndOverrides(hotelId: string, roomTypeId: string, ratePlanId: string): void {
-    this.loadMonthlyCalendar(hotelId, roomTypeId, ratePlanId, this.currentYear(), this.currentMonth());
+    this.loadMonthlyCalendar(
+      hotelId,
+      roomTypeId,
+      ratePlanId,
+      this.currentYear(),
+      this.currentMonth(),
+    );
     this.loadOverrides(hotelId, roomTypeId, ratePlanId);
   }
 
-  loadMonthlyCalendar(hotelId: string, roomTypeId: string, ratePlanId: string, year: number, month: number): void {
+  loadMonthlyCalendar(
+    hotelId: string,
+    roomTypeId: string,
+    ratePlanId: string,
+    year: number,
+    month: number,
+  ): void {
     this.isLoadingCalendar.set(true);
     this.rateService.getMonthlyCalendar(hotelId, roomTypeId, ratePlanId, year, month).subscribe({
       next: cal => {
@@ -264,10 +326,14 @@ export class RatesManagementComponent {
 
     const confirmed = await this.confirmService.confirm({
       title: this.localization.instant(
-        targetActive ? 'Manager:Rates:ToggleConfirmActivateTitle' : 'Manager:Rates:ToggleConfirmDeactivateTitle'
+        targetActive
+          ? 'Manager:Rates:ToggleConfirmActivateTitle'
+          : 'Manager:Rates:ToggleConfirmDeactivateTitle',
       ),
       message: this.localization.instant(
-        targetActive ? 'Manager:Rates:ToggleConfirmActivateMsg' : 'Manager:Rates:ToggleConfirmDeactivateMsg'
+        targetActive
+          ? 'Manager:Rates:ToggleConfirmActivateMsg'
+          : 'Manager:Rates:ToggleConfirmDeactivateMsg',
       ),
       confirmText: this.localization.instant('Common:Confirm'),
       cancelText: this.localization.instant('Common:Cancel'),
@@ -344,7 +410,9 @@ export class RatesManagementComponent {
     const confirmed = await this.confirmService.confirm({
       title: this.localization.instant('Manager:Rates:DeleteOverrideTitle'),
       message: this.localization.instant(
-        item.isStraddlingToday ? 'Manager:Rates:StraddlingTodayNotice' : 'Manager:Rates:DeleteOverrideMsg'
+        item.isStraddlingToday
+          ? 'Manager:Rates:StraddlingTodayNotice'
+          : 'Manager:Rates:DeleteOverrideMsg',
       ),
       confirmText: this.localization.instant('Common:Delete'),
       cancelText: this.localization.instant('Common:Cancel'),

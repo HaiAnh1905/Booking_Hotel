@@ -4,8 +4,10 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using BookingHotel.Bookings;
+using BookingHotel.Hotels;
 using BookingHotel.Identity;
 using BookingHotel.Manager.Rooms.Jobs;
+using BookingHotel.Notifications;
 using BookingHotel.Permissions;
 using BookingHotel.Rooms;
 using Microsoft.AspNetCore.Authorization;
@@ -27,6 +29,8 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
     private readonly IRepository<AffectedBookingResolution, Guid> _resolutionRepository;
     private readonly IRepository<IdentityUser, Guid> _userRepository;
     private readonly IBackgroundJobManager _backgroundJobManager;
+    private readonly IRepository<Hotel, Guid>? _hotelRepository;
+    private readonly ICustomerNotificationPublisher? _notificationPublisher;
 
     public ManagerRoomAppService(
         IRepository<UserHotelAssignment, Guid> userHotelAssignmentRepository,
@@ -37,7 +41,9 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
         IRepository<RoomClosure, Guid> closureRepository,
         IRepository<AffectedBookingResolution, Guid> resolutionRepository,
         IRepository<IdentityUser, Guid> userRepository,
-        IBackgroundJobManager backgroundJobManager)
+        IBackgroundJobManager backgroundJobManager,
+        IRepository<Hotel, Guid>? hotelRepository = null,
+        ICustomerNotificationPublisher? notificationPublisher = null)
         : base(userHotelAssignmentRepository)
     {
         _roomTypeRepository = roomTypeRepository;
@@ -48,6 +54,8 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
         _resolutionRepository = resolutionRepository;
         _userRepository = userRepository;
         _backgroundJobManager = backgroundJobManager;
+        _hotelRepository = hotelRepository;
+        _notificationPublisher = notificationPublisher;
     }
 
     #region Room Types (Loại Phòng)
@@ -59,6 +67,21 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
         var roomTypes = await _roomTypeRepository.GetListAsync(rt => rt.HotelId == hotelId);
         var rooms = await _roomRepository.GetListAsync(r => r.HotelId == hotelId);
 
+        // RM-031: Thống kê số gói giá đã liên kết & đang mở bán theo từng hạng phòng (resolve qua LazyServiceProvider để giữ nguyên constructor).
+        var hotelRatePlanRepo = LazyServiceProvider?.LazyGetService<IRepository<HotelRatePlan, Guid>>();
+        var ratePlanRepo = LazyServiceProvider?.LazyGetService<IRepository<RatePlan, Guid>>();
+        var mappingsByRoomType = new Dictionary<Guid, List<HotelRatePlan>>();
+        if (hotelRatePlanRepo != null && ratePlanRepo != null)
+        {
+            var validRatePlanIds = new HashSet<Guid>(
+                (await ratePlanRepo.GetListAsync()).Select(rp => rp.Id));
+            var hotelMappings = await hotelRatePlanRepo.GetListAsync(hp => hp.HotelId == hotelId);
+            mappingsByRoomType = hotelMappings
+                .Where(hp => validRatePlanIds.Contains(hp.RatePlanId))
+                .GroupBy(hp => hp.RoomTypeId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+        }
+
         var result = new List<RoomTypeDto>();
         foreach (var rt in roomTypes)
         {
@@ -68,6 +91,10 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                 try { amenities = JsonSerializer.Deserialize<List<string>>(rt.AmenitiesJson) ?? new(); }
                 catch { }
             }
+
+            var rtMappings = mappingsByRoomType.GetValueOrDefault(rt.Id);
+            var linkedCount = rtMappings?.Count ?? 0;
+            var activeCount = rtMappings?.Count(m => m.IsActive) ?? 0;
 
             result.Add(new RoomTypeDto
             {
@@ -80,7 +107,9 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                 BasePrice = rt.BasePrice,
                 SizeSquareMeters = rt.SizeSquareMeters,
                 Amenities = amenities,
-                TotalRoomCount = rooms.Count(r => r.RoomTypeId == rt.Id)
+                TotalRoomCount = rooms.Count(r => r.RoomTypeId == rt.Id),
+                LinkedRatePlansCount = linkedCount,
+                ActiveRatePlansCount = activeCount
             });
         }
 
@@ -371,6 +400,11 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
             throw new BusinessException("BookingHotel:CrossHotelOperationForbidden");
         }
 
+        if (room.OccupancyStatus == RoomOccupancyStatus.Occupied)
+        {
+            throw new UserFriendlyException("Không thể chỉnh sửa thông tin phòng khi đang có khách lưu trú.");
+        }
+
         var exists = await _roomRepository.AnyAsync(r => r.HotelId == input.HotelId && r.RoomNumber == input.RoomNumber && r.Id != id);
         if (exists)
         {
@@ -583,6 +617,7 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
 
         room.OperationalStatus = input.TargetStatus;
         await _roomRepository.UpdateAsync(room);
+        await PublishHotelRealtimeAsync(room.HotelId, BookingHotel.Realtime.RealtimeEventType.RoomStatusChanged, BookingHotel.Realtime.RealtimeModules.Rooms, room.Id, input.TargetStatus.ToString());
 
         var roomType = await _roomTypeRepository.FindAsync(room.RoomTypeId);
 
@@ -622,6 +657,7 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
 
         room.HousekeepingStatus = input.TargetStatus;
         await _roomRepository.UpdateAsync(room);
+        await PublishHotelRealtimeAsync(room.HotelId, BookingHotel.Realtime.RealtimeEventType.RoomStatusChanged, BookingHotel.Realtime.RealtimeModules.Rooms, room.Id, input.TargetStatus.ToString());
 
         var roomType = await _roomTypeRepository.FindAsync(room.RoomTypeId);
 
@@ -759,6 +795,11 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
             });
         }
 
+        if (result.Count > 0)
+        {
+            await PublishHotelRealtimeAsync(input.HotelId, BookingHotel.Realtime.RealtimeEventType.RoomClosureChanged, BookingHotel.Realtime.RealtimeModules.Rooms, null, "PlannedClosureCreated");
+        }
+
         return result;
     }
 
@@ -807,6 +848,12 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                 a.FromDate < endThreshold &&
                 a.ToDate > input.StartDate);
 
+            var affectedBookingIds = affectedAssignments.Select(a => a.BookingId).Distinct().ToList();
+            var affectedBookings = affectedBookingIds.Count > 0
+                ? await _bookingRepository.GetListAsync(b => affectedBookingIds.Contains(b.Id))
+                : new List<Booking>();
+            var resolutionDtos = new List<AffectedBookingResolutionDto>();
+
             foreach (var a in affectedAssignments)
             {
                 var resolution = new AffectedBookingResolution(
@@ -817,6 +864,19 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                 );
                 await _resolutionRepository.InsertAsync(resolution);
                 allAffectedBookingIds.Add(a.BookingId);
+
+                var b = affectedBookings.FirstOrDefault(x => x.Id == a.BookingId);
+                resolutionDtos.Add(new AffectedBookingResolutionDto
+                {
+                    Id = resolution.Id,
+                    RoomClosureId = closure.Id,
+                    BookingId = a.BookingId,
+                    BookingCode = b?.BookingCode ?? string.Empty,
+                    CustomerName = b?.GuestFullName ?? string.Empty,
+                    CustomerEmail = b?.GuestEmail ?? string.Empty,
+                    RoomNumber = room.RoomNumber,
+                    IsCustomerNotified = false
+                });
             }
 
             // Kích hoạt gửi email cảnh báo khách hàng qua Background Job bất đồng bộ
@@ -830,6 +890,30 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                     Reason = input.Reason,
                     IncidentDescription = input.IncidentDescription
                 });
+
+                // Thông báo khẩn tới Lễ tân để hỗ trợ khách đang ở / sắp đến (RM-028)
+                var staffPublisher = LazyServiceProvider?.LazyGetService<IStaffNotificationPublisher>();
+                if (staffPublisher != null)
+                {
+                    await staffPublisher.PublishAsync(new StaffNotificationPublishRequest
+                    {
+                        TargetRole = StaffNotificationTargetRole.Receptionist,
+                        TenantId = CurrentTenant.Id,
+                        HotelId = input.HotelId,
+                        ActorUserId = CurrentUser.Id,
+                        Category = StaffNotificationCategory.RoomAndStay,
+                        EventType = StaffNotificationEventType.RoomClosureBookingImpact,
+                        Severity = StaffNotificationSeverity.Urgent,
+                        Parameters = new Dictionary<string, string?>
+                        {
+                            ["roomNumber"] = room.RoomNumber,
+                            ["reason"] = input.Reason,
+                            ["affectedCount"] = affectedAssignments.Count.ToString()
+                        },
+                        ActionUrl = "/frontdesk/room-timeline",
+                        RelatedEntityId = closure.Id
+                    });
+                }
             }
 
             result.Add(new RoomClosureDto
@@ -844,8 +928,14 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                 StartDate = closure.StartDate,
                 EstimatedRecoveryTime = closure.EstimatedRecoveryTime,
                 Status = closure.Status,
-                CreationTime = Clock.Now
+                CreationTime = Clock.Now,
+                Resolutions = resolutionDtos
             });
+        }
+
+        if (result.Count > 0)
+        {
+            await PublishHotelRealtimeAsync(input.HotelId, BookingHotel.Realtime.RealtimeEventType.RoomClosureChanged, BookingHotel.Realtime.RealtimeModules.Rooms, null, "EmergencyClosureCreated");
         }
 
         return result;
@@ -941,19 +1031,122 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
         resolution.ResolvedBy = CurrentUser.Id;
         resolution.ResolvedTime = Clock.Now;
 
-        // Nếu là Đổi phòng hoặc Nâng hạng, cập nhật RoomAssignment của booking
+        var booking = await _bookingRepository.FindAsync(resolution.BookingId);
+        var hotelName = _hotelRepository != null
+            ? (await _hotelRepository.FindAsync(input.HotelId))?.Name ?? "Booking Hotel"
+            : "Booking Hotel";
+
+        // Nếu là Đổi phòng hoặc Nâng hạng: cập nhật RoomAssignment + đồng bộ OccupancyStatus phòng cũ/mới + thông báo Khách hàng
         if ((input.ResolutionType == AffectedBookingResolutionType.RoomChange || input.ResolutionType == AffectedBookingResolutionType.RoomUpgrade)
             && input.AlternativeRoomId.HasValue)
         {
             var activeAssignment = await _roomAssignmentRepository.FirstOrDefaultAsync(a => a.BookingId == resolution.BookingId && a.IsActive);
+            var newRoom = await _roomRepository.GetAsync(input.AlternativeRoomId.Value);
+            var oldRoomNumber = string.Empty;
+
             if (activeAssignment != null)
             {
-                activeAssignment.RoomId = input.AlternativeRoomId.Value;
+                var oldRoom = await _roomRepository.FindAsync(activeAssignment.RoomId);
+                if (oldRoom != null)
+                {
+                    oldRoomNumber = oldRoom.RoomNumber;
+                    if (oldRoom.OccupancyStatus == RoomOccupancyStatus.Occupied || oldRoom.OccupancyStatus == RoomOccupancyStatus.Reserved)
+                    {
+                        if (oldRoom.OccupancyStatus == RoomOccupancyStatus.Occupied)
+                        {
+                            oldRoom.HousekeepingStatus = HousekeepingStatus.Dirty;
+                        }
+                        oldRoom.OccupancyStatus = RoomOccupancyStatus.Vacant;
+                        await _roomRepository.UpdateAsync(oldRoom);
+                    }
+                }
+
+                activeAssignment.RoomId = newRoom.Id;
+                activeAssignment.RoomTypeId = newRoom.RoomTypeId;
                 await _roomAssignmentRepository.UpdateAsync(activeAssignment);
+            }
+
+            if (booking != null)
+            {
+                if (booking.BookingStatus == BookingStatus.CheckedIn)
+                {
+                    newRoom.OccupancyStatus = RoomOccupancyStatus.Occupied;
+                    await _roomRepository.UpdateAsync(newRoom);
+                }
+                else if (booking.BookingStatus == BookingStatus.Confirmed && newRoom.OccupancyStatus == RoomOccupancyStatus.Vacant)
+                {
+                    newRoom.OccupancyStatus = RoomOccupancyStatus.Reserved;
+                    await _roomRepository.UpdateAsync(newRoom);
+                }
+
+                if (_notificationPublisher != null && booking.GuestId.HasValue)
+                {
+                    await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+                    {
+                        CustomerUserId = booking.GuestId,
+                        EventType = CustomerNotificationEventType.RoomReassigned,
+                        BookingId = booking.Id,
+                        BookingCode = booking.BookingCode,
+                        HotelTenantId = booking.TenantId,
+                        HotelId = booking.HotelId,
+                        DeduplicationKey = CustomerNotificationDomainService.BuildRoomReassignedDedupKey(
+                            booking.Id,
+                            string.IsNullOrWhiteSpace(oldRoomNumber) ? "-" : oldRoomNumber,
+                            newRoom.RoomNumber,
+                            Clock.Now),
+                        Parameters = new Dictionary<string, string>
+                        {
+                            ["bookingCode"] = booking.BookingCode,
+                            ["hotelName"] = hotelName,
+                            ["oldRoomNumber"] = string.IsNullOrWhiteSpace(oldRoomNumber) ? "-" : oldRoomNumber,
+                            ["newRoomNumber"] = newRoom.RoomNumber
+                        }
+                    });
+                    resolution.IsCustomerNotified = true;
+                }
+            }
+        }
+        else if (input.ResolutionType == AffectedBookingResolutionType.Refund)
+        {
+            var activeAssignment = await _roomAssignmentRepository.FirstOrDefaultAsync(a => a.BookingId == resolution.BookingId && a.IsActive);
+            if (activeAssignment != null)
+            {
+                var oldRoom = await _roomRepository.FindAsync(activeAssignment.RoomId);
+                if (oldRoom != null && (oldRoom.OccupancyStatus == RoomOccupancyStatus.Occupied || oldRoom.OccupancyStatus == RoomOccupancyStatus.Reserved))
+                {
+                    oldRoom.OccupancyStatus = RoomOccupancyStatus.Vacant;
+                    await _roomRepository.UpdateAsync(oldRoom);
+                }
+                activeAssignment.IsActive = false;
+                await _roomAssignmentRepository.UpdateAsync(activeAssignment);
+            }
+
+            if (_notificationPublisher != null && booking != null && booking.GuestId.HasValue)
+            {
+                await _notificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+                {
+                    CustomerUserId = booking.GuestId,
+                    EventType = CustomerNotificationEventType.BookingCancelledByHotel,
+                    BookingId = booking.Id,
+                    BookingCode = booking.BookingCode,
+                    HotelTenantId = booking.TenantId,
+                    HotelId = booking.HotelId,
+                    DeduplicationKey = CustomerNotificationDomainService.BuildBookingStatusDedupKey(
+                        CustomerNotificationEventType.BookingCancelledByHotel, booking.Id),
+                    Parameters = new Dictionary<string, string>
+                    {
+                        ["bookingCode"] = booking.BookingCode,
+                        ["hotelName"] = hotelName,
+                        ["publicReason"] = string.IsNullOrWhiteSpace(input.Notes) ? "-" : input.Notes.Trim()
+                    }
+                });
+                resolution.IsCustomerNotified = true;
             }
         }
 
         await _resolutionRepository.UpdateAsync(resolution);
+        await PublishHotelRealtimeAsync(input.HotelId, BookingHotel.Realtime.RealtimeEventType.RoomStatusChanged, BookingHotel.Realtime.RealtimeModules.Rooms, resolution.AlternativeRoomId, "AffectedBookingResolved");
+        await PublishHotelRealtimeAsync(input.HotelId, BookingHotel.Realtime.RealtimeEventType.BookingRoomChanged, BookingHotel.Realtime.RealtimeModules.Bookings, resolution.BookingId, "AffectedBookingResolved");
     }
 
     [Authorize(BookingHotelPermissions.Rooms.Edit)]
@@ -986,6 +1179,8 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
             room.MaintenanceEndDate = null;
             await _roomRepository.UpdateAsync(room);
         }
+
+        await PublishHotelRealtimeAsync(input.HotelId, BookingHotel.Realtime.RealtimeEventType.RoomClosureChanged, BookingHotel.Realtime.RealtimeModules.Rooms, closure.RoomId, "Recovered");
     }
 
     [Authorize(BookingHotelPermissions.Rooms.Edit)]
@@ -1003,23 +1198,38 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
             (!fromDate.HasValue || c.StartDate >= fromDate.Value) &&
             (!toDate.HasValue || c.StartDate <= toDate.Value));
 
-        var roomIds = closures.Select(c => c.RoomId).Distinct().ToList();
-        var rooms = await _roomRepository.GetListAsync(r => roomIds.Contains(r.Id));
-
         var closureIds = closures.Select(c => c.Id).ToList();
         var resolutions = await _resolutionRepository.GetListAsync(r => closureIds.Contains(r.RoomClosureId));
+
+        var roomIds = closures.Select(c => c.RoomId)
+            .Concat(resolutions.Where(r => r.AlternativeRoomId.HasValue).Select(r => r.AlternativeRoomId!.Value))
+            .Distinct()
+            .ToList();
+        var rooms = await _roomRepository.GetListAsync(r => roomIds.Contains(r.Id));
 
         var bookingIds = resolutions.Select(r => r.BookingId).Distinct().ToList();
         var bookings = await _bookingRepository.GetListAsync(b => bookingIds.Contains(b.Id));
 
-        var creatorIds = closures.Where(c => c.CreatorId.HasValue).Select(c => c.CreatorId!.Value).Distinct().ToList();
-        var users = await _userRepository.GetListAsync(u => creatorIds.Contains(u.Id));
+        var allUserIds = closures.Where(c => c.CreatorId.HasValue).Select(c => c.CreatorId!.Value)
+            .Concat(closures.Where(c => c.RecoveryConfirmedBy.HasValue).Select(c => c.RecoveryConfirmedBy!.Value))
+            .Concat(resolutions.Where(r => r.ResolvedBy.HasValue).Select(r => r.ResolvedBy!.Value))
+            .Distinct()
+            .ToList();
+        var users = allUserIds.Count > 0
+            ? await _userRepository.GetListAsync(u => allUserIds.Contains(u.Id))
+            : new List<IdentityUser>();
+        var userMap = users.ToDictionary(
+            u => u.Id,
+            u => !string.IsNullOrWhiteSpace(u.Name) || !string.IsNullOrWhiteSpace(u.Surname)
+                ? $"{u.Surname} {u.Name}".Trim()
+                : u.UserName);
 
         var result = new List<RoomClosureDto>();
         foreach (var c in closures.OrderByDescending(x => x.CreationTime))
         {
             var room = rooms.FirstOrDefault(r => r.Id == c.RoomId);
-            var creator = users.FirstOrDefault(u => u.Id == c.CreatorId);
+            var creatorName = c.CreatorId.HasValue && userMap.TryGetValue(c.CreatorId.Value, out var cn) ? cn : null;
+            var recoveryConfirmedByName = c.RecoveryConfirmedBy.HasValue && userMap.TryGetValue(c.RecoveryConfirmedBy.Value, out var rn) ? rn : null;
             var closureResolutions = resolutions.Where(r => r.RoomClosureId == c.Id).ToList();
 
             var resDtos = new List<AffectedBookingResolutionDto>();
@@ -1027,6 +1237,7 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
             {
                 var booking = bookings.FirstOrDefault(b => b.Id == r.BookingId);
                 var altRoom = r.AlternativeRoomId.HasValue ? rooms.FirstOrDefault(rm => rm.Id == r.AlternativeRoomId.Value) : null;
+                var resolvedByName = r.ResolvedBy.HasValue && userMap.TryGetValue(r.ResolvedBy.Value, out var rbn) ? rbn : null;
 
                 resDtos.Add(new AffectedBookingResolutionDto
                 {
@@ -1041,6 +1252,7 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                     AlternativeRoomId = r.AlternativeRoomId,
                     AlternativeRoomNumber = altRoom?.RoomNumber,
                     ResolvedBy = r.ResolvedBy,
+                    ResolvedByName = resolvedByName,
                     ResolvedTime = r.ResolvedTime,
                     Notes = r.Notes,
                     IsCustomerNotified = r.IsCustomerNotified
@@ -1061,9 +1273,10 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                 EstimatedRecoveryTime = c.EstimatedRecoveryTime,
                 Status = c.Status,
                 RecoveryConfirmedBy = c.RecoveryConfirmedBy,
+                RecoveryConfirmedByName = recoveryConfirmedByName,
                 RecoveryConfirmedTime = c.RecoveryConfirmedTime,
                 CreationTime = c.CreationTime,
-                CreatorName = creator?.UserName,
+                CreatorName = creatorName,
                 Resolutions = resDtos
             });
         }

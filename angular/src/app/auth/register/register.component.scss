@@ -251,6 +251,29 @@ $border-color: #dddddd;
   }
 }
 
+.google-btn-wrapper {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+
+  .google-btn-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.001;
+    pointer-events: none;
+    overflow: hidden;
+
+    &.active {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+  }
+}
+
 .google-btn-container {
   display: flex;
   justify-content: center;

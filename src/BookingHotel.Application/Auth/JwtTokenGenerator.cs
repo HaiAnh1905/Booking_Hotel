@@ -40,9 +40,11 @@ public class JwtTokenGenerator : ITokenGenerator, ITransientDependency
         var issuer = _configuration["AuthServer:Authority"] ?? "https://localhost:44386";
         var audience = "BookingHotel";
         
-        // Hiến pháp Điều IX: Phiên đăng nhập tối đa 15 ngày khi chọn Remember Me, không được hơn.
-        // Mặc định không Remember Me: 120 phút (2 giờ).
-        var expiresInMinutes = rememberMe ? 15 * 24 * 60 : 120; // 15 ngày hoặc 2 giờ
+        // RM-027: Access Token ngắn hạn (mặc định 15 phút, lưu duy nhất trong RAM phía SPA).
+        // Thời hạn phiên dài hạn (24 giờ chuẩn / tối đa 15 ngày Remember Me theo Hiến pháp Điều IX)
+        // được quản lý bằng Refresh Token quay vòng lưu trong HttpOnly Cookie.
+        var configuredAccessMinutes = _configuration.GetValue<int?>("AuthServer:AccessTokenExpirationMinutes") ?? 15;
+        var expiresInMinutes = Math.Clamp(configuredAccessMinutes, 5, 60);
 
         var claims = new List<Claim>
         {

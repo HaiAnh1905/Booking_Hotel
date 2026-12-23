@@ -1,15 +1,18 @@
-import { ChangeDetectionStrategy, Component, OnInit, OnDestroy, inject, signal, effect } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, OnDestroy, inject, signal, effect } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe } from '@abp/ng.core';
 import { PropertyContextService } from '../../services/property-context.service';
+import { RealtimeConnectionService } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import {
   ManagerDashboardService,
   ManagerDashboardOverviewDto,
   TodayArrivalDto,
   ManagerActionItemsDto,
 } from '../../services/manager/manager-dashboard.service';
-import { Subscription } from 'rxjs';
+import { Subscription, merge } from 'rxjs';
 
 @Component({
   selector: 'bh-manager-dashboard',
@@ -22,6 +25,8 @@ import { Subscription } from 'rxjs';
 export class ManagerDashboardComponent implements OnInit, OnDestroy {
   readonly propertyService = inject(PropertyContextService);
   private dashboardService = inject(ManagerDashboardService);
+  private realtime = inject(RealtimeConnectionService);
+  private destroyRef = inject(DestroyRef);
 
   readonly kpis = signal<ManagerDashboardOverviewDto | null>(null);
   readonly todayArrivals = signal<TodayArrivalDto[]>([]);
@@ -39,6 +44,18 @@ export class ManagerDashboardComponent implements OnInit, OnDestroy {
         this.loadDashboardData(hotelId);
       }
     });
+
+    merge(
+      this.realtime.onModules$([RealtimeModules.Bookings, RealtimeModules.Rooms, RealtimeModules.StayOperations, RealtimeModules.Dashboard], 350),
+      this.realtime.reconnected$
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        const hotelId = this.propertyService.currentHotelId();
+        if (hotelId) {
+          this.loadDashboardData(hotelId);
+        }
+      });
   }
 
   ngOnInit(): void {}

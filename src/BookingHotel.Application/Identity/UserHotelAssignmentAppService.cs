@@ -16,7 +16,7 @@ using Volo.Abp.Users;
 namespace BookingHotel.Identity;
 
 [Authorize]
-public class UserHotelAssignmentAppService : ApplicationService, IUserHotelAssignmentAppService
+public class UserHotelAssignmentAppService : BookingHotelAppService, IUserHotelAssignmentAppService
 {
     private readonly IRepository<UserHotelAssignment, Guid> _assignmentRepository;
     private readonly IRepository<Hotel, Guid> _hotelRepository;
@@ -186,6 +186,11 @@ public class UserHotelAssignmentAppService : ApplicationService, IUserHotelAssig
                 }
             }
         }
+
+        await PublishStaffRealtimeAsync(
+            input.UserId,
+            BookingHotel.Realtime.RealtimeEventType.StaffRolesOrHotelsChanged,
+            "HotelAssignmentsUpdated");
     }
 
     public async Task<bool> HasAccessToHotelAsync(Guid userId, Guid hotelId)

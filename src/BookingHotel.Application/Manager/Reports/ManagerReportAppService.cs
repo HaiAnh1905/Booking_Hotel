@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using BookingHotel.Bookings;
+using BookingHotel.Folios;
 using BookingHotel.Identity;
 using BookingHotel.Permissions;
 using BookingHotel.Rooms;
@@ -16,15 +17,18 @@ public class ManagerReportAppService : ManagerAppServiceBase, IManagerReportAppS
 {
     private readonly IRepository<Room, Guid> _roomRepository;
     private readonly IRepository<Booking, Guid> _bookingRepository;
+    private readonly IRepository<FolioLineItem, Guid> _folioLineItemRepository;
 
     public ManagerReportAppService(
         IRepository<UserHotelAssignment, Guid> userHotelAssignmentRepository,
         IRepository<Room, Guid> roomRepository,
-        IRepository<Booking, Guid> bookingRepository)
+        IRepository<Booking, Guid> bookingRepository,
+        IRepository<FolioLineItem, Guid> folioLineItemRepository)
         : base(userHotelAssignmentRepository)
     {
         _roomRepository = roomRepository;
         _bookingRepository = bookingRepository;
+        _folioLineItemRepository = folioLineItemRepository;
     }
 
     public async Task<HotelPerformanceReportDto> GetPerformanceReportAsync(Guid hotelId, DateTime fromDate, DateTime toDate)
@@ -110,8 +114,20 @@ public class ManagerReportAppService : ManagerAppServiceBase, IManagerReportAppS
             b.BookingStatus == BookingStatus.CheckedIn ||
             b.BookingStatus == BookingStatus.Confirmed).ToList();
 
-        var roomRevenue = validStays.Sum(b => b.TotalAmount);
-        var serviceRevenue = Math.Round(roomRevenue * 0.12m, 0); // 12% dịch vụ ẩm thực, minibar, giặt là
+        var endExclusive = end.AddDays(1);
+        var serviceChargeItems = await _folioLineItemRepository.GetListAsync(li =>
+            li.HotelId == hotelId &&
+            li.ItemType == FolioLineItemType.ServiceCharge &&
+            !li.IsVoided &&
+            li.ServiceDate >= start &&
+            li.ServiceDate < endExclusive);
+        var serviceRevenue = serviceChargeItems.Sum(li => li.Amount);
+
+        var roomRevenue = validStays.Sum(b => b.TotalAmount) - serviceRevenue;
+        if (roomRevenue < 0m)
+        {
+            roomRevenue = 0m;
+        }
         var totalBilled = roomRevenue + serviceRevenue;
 
         var collected = bookings.Sum(b => b.DepositAmount);

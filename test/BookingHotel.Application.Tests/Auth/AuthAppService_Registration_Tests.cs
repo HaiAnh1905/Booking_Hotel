@@ -53,12 +53,14 @@ public abstract class AuthAppService_Registration_Tests<TStartupModule> : Bookin
         });
 
         step3Res.IsSuccess.ShouldBeTrue();
-        step3Res.AccessToken.ShouldNotBeNullOrWhiteSpace();
+        // 002 FR-014: Không tự động đăng nhập sau đăng ký
+        step3Res.AccessToken.ShouldBeNullOrEmpty();
 
-        // Verify user in Database
+        // Verify user in Database (001 FR-003: Surname = từ đầu, Name = phần còn lại)
         var user = await UserManager.FindByEmailAsync(email);
         user.ShouldNotBeNull();
-        user.Name.ShouldBe("Nguyen Van A");
+        user.Surname.ShouldBe("Nguyen");
+        user.Name.ShouldBe("Van A");
         user.PhoneNumber.ShouldBe("0912345678");
     }
 

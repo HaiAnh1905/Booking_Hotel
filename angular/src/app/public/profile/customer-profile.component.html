@@ -1,0 +1,901 @@
+<div class="vp-profile-page">
+  <div class="vp-profile-container">
+    @if (isLoading()) {
+      <div class="vp-loading-wrap">
+        <bh-loading-spinner></bh-loading-spinner>
+      </div>
+    } @else if (profile(); as p) {
+      <div class="vp-layout">
+        <!-- Left Editorial Sidebar -->
+        <aside class="vp-sidebar">
+          <h2 class="vp-sidebar-heading">{{ 'Profile:PageTitle' | abpLocalization }}</h2>
+
+          <nav class="vp-sidebar-nav" role="tablist">
+            <button
+              type="button"
+              class="vp-nav-item"
+              [class.active]="activeTab() === 'overview'"
+              (click)="switchTab('overview')"
+            >
+              {{ 'Profile:TabOverview' | abpLocalization }}
+            </button>
+            <button
+              type="button"
+              class="vp-nav-item"
+              [class.active]="activeTab() === 'personal'"
+              (click)="switchTab('personal')"
+            >
+              {{ 'Profile:TabPersonalInfo' | abpLocalization }}
+            </button>
+            <button
+              type="button"
+              class="vp-nav-item"
+              [class.active]="activeTab() === 'security'"
+              (click)="switchTab('security')"
+            >
+              {{ 'Profile:TabSecurity' | abpLocalization }}
+            </button>
+
+            <div class="vp-nav-divider"></div>
+
+            <a routerLink="/my-bookings" class="vp-nav-item vp-nav-link">
+              {{ 'Profile:QuickGoToBookings' | abpLocalization }}
+            </a>
+            <a routerLink="/notifications" class="vp-nav-item vp-nav-link">
+              {{ 'Profile:QuickGoToNotifications' | abpLocalization }}
+            </a>
+          </nav>
+        </aside>
+
+        <!-- Right Main Content Column -->
+        <main class="vp-main">
+          <!-- Editorial Serif Section Title -->
+          <h1 class="vp-page-heading">
+            @if (activeTab() === 'overview') {
+              {{ 'Profile:TabOverview' | abpLocalization }}
+            } @else if (activeTab() === 'personal') {
+              {{ 'Profile:TabPersonalInfo' | abpLocalization }}
+            } @else {
+              {{ 'Profile:TabSecurity' | abpLocalization }}
+            }
+          </h1>
+
+          <!-- ================= TAB 1: PROFILE OVERVIEW ================= -->
+          @if (activeTab() === 'overview') {
+            <section class="vp-card">
+              <div class="vp-card-title-row">
+                <h3 class="vp-card-title">{{ 'Profile:TabOverview' | abpLocalization }}</h3>
+                <span
+                  class="vp-status-pill"
+                  [class.is-active]="p.isActive"
+                  [class.is-inactive]="!p.isActive"
+                >
+                  <span class="dot"></span>
+                  {{ (p.isActive ? 'Profile:StatusActive' : 'Profile:StatusInactive') | abpLocalization }}
+                </span>
+              </div>
+
+              <div class="vp-overview-identity">
+                <div class="vp-avatar-box">
+                  @if (resolvedAvatarUrl(); as avatarSrc) {
+                    <img [src]="avatarSrc" [alt]="p.fullName" class="vp-avatar-img" />
+                  } @else {
+                    <div class="vp-avatar-initials">{{ avatarInitials() }}</div>
+                  }
+                  <label
+                    class="vp-avatar-cam-btn"
+                    [class.is-busy]="isUploadingAvatar()"
+                    [title]="'Profile:AvatarUploadBtn' | abpLocalization"
+                  >
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      class="d-none"
+                      [disabled]="isUploadingAvatar()"
+                      (change)="onAvatarFileSelected($event)"
+                    />
+                    <i
+                      class="fa-solid"
+                      [ngClass]="isUploadingAvatar() ? 'fa-spinner fa-spin' : 'fa-camera'"
+                    ></i>
+                  </label>
+                </div>
+
+                <div class="vp-identity-text">
+                  <div class="vp-fullname">{{ p.fullName }}</div>
+                  <div class="vp-identity-meta">
+                    <span>
+                      <i class="fa-regular fa-envelope me-1"></i>{{ p.email }}
+                      <em class="vp-verify-tag" [class.verified]="p.emailConfirmed">
+                        {{ (p.emailConfirmed ? 'Profile:VerifiedBadge' : 'Profile:UnverifiedBadge') | abpLocalization }}
+                      </em>
+                    </span>
+                    <span>
+                      <i class="fa-solid fa-phone me-1"></i>{{ p.phoneNumber || ('Profile:NotUpdated' | abpLocalization) }}
+                      @if (p.phoneNumber) {
+                        <em class="vp-verify-tag" [class.verified]="p.phoneNumberConfirmed">
+                          {{ (p.phoneNumberConfirmed ? 'Profile:VerifiedBadge' : 'Profile:UnverifiedBadge') | abpLocalization }}
+                        </em>
+                      }
+                    </span>
+                    <span>
+                      <i class="fa-regular fa-calendar me-1"></i>
+                      {{ 'Profile:MemberSince' | abpLocalization: (p.creationTime | bhDate) }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="vp-stats-strip">
+                <div class="vp-stat-item">
+                  <span class="vp-stat-num">{{ p.stats.totalBookings }}</span>
+                  <span class="vp-stat-lbl">{{ 'Profile:StatTotalBookings' | abpLocalization }}</span>
+                </div>
+                <div class="vp-stat-item">
+                  <span class="vp-stat-num">{{ p.stats.completedBookings }}</span>
+                  <span class="vp-stat-lbl">{{ 'Profile:StatCompletedBookings' | abpLocalization }}</span>
+                </div>
+                <div class="vp-stat-item">
+                  <span class="vp-stat-num">{{ p.stats.activeBookings }}</span>
+                  <span class="vp-stat-lbl">{{ 'Profile:StatActiveBookings' | abpLocalization }}</span>
+                </div>
+                <div class="vp-stat-item">
+                  <span class="vp-stat-num">{{ p.stats.totalStayedNights }}</span>
+                  <span class="vp-stat-lbl">{{ 'Profile:StatTotalStayedNights' | abpLocalization }}</span>
+                </div>
+              </div>
+
+              <div class="vp-card-actions">
+                <button type="button" class="vp-btn-primary" (click)="switchTab('personal')">
+                  {{ 'Common:Edit' | abpLocalization }}
+                </button>
+                <a routerLink="/my-bookings" class="vp-btn-secondary">
+                  {{ 'Profile:QuickGoToBookings' | abpLocalization }}
+                </a>
+              </div>
+            </section>
+
+            <section class="vp-card">
+              <div class="vp-card-title-row">
+                <h3 class="vp-card-title">{{ 'Profile:TabPersonalInfo' | abpLocalization }}</h3>
+              </div>
+
+              <div class="vp-readonly-grid">
+                <div class="vp-ro-item">
+                  <span class="vp-ro-label">{{ 'Profile:LastName' | abpLocalization }}</span>
+                  <span class="vp-ro-val">{{ p.lastName || ('Profile:NotUpdated' | abpLocalization) }}</span>
+                </div>
+                <div class="vp-ro-item">
+                  <span class="vp-ro-label">{{ 'Profile:FirstName' | abpLocalization }}</span>
+                  <span class="vp-ro-val">{{ p.firstName || ('Profile:NotUpdated' | abpLocalization) }}</span>
+                </div>
+                <div class="vp-ro-item">
+                  <span class="vp-ro-label">{{ 'Profile:DateOfBirth' | abpLocalization }}</span>
+                  <span class="vp-ro-val">
+                    {{ p.dateOfBirth ? (p.dateOfBirth | bhDate) : ('Profile:NotUpdated' | abpLocalization) }}
+                  </span>
+                </div>
+                <div class="vp-ro-item">
+                  <span class="vp-ro-label">{{ 'Profile:Gender' | abpLocalization }}</span>
+                  <span class="vp-ro-val">{{ getGenderLabel(p.gender) }}</span>
+                </div>
+                <div class="vp-ro-item">
+                  <span class="vp-ro-label">{{ 'Profile:Nationality' | abpLocalization }}</span>
+                  <span class="vp-ro-val">{{ p.nationality || ('Profile:NotUpdated' | abpLocalization) }}</span>
+                </div>
+                <div class="vp-ro-item">
+                  <span class="vp-ro-label">{{ 'Profile:Address' | abpLocalization }}</span>
+                  <span class="vp-ro-val">{{ p.address || ('Profile:NotUpdated' | abpLocalization) }}</span>
+                </div>
+                <div class="vp-ro-item">
+                  <span class="vp-ro-label">
+                    <i class="fa-solid fa-lock me-1"></i>{{ 'Profile:CustomerIdLabel' | abpLocalization }}
+                  </span>
+                  <code class="vp-ro-code">{{ p.customerId }}</code>
+                </div>
+                <div class="vp-ro-item">
+                  <span class="vp-ro-label">
+                    <i class="fa-solid fa-lock me-1"></i>{{ 'Profile:CreatedDateLabel' | abpLocalization }}
+                  </span>
+                  <span class="vp-ro-val">{{ p.creationTime | bhDate }}</span>
+                </div>
+              </div>
+            </section>
+          }
+
+          <!-- ================= TAB 2: PERSONAL INFORMATION ================= -->
+          @if (activeTab() === 'personal') {
+            <!-- Card 1: Personal Information Form (Voyage Privé style) -->
+            <section class="vp-card">
+              <div class="vp-card-title-row">
+                <h3 class="vp-card-title">{{ 'Profile:TabPersonalInfo' | abpLocalization }}</h3>
+              </div>
+
+              @if (isProfileUpdateLocked() && p.nextProfileUpdateAllowedAt) {
+                <div class="vp-cooldown-banner mb-4">
+                  <i class="fa-solid fa-clock-rotate-left"></i>
+                  <span>
+                    {{
+                      'Profile:ProfileCooldownBanner'
+                        | abpLocalization: '' + profileCooldownRemainingDays() : (p.nextProfileUpdateAllowedAt | bhDate)
+                    }}
+                  </span>
+                </div>
+              }
+
+              <!-- Avatar Row -->
+              <div class="vp-avatar-manage">
+                @if (resolvedAvatarUrl(); as avatarSrc) {
+                  <img [src]="avatarSrc" [alt]="p.fullName" class="vp-avatar-img-sm" />
+                } @else {
+                  <div class="vp-avatar-initials-sm">{{ avatarInitials() }}</div>
+                }
+                <div class="vp-avatar-manage-body">
+                  <div class="vp-avatar-manage-title">{{ 'Profile:AvatarTitle' | abpLocalization }}</div>
+                  <div class="vp-avatar-manage-hint">{{ 'Profile:AvatarHint' | abpLocalization }}</div>
+                  <div class="vp-avatar-manage-btns">
+                    <label class="vp-btn-secondary-sm" [class.disabled]="isUploadingAvatar()">
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        class="d-none"
+                        [disabled]="isUploadingAvatar()"
+                        (change)="onAvatarFileSelected($event)"
+                      />
+                      <i class="fa-solid fa-upload me-1"></i>
+                      {{ 'Profile:AvatarUploadBtn' | abpLocalization }}
+                    </label>
+                    @if (p.avatarUrl) {
+                      <button
+                        type="button"
+                        class="vp-btn-text-danger"
+                        [disabled]="isDeletingAvatar()"
+                        (click)="removeAvatar()"
+                      >
+                        {{ 'Profile:AvatarRemoveBtn' | abpLocalization }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <!-- Gender Inline Radio (matching Voyage Privé Title radio row) -->
+              <div class="vp-field mb-4">
+                <label class="vp-label">{{ 'Profile:Gender' | abpLocalization }}</label>
+                <div class="vp-radio-group">
+                  <label class="vp-radio-option">
+                    <input
+                      type="radio"
+                      name="customerGender"
+                      value="Male"
+                      [checked]="gender() === 'Male'"
+                      (change)="gender.set('Male')"
+                    />
+                    <span>{{ 'Profile:GenderMale' | abpLocalization }}</span>
+                  </label>
+                  <label class="vp-radio-option">
+                    <input
+                      type="radio"
+                      name="customerGender"
+                      value="Female"
+                      [checked]="gender() === 'Female'"
+                      (change)="gender.set('Female')"
+                    />
+                    <span>{{ 'Profile:GenderFemale' | abpLocalization }}</span>
+                  </label>
+                  <label class="vp-radio-option">
+                    <input
+                      type="radio"
+                      name="customerGender"
+                      value="Other"
+                      [checked]="gender() === 'Other'"
+                      (change)="gender.set('Other')"
+                    />
+                    <span>{{ 'Profile:GenderOther' | abpLocalization }}</span>
+                  </label>
+                  <label class="vp-radio-option">
+                    <input
+                      type="radio"
+                      name="customerGender"
+                      value="PreferNotToSay"
+                      [checked]="gender() === 'PreferNotToSay'"
+                      (change)="gender.set('PreferNotToSay')"
+                    />
+                    <span>{{ 'Profile:GenderPreferNotToSay' | abpLocalization }}</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 2-Column Editorial Form Grid -->
+              <div class="vp-form-grid">
+                <div class="vp-field">
+                  <label class="vp-label">{{ 'Profile:LastName' | abpLocalization }}</label>
+                  <input
+                    type="text"
+                    class="vp-input"
+                    [ngModel]="lastName()"
+                    (ngModelChange)="lastName.set($event)"
+                    maxlength="64"
+                  />
+                </div>
+
+                <div class="vp-field">
+                  <label class="vp-label">
+                    {{ 'Profile:FirstName' | abpLocalization }} <span class="text-danger">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    class="vp-input"
+                    [ngModel]="firstName()"
+                    (ngModelChange)="firstName.set($event)"
+                    maxlength="64"
+                  />
+                </div>
+
+                <div class="vp-field">
+                  <label class="vp-label">{{ 'Profile:DateOfBirth' | abpLocalization }}</label>
+                  <bh-date-input
+                    [ngModel]="dateOfBirth()"
+                    (ngModelChange)="dateOfBirth.set($event || '')"
+                    [min]="minDobIso"
+                    [max]="maxDobIso"
+                  ></bh-date-input>
+                  @if (dobErrorKey(); as errKey) {
+                    <small class="text-danger mt-1 fw-semibold">
+                      <i class="fa-solid fa-circle-exclamation me-1"></i>
+                      {{ errKey | abpLocalization: '18' }}
+                    </small>
+                  }
+                </div>
+
+                <div class="vp-field">
+                  <label class="vp-label">{{ 'Profile:Nationality' | abpLocalization }}</label>
+                  <bh-searchable-select
+                    [options]="nationalityOptions"
+                    [ngModel]="nationality()"
+                    (ngModelChange)="nationality.set($event || '')"
+                  ></bh-searchable-select>
+                </div>
+
+                <div class="vp-field vp-field-full">
+                  <label class="vp-label">{{ 'Profile:Address' | abpLocalization }}</label>
+                  <input
+                    type="text"
+                    class="vp-input"
+                    [ngModel]="address()"
+                    (ngModelChange)="address.set($event)"
+                    maxlength="512"
+                  />
+                </div>
+
+                <!-- Read-only System Fields -->
+                <div class="vp-field">
+                  <label class="vp-label is-muted">
+                    <i class="fa-solid fa-lock me-1"></i>{{ 'Profile:CustomerIdLabel' | abpLocalization }}
+                  </label>
+                  <input type="text" class="vp-input is-readonly" [value]="p.customerId" readonly disabled />
+                </div>
+
+                <div class="vp-field">
+                  <label class="vp-label is-muted">
+                    <i class="fa-solid fa-lock me-1"></i>{{ 'Profile:CreatedDateLabel' | abpLocalization }}
+                  </label>
+                  <input type="text" class="vp-input is-readonly" [value]="p.creationTime | bhDate" readonly disabled />
+                </div>
+              </div>
+
+              <div class="vp-card-actions">
+                <button
+                  type="button"
+                  class="vp-btn-primary"
+                  [disabled]="isSavingPersonal() || isProfileUpdateLocked() || !!dobErrorKey()"
+                  (click)="savePersonalInfo()"
+                >
+                  @if (isSavingPersonal()) {
+                    <i class="fa-solid fa-spinner fa-spin me-2"></i>
+                  }
+                  {{ 'Profile:SaveChangesBtn' | abpLocalization }}
+                </button>
+              </div>
+            </section>
+
+            <!-- Card 2: Verified Contact Details (Email & Phone with OTP) -->
+            <section class="vp-card">
+              <div class="vp-card-title-row">
+                <h3 class="vp-card-title">
+                  {{ 'Profile:Email' | abpLocalization }} &amp; {{ 'Profile:PhoneNumber' | abpLocalization }}
+                </h3>
+              </div>
+
+              <div class="vp-form-grid">
+                <div class="vp-field">
+                  <div class="vp-label-between">
+                    <label class="vp-label">{{ 'Profile:Email' | abpLocalization }}</label>
+                    <span class="vp-verify-tag" [class.verified]="p.emailConfirmed">
+                      {{ (p.emailConfirmed ? 'Profile:VerifiedBadge' : 'Profile:UnverifiedBadge') | abpLocalization }}
+                    </span>
+                  </div>
+                  <div class="vp-inline-action-field">
+                    <input type="text" class="vp-input is-readonly" [value]="p.email" readonly disabled />
+                    @if (!p.emailConfirmed) {
+                      <button type="button" class="vp-btn-primary" (click)="openVerifyEmailModal()">
+                        {{ 'Profile:VerifyNowBtn' | abpLocalization }}
+                      </button>
+                    }
+                    <button type="button" class="vp-btn-secondary" (click)="openChangeEmailModal()">
+                      {{ 'Profile:ChangeEmailBtn' | abpLocalization }}
+                    </button>
+                  </div>
+                </div>
+
+                <div class="vp-field">
+                  <div class="vp-label-between">
+                    <label class="vp-label">{{ 'Profile:PhoneNumber' | abpLocalization }}</label>
+                    @if (p.phoneNumber) {
+                      <span class="vp-verify-tag" [class.verified]="p.phoneNumberConfirmed">
+                        {{ (p.phoneNumberConfirmed ? 'Profile:VerifiedBadge' : 'Profile:UnverifiedBadge') | abpLocalization }}
+                      </span>
+                    }
+                  </div>
+                  <div class="vp-inline-action-field">
+                    <input
+                      type="text"
+                      class="vp-input is-readonly"
+                      [value]="p.phoneNumber || ('Profile:NotUpdated' | abpLocalization)"
+                      readonly
+                      disabled
+                    />
+                    @if (p.phoneNumber && !p.phoneNumberConfirmed) {
+                      <button type="button" class="vp-btn-primary" (click)="openVerifyPhoneModal()">
+                        {{ 'Profile:VerifyNowBtn' | abpLocalization }}
+                      </button>
+                    }
+                    <button type="button" class="vp-btn-secondary" (click)="openChangePhoneModal()">
+                      {{ (p.phoneNumber ? 'Profile:ChangePhoneBtn' : 'Profile:AddPhoneBtn') | abpLocalization }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <p class="vp-footnote">{{ 'Profile:ChangeEmailHint' | abpLocalization }}</p>
+            </section>
+          }
+
+          <!-- ================= TAB 3: ACCOUNT SECURITY ================= -->
+          @if (activeTab() === 'security') {
+            <!-- Card 1: Password Management -->
+            <section class="vp-card">
+              <div class="vp-card-title-row">
+                <h3 class="vp-card-title">
+                  {{ (p.hasPassword ? 'Profile:SecurityPasswordTitle' : 'Profile:SecuritySetPasswordTitle') | abpLocalization }}
+                </h3>
+                @if (p.hasPassword) {
+                  <button type="button" class="vp-link-btn" (click)="goToForgotPassword()">
+                    {{ 'Profile:ForgotPasswordLink' | abpLocalization }}
+                  </button>
+                }
+              </div>
+
+              @if (isPasswordChangeLocked() && p.nextPasswordChangeAllowedAt) {
+                <div class="vp-cooldown-banner mb-3">
+                  <i class="fa-solid fa-clock-rotate-left"></i>
+                  <span>
+                    {{
+                      'Profile:PasswordCooldownBanner'
+                        | abpLocalization: '' + passwordCooldownRemainingDays() : (p.nextPasswordChangeAllowedAt | bhDate)
+                    }}
+                  </span>
+                </div>
+              }
+
+              @if (!p.hasPassword) {
+                <p class="vp-subtext mb-3">{{ 'Profile:SecuritySetPasswordHint' | abpLocalization }}</p>
+              }
+
+              <div class="vp-form-grid">
+                @if (p.hasPassword) {
+                  <div class="vp-field vp-field-full">
+                    <label class="vp-label">
+                      {{ 'Profile:CurrentPassword' | abpLocalization }} <span class="text-danger">*</span>
+                    </label>
+                    <div class="vp-pw-wrap">
+                      <input
+                        [type]="showCurrentPassword() ? 'text' : 'password'"
+                        class="vp-input"
+                        [ngModel]="currentPassword()"
+                        (ngModelChange)="currentPassword.set($event)"
+                        autocomplete="current-password"
+                      />
+                      <button
+                        type="button"
+                        class="vp-pw-toggle"
+                        (click)="showCurrentPassword.update(v => !v)"
+                      >
+                        <i class="fa-regular" [ngClass]="showCurrentPassword() ? 'fa-eye-slash' : 'fa-eye'"></i>
+                      </button>
+                    </div>
+                  </div>
+                }
+
+                <div class="vp-field">
+                  <label class="vp-label">
+                    {{ 'Profile:NewPassword' | abpLocalization }} <span class="text-danger">*</span>
+                  </label>
+                  <div class="vp-pw-wrap">
+                    <input
+                      [type]="showNewPassword() ? 'text' : 'password'"
+                      class="vp-input"
+                      [ngModel]="newPassword()"
+                      (ngModelChange)="newPassword.set($event)"
+                      autocomplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      class="vp-pw-toggle"
+                      (click)="showNewPassword.update(v => !v)"
+                    >
+                      <i class="fa-regular" [ngClass]="showNewPassword() ? 'fa-eye-slash' : 'fa-eye'"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="vp-field">
+                  <label class="vp-label">
+                    {{ 'Profile:ConfirmPassword' | abpLocalization }} <span class="text-danger">*</span>
+                  </label>
+                  <div class="vp-pw-wrap">
+                    <input
+                      [type]="showConfirmPassword() ? 'text' : 'password'"
+                      class="vp-input"
+                      [ngModel]="confirmPassword()"
+                      (ngModelChange)="confirmPassword.set($event)"
+                      autocomplete="new-password"
+                    />
+                    <button
+                      type="button"
+                      class="vp-pw-toggle"
+                      (click)="showConfirmPassword.update(v => !v)"
+                    >
+                      <i class="fa-regular" [ngClass]="showConfirmPassword() ? 'fa-eye-slash' : 'fa-eye'"></i>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              @if (newPassword().length > 0) {
+                <div class="vp-pw-rules">
+                  <span [class.ok]="passwordChecks().minLength">
+                    <i class="fa-solid" [ngClass]="passwordChecks().minLength ? 'fa-check' : 'fa-circle'"></i>
+                    {{ 'Auth:PasswordRuleMinLength' | abpLocalization }}
+                  </span>
+                  <span [class.ok]="passwordChecks().hasUpper">
+                    <i class="fa-solid" [ngClass]="passwordChecks().hasUpper ? 'fa-check' : 'fa-circle'"></i>
+                    {{ 'Auth:PasswordRuleUpperCase' | abpLocalization }}
+                  </span>
+                  <span [class.ok]="passwordChecks().hasLower">
+                    <i class="fa-solid" [ngClass]="passwordChecks().hasLower ? 'fa-check' : 'fa-circle'"></i>
+                    {{ 'Auth:PasswordRuleLowerCase' | abpLocalization }}
+                  </span>
+                  <span [class.ok]="passwordChecks().hasDigit">
+                    <i class="fa-solid" [ngClass]="passwordChecks().hasDigit ? 'fa-check' : 'fa-circle'"></i>
+                    {{ 'Auth:PasswordRuleDigit' | abpLocalization }}
+                  </span>
+                  <span [class.ok]="passwordChecks().hasSpecial">
+                    <i class="fa-solid" [ngClass]="passwordChecks().hasSpecial ? 'fa-check' : 'fa-circle'"></i>
+                    {{ 'Auth:PasswordRuleSpecial' | abpLocalization }}
+                  </span>
+                </div>
+              }
+
+              <div class="vp-card-actions">
+                <button
+                  type="button"
+                  class="vp-btn-primary"
+                  [disabled]="isChangingPassword() || isPasswordChangeLocked()"
+                  (click)="submitChangePassword()"
+                >
+                  @if (isChangingPassword()) {
+                    <i class="fa-solid fa-spinner fa-spin me-2"></i>
+                  }
+                  {{ 'Profile:ChangePasswordBtn' | abpLocalization }}
+                </button>
+              </div>
+            </section>
+
+            <!-- Card 2: Sign-in Methods & Google Account -->
+            <section class="vp-card">
+              <div class="vp-card-title-row">
+                <h3 class="vp-card-title">{{ 'Profile:GoogleTitle' | abpLocalization }}</h3>
+              </div>
+
+              <div class="vp-methods-row">
+                <span class="vp-subtext me-2">{{ 'Profile:LoginMethodsLabel' | abpLocalization }}:</span>
+                @if (p.hasPassword) {
+                  <span class="vp-method-chip">
+                    <i class="fa-solid fa-lock"></i> {{ 'Profile:LoginMethodPassword' | abpLocalization }}
+                  </span>
+                }
+                @if (p.isGoogleLinked) {
+                  <span class="vp-method-chip is-google">
+                    <i class="fa-brands fa-google"></i> {{ 'Profile:LoginMethodGoogle' | abpLocalization }}
+                  </span>
+                }
+              </div>
+
+              <div class="vp-google-row">
+                <div class="vp-google-left">
+                  <div class="vp-google-icon"><i class="fa-brands fa-google"></i></div>
+                  <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                      <strong>Google</strong>
+                      <span class="vp-verify-tag" [class.verified]="p.isGoogleLinked">
+                        {{ (p.isGoogleLinked ? 'Profile:GoogleLinkedBadge' : 'Profile:GoogleNotLinkedBadge') | abpLocalization }}
+                      </span>
+                    </div>
+                    @if (p.isGoogleLinked && p.googleEmail) {
+                      <div class="vp-subtext">{{ p.googleEmail }}</div>
+                    }
+                  </div>
+                </div>
+
+                <div>
+                  @if (p.isGoogleLinked) {
+                    <button
+                      type="button"
+                      class="vp-btn-danger-outline"
+                      [disabled]="isGoogleActionBusy() || !p.hasPassword"
+                      [title]="!p.hasPassword ? ('Profile:GoogleUnlinkNeedPassword' | abpLocalization) : ''"
+                      (click)="isUnlinkGoogleModalOpen.set(true)"
+                    >
+                      {{ 'Profile:GoogleUnlinkBtn' | abpLocalization }}
+                    </button>
+                  } @else {
+                    <div id="googleLinkProfileBtn"></div>
+                  }
+                </div>
+              </div>
+
+              @if (p.isGoogleLinked && !p.hasPassword) {
+                <p class="vp-footnote text-warning-emphasis">
+                  <i class="fa-solid fa-circle-info me-1"></i>
+                  {{ 'Profile:GoogleUnlinkNeedPassword' | abpLocalization }}
+                </p>
+              }
+            </section>
+
+            <!-- Card 3: Active Sessions & Logout All Devices -->
+            <section class="vp-card">
+              <div class="vp-card-title-row">
+                <h3 class="vp-card-title">{{ 'Profile:ActiveSessionsTitle' | abpLocalization }}</h3>
+                <button
+                  type="button"
+                  class="vp-btn-danger-outline"
+                  (click)="isLogoutAllModalOpen.set(true)"
+                >
+                  <i class="fa-solid fa-right-from-bracket me-1"></i>
+                  {{ 'Profile:LogoutAllBtn' | abpLocalization }}
+                </button>
+              </div>
+              <p class="vp-subtext mb-3">{{ 'Profile:ActiveSessionsSubtitle' | abpLocalization }}</p>
+
+              @if (isLoadingSessions()) {
+                <div class="py-4 text-center">
+                  <bh-loading-spinner></bh-loading-spinner>
+                </div>
+              } @else if (sessions().length === 0) {
+                <div class="vp-empty-box">{{ 'Profile:NoActiveSessions' | abpLocalization }}</div>
+              } @else {
+                <div class="vp-sessions-list">
+                  @for (s of sessions(); track s.tokenFamilyId) {
+                    <div class="vp-session-row" [class.is-current]="s.isCurrentSession">
+                      <div class="vp-session-left">
+                        <i
+                          class="fa-solid vp-session-icon"
+                          [ngClass]="isMobileDevice(s.deviceName) ? 'fa-mobile-screen' : 'fa-laptop'"
+                        ></i>
+                        <div>
+                          <div class="vp-session-title">
+                            <strong>{{ s.deviceName }}</strong>
+                            @if (s.isCurrentSession) {
+                              <span class="vp-current-pill">
+                                {{ 'Profile:CurrentSessionBadge' | abpLocalization }}
+                              </span>
+                            }
+                          </div>
+                          <div class="vp-session-meta">
+                            <span>{{ 'Profile:SessionIpLabel' | abpLocalization }}: {{ s.ipAddress || '—' }}</span>
+                            <span>·</span>
+                            <span>{{ 'Profile:SessionSignedInAt' | abpLocalization }}: {{ s.createdAt | bhDate: 'datetime' }}</span>
+                            <span>·</span>
+                            <span>{{ 'Profile:SessionExpiresAt' | abpLocalization }}: {{ s.expiresAt | bhDate }}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      @if (!s.isCurrentSession) {
+                        <button
+                          type="button"
+                          class="vp-btn-secondary-sm"
+                          [disabled]="revokingSessionId() === s.tokenFamilyId"
+                          (click)="revokeSession(s)"
+                        >
+                          {{ 'Profile:RevokeSessionBtn' | abpLocalization }}
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </section>
+          }
+        </main>
+      </div>
+    }
+  </div>
+
+  <!-- Modal: Verify / Change Email with OTP -->
+  <bh-modal
+    [isOpen]="isEmailModalOpen()"
+    [config]="emailModalMode() === 'verify' ? verifyEmailModalConfig : emailModalConfig"
+    [busy]="isConfirmingEmail()"
+    (confirm)="confirmEmailChange()"
+    (cancel)="isEmailModalOpen.set(false)"
+  >
+    <div class="vp-otp-modal">
+      <p class="small text-muted mb-3">
+        {{ (emailModalMode() === 'verify' ? 'Profile:VerifyEmailHint' : 'Profile:ChangeEmailHint') | abpLocalization }}
+      </p>
+
+      <div class="vp-field mb-3">
+        <label class="vp-label">
+          {{ (emailModalMode() === 'verify' ? 'Profile:Email' : 'Profile:NewEmailLabel') | abpLocalization }}
+          @if (emailModalMode() === 'change') {
+            <span class="text-danger">*</span>
+          }
+        </label>
+        <div class="vp-inline-action-field">
+          <input
+            type="email"
+            class="vp-input"
+            [class.is-readonly]="emailModalMode() === 'verify'"
+            [readonly]="emailModalMode() === 'verify'"
+            [disabled]="emailModalMode() === 'verify'"
+            [ngModel]="newEmailInput()"
+            (ngModelChange)="newEmailInput.set($event)"
+            [placeholder]="'Profile:NewEmailPlaceholder' | abpLocalization"
+          />
+          <button
+            type="button"
+            class="vp-btn-dark"
+            [disabled]="isRequestingEmailOtp() || emailCooldown() > 0"
+            (click)="requestEmailOtp()"
+          >
+            @if (isRequestingEmailOtp()) {
+              <i class="fa-solid fa-spinner fa-spin"></i>
+            } @else if (emailCooldown() > 0) {
+              {{ 'Profile:ResendOtpCooldown' | abpLocalization: '' + emailCooldown() }}
+            } @else {
+              {{ (emailOtpSent() ? 'Profile:ResendOtpBtn' : 'Profile:SendOtpBtn') | abpLocalization }}
+            }
+          </button>
+        </div>
+      </div>
+
+      @if (emailOtpNotice()) {
+        <div class="vp-otp-notice mb-3">
+          <i class="fa-solid fa-circle-info me-2"></i>
+          <span>{{ emailOtpNotice() }}</span>
+        </div>
+      }
+
+      @if (emailOtpSent()) {
+        <div class="vp-field">
+          <label class="vp-label">
+            {{ 'Profile:OtpCodeLabel' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <input
+            type="text"
+            class="vp-input vp-otp-input"
+            maxlength="6"
+            inputmode="numeric"
+            [ngModel]="emailOtpCode()"
+            (ngModelChange)="emailOtpCode.set($event)"
+            [placeholder]="'Profile:OtpCodePlaceholder' | abpLocalization"
+          />
+        </div>
+      }
+    </div>
+  </bh-modal>
+
+  <!-- Modal: Verify / Change Phone with OTP -->
+  <bh-modal
+    [isOpen]="isPhoneModalOpen()"
+    [config]="phoneModalMode() === 'verify' ? verifyPhoneModalConfig : phoneModalConfig"
+    [busy]="isConfirmingPhone()"
+    (confirm)="confirmPhoneChange()"
+    (cancel)="isPhoneModalOpen.set(false)"
+  >
+    <div class="vp-otp-modal">
+      @if (phoneModalMode() === 'verify') {
+        <p class="small text-muted mb-3">{{ 'Profile:VerifyPhoneHint' | abpLocalization }}</p>
+      }
+
+      <div class="vp-field mb-3">
+        <label class="vp-label">
+          {{ (phoneModalMode() === 'verify' ? 'Profile:PhoneNumber' : 'Profile:NewPhoneLabel') | abpLocalization }}
+          @if (phoneModalMode() === 'change') {
+            <span class="text-danger">*</span>
+          }
+        </label>
+        <div class="vp-inline-action-field">
+          <input
+            type="tel"
+            class="vp-input"
+            [class.is-readonly]="phoneModalMode() === 'verify'"
+            [readonly]="phoneModalMode() === 'verify'"
+            [disabled]="phoneModalMode() === 'verify'"
+            [ngModel]="newPhoneInput()"
+            (ngModelChange)="newPhoneInput.set($event)"
+            [placeholder]="'Profile:NewPhonePlaceholder' | abpLocalization"
+          />
+          <button
+            type="button"
+            class="vp-btn-dark"
+            [disabled]="isRequestingPhoneOtp() || phoneCooldown() > 0"
+            (click)="requestPhoneOtp()"
+          >
+            @if (isRequestingPhoneOtp()) {
+              <i class="fa-solid fa-spinner fa-spin"></i>
+            } @else if (phoneCooldown() > 0) {
+              {{ 'Profile:ResendOtpCooldown' | abpLocalization: '' + phoneCooldown() }}
+            } @else {
+              {{ (phoneOtpSent() ? 'Profile:ResendOtpBtn' : 'Profile:SendOtpBtn') | abpLocalization }}
+            }
+          </button>
+        </div>
+      </div>
+
+      @if (phoneOtpNotice()) {
+        <div class="vp-otp-notice mb-3">
+          <i class="fa-solid fa-circle-info me-2"></i>
+          <span>{{ phoneOtpNotice() }}</span>
+        </div>
+      }
+
+      @if (phoneOtpSent()) {
+        <div class="vp-field">
+          <label class="vp-label">
+            {{ 'Profile:OtpCodeLabel' | abpLocalization }} <span class="text-danger">*</span>
+          </label>
+          <input
+            type="text"
+            class="vp-input vp-otp-input"
+            maxlength="6"
+            inputmode="numeric"
+            [ngModel]="phoneOtpCode()"
+            (ngModelChange)="phoneOtpCode.set($event)"
+            [placeholder]="'Profile:OtpCodePlaceholder' | abpLocalization"
+          />
+        </div>
+      }
+    </div>
+  </bh-modal>
+
+  <!-- Modal: Confirm Unlink Google -->
+  <bh-modal
+    [isOpen]="isUnlinkGoogleModalOpen()"
+    [config]="unlinkGoogleModalConfig"
+    [busy]="isGoogleActionBusy()"
+    (confirm)="confirmUnlinkGoogle()"
+    (cancel)="isUnlinkGoogleModalOpen.set(false)"
+  ></bh-modal>
+
+  <!-- Modal: Confirm Logout All Devices -->
+  <bh-modal
+    [isOpen]="isLogoutAllModalOpen()"
+    [config]="logoutAllModalConfig"
+    [busy]="isLoggingOutAll()"
+    (confirm)="confirmLogoutAllDevices()"
+    (cancel)="isLogoutAllModalOpen.set(false)"
+  ></bh-modal>
+</div>

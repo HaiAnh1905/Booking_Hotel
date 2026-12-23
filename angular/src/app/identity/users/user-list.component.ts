@@ -11,6 +11,8 @@ import {
 } from '../../shared/components/searchable-select/bh-searchable-select.component';
 import { BhStatusBadgeComponent } from '../../shared/components/status-badge/bh-status-badge.component';
 import { BhToastrService } from '../../shared/components/toastr/bh-toastr.service';
+import { bindRealtimeRefresh } from '../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../shared/services/realtime/realtime.models';
 import { BhDataTableColumn, BhModalConfig, BhPageChangeEvent, BhPaginationState } from '../../shared/models/ui-models';
 import {
   IdentityUserManagementService,
@@ -129,6 +131,12 @@ export class UserListComponent implements OnInit {
     size: 'sm',
     iconClass: 'fa-solid fa-triangle-exclamation'
   };
+
+  constructor() {
+    bindRealtimeRefresh([RealtimeModules.Staff], () => {
+      this.loadUsers();
+    });
+  }
 
   ngOnInit(): void {
     this.roleFilterOptions = [{ value: '', label: this.localization.instant('Identity:AllRoles') }];

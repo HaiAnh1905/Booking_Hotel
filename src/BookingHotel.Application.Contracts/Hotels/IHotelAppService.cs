@@ -12,6 +12,7 @@ namespace BookingHotel.Hotels;
 public interface IHotelAppService : IApplicationService
 {
     Task<PagedResultDto<HotelDto>> GetListAsync(GetHotelsInput input);
+    Task<List<HotelLookupDto>> GetLookupAsync();
     Task<HotelDto> GetAsync(Guid id);
     Task<HotelDto> CreateAsync(CreateUpdateHotelDto input);
     Task<HotelDto> UpdateAsync(Guid id, CreateUpdateHotelDto input);

@@ -17,6 +17,8 @@ public class RoomTypeDto
     public double SizeSquareMeters { get; set; }
     public List<string> Amenities { get; set; } = new();
     public int TotalRoomCount { get; set; }
+    public int LinkedRatePlansCount { get; set; }
+    public int ActiveRatePlansCount { get; set; }
 }
 
 public class CreateUpdateRoomTypeDto

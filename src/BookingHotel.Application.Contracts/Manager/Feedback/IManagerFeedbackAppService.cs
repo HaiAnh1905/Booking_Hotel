@@ -10,6 +10,7 @@ public interface IManagerFeedbackAppService : IApplicationService
 {
     Task<List<ReviewDto>> GetReviewsAsync(Guid hotelId, int? minScore = null);
     Task<ReviewDto> ReplyToReviewAsync(Guid reviewId, ReplyReviewDto input);
+    Task<ReviewDto> SetReviewVisibilityAsync(Guid reviewId, SetReviewVisibilityDto input);
 
     Task<List<ComplaintDto>> GetComplaintsAsync(Guid hotelId, ComplaintStatus? status = null);
     Task<ComplaintDto> CreateComplaintAsync(CreateComplaintDto input);

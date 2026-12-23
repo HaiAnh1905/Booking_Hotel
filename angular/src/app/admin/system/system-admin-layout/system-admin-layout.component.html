@@ -74,6 +74,14 @@
       </div>
 
       <div class="topbar-right">
+        <bh-realtime-status-dot />
+        <!-- Chuông Thông báo System Admin (RM-028) -->
+        <bh-role-notification-bell
+          [targetRole]="StaffNotificationTargetRole.SystemAdmin"
+          listRoute="/admin/notifications"
+          themeVariant="management">
+        </bh-role-notification-bell>
+
         <!-- Chuyển đổi ngôn ngữ -->
         <bh-language-switcher></bh-language-switcher>
 

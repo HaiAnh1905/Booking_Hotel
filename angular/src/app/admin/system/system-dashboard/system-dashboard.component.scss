@@ -234,6 +234,115 @@
           }
         }
       }
+
+      .server-health-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .sh-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+      }
+
+      .sh-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      .sh-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.92rem;
+        flex-shrink: 0;
+
+        &.icon-green {
+          background: #dcfce7;
+          color: #15803d;
+        }
+
+        &.icon-blue {
+          background: #e0f2fe;
+          color: #0369a1;
+        }
+
+        &.icon-indigo {
+          background: #ede9fe;
+          color: #6d28d9;
+        }
+
+        &.icon-slate {
+          background: #e2e8f0;
+          color: #334155;
+        }
+      }
+
+      .sh-label {
+        font-size: 0.85rem;
+        font-weight: 700;
+        color: #0f172a;
+        line-height: 1.3;
+      }
+
+      .sh-sub {
+        font-size: 0.75rem;
+        color: #64748b;
+        margin-top: 2px;
+      }
+
+      .sh-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 700;
+        white-space: nowrap;
+
+        &.pill-ok {
+          background: #dcfce7;
+          color: #15803d;
+          border: 1px solid #bbf7d0;
+        }
+
+        &.pill-warn {
+          background: #fef3c7;
+          color: #b45309;
+          border: 1px solid #fde68a;
+        }
+
+        &.pill-danger {
+          background: #fee2e2;
+          color: #b91c1c;
+          border: 1px solid #fecaca;
+        }
+      }
+
+      .sh-metric {
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: #0f172a;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 4px 10px;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
     }
   }
 }

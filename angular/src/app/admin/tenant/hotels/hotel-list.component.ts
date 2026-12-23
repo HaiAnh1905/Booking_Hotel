@@ -96,12 +96,9 @@ export class HotelListComponent implements OnInit {
   }
 
   private loadProvinces(): void {
-    this.provincesService.getProvinces().subscribe({
-      next: (data) => {
-        this.provinceOptions = data.map((p) => ({
-          value: p.name,
-          label: p.name,
-        }));
+    this.provincesService.getLocationOptions().subscribe({
+      next: (options) => {
+        this.provinceOptions = options;
         this.cdr.markForCheck();
       },
     });
@@ -127,7 +124,7 @@ export class HotelListComponent implements OnInit {
           return hasManagerRole || isCurrentManager;
         });
 
-        this.rawManagerUsers = managers.length > 0 ? managers : allUsers;
+        this.rawManagerUsers = managers;
 
         if (this.selectedHotelForAssign?.managerName && !this.selectedHotelForAssign.managerUserId) {
           const target = this.selectedHotelForAssign.managerName.trim().toLowerCase();

@@ -18,6 +18,7 @@ using Volo.Abp.TenantManagement.EntityFrameworkCore;
 using BookingHotel.Identity;
 using BookingHotel.Approvals;
 using BookingHotel.Hotels;
+using BookingHotel.PublicHotels;
 using BookingHotel.Organization;
 using BookingHotel.Rooms;
 using BookingHotel.Bookings;
@@ -25,6 +26,9 @@ using BookingHotel.Guests;
 using BookingHotel.Complaints;
 using BookingHotel.Reviews;
 using BookingHotel.Payments;
+using BookingHotel.Notifications;
+using BookingHotel.Folios;
+using BookingHotel.Promotions;
 
 namespace BookingHotel.EntityFrameworkCore;
 
@@ -64,6 +68,19 @@ public class BookingHotelDbContext :
     public DbSet<InternalGuestNote> InternalGuestNotes { get; set; }
     public DbSet<Complaint> Complaints { get; set; }
     public DbSet<Review> Reviews { get; set; }
+    public DbSet<ReviewReport> ReviewReports { get; set; }
+    public DbSet<CustomerFavoriteHotel> CustomerFavoriteHotels { get; set; }
+    public DbSet<CustomerNotification> CustomerNotifications { get; set; }
+    public DbSet<CustomerEmailLog> CustomerEmailLogs { get; set; }
+    public DbSet<StaffNotification> StaffNotifications { get; set; }
+    public DbSet<StaffNotificationReadState> StaffNotificationReadStates { get; set; }
+    public DbSet<HotelExtraService> HotelExtraServices { get; set; }
+    public DbSet<Folio> Folios { get; set; }
+    public DbSet<FolioLineItem> FolioLineItems { get; set; }
+    public DbSet<UserRefreshToken> UserRefreshTokens { get; set; }
+    public DbSet<Promotion> Promotions { get; set; }
+    public DbSet<PlatformPromotion> PlatformPromotions { get; set; }
+    public DbSet<CustomerClaimedPromotion> CustomerClaimedPromotions { get; set; }
 
 
     #region Entities from the modules
@@ -190,6 +207,9 @@ public class BookingHotelDbContext :
             b.Property(x => x.LateCheckOutTiersJson).HasMaxLength(4000);
             b.Property(x => x.EarlyCheckOutPenaltyType).IsRequired().HasDefaultValue(EarlyCheckOutPenaltyType.Free);
             b.Property(x => x.EarlyCheckOutPenaltyValue).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.AutoNoShowEnabled).IsRequired().HasDefaultValue(true);
+            b.Property(x => x.NoShowCutoffTime).IsRequired().HasDefaultValue(new TimeSpan(23, 59, 0));
+            b.Property(x => x.NoShowCutoffNextDay).IsRequired().HasDefaultValue(false);
 
             b.HasMany(x => x.SuspensionRecords)
                 .WithOne()
@@ -336,6 +356,8 @@ public class BookingHotelDbContext :
             b.Property(x => x.RatePlanId).IsRequired();
             b.Property(x => x.CustomBasePrice).HasPrecision(18, 2);
             b.Property(x => x.PriceMultiplier).HasPrecision(5, 2);
+            b.Property(x => x.MinNights);
+            b.Property(x => x.MaxNights);
             b.HasIndex(x => new { x.TenantId, x.HotelId, x.RoomTypeId, x.RatePlanId }).IsUnique().HasFilter("[IsDeleted] = 0");
         });
 
@@ -469,6 +491,23 @@ public class BookingHotelDbContext :
             b.Property(x => x.LateCheckOutWaived).IsRequired().HasDefaultValue(false);
             b.Property(x => x.LateCheckOutWaivedReason).HasMaxLength(500);
             b.Property(x => x.LateCheckOutWaivedByUserName).HasMaxLength(256);
+            b.Property(x => x.NoShowReason).HasMaxLength(500);
+            b.Property(x => x.IsAutoNoShow).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.IsLateArrivalGuaranteed).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.LateArrivalNotes).HasMaxLength(500);
+            b.Property(x => x.PromotionCode).HasMaxLength(PromotionConsts.MaxCodeLength);
+            b.Property(x => x.OriginalTotalAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.DiscountAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.Property(x => x.PlatformPromotionCode).HasMaxLength(PromotionConsts.MaxCodeLength);
+            b.Property(x => x.PlatformDiscountAmount).HasPrecision(18, 2).HasDefaultValue(0m);
+            b.HasIndex(x => new { x.PromotionId, x.GuestId })
+                .HasDatabaseName("IX_AppBookings_Promotion_Guest")
+                .HasFilter("[PromotionId] IS NOT NULL AND [IsDeleted] = 0");
+            b.HasIndex(x => new { x.PlatformPromotionId, x.GuestId })
+                .HasDatabaseName("IX_AppBookings_PlatformPromotion_Guest")
+                .HasFilter("[PlatformPromotionId] IS NOT NULL AND [IsDeleted] = 0");
+            b.HasIndex(x => new { x.HotelId, x.BookingStatus, x.CheckInDate })
+                .HasDatabaseName("IX_AppBookings_Hotel_Status_CheckInDate");
             b.HasIndex(x => x.EarlyCheckOutApprovalTicketId)
                 .HasDatabaseName("IX_AppBookings_EarlyCheckOutApprovalTicketId")
                 .HasFilter("[EarlyCheckOutApprovalTicketId] IS NOT NULL");
@@ -687,9 +726,297 @@ public class BookingHotelDbContext :
             b.Property(x => x.GuestId).IsRequired();
             b.Property(x => x.BookingId).IsRequired();
             b.Property(x => x.Comment).IsRequired().HasMaxLength(4000);
+            b.Property(x => x.PhotoUrlsJson).HasMaxLength(2000);
             b.Property(x => x.OfficialReply).HasMaxLength(4000);
+            b.Property(x => x.IsAnonymous).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.IsHidden).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.HiddenReason).HasMaxLength(500);
+            b.Property(x => x.EditCount).IsRequired().HasDefaultValue(0);
+            b.Property(x => x.ReportCount).IsRequired().HasDefaultValue(0);
+            b.Property(x => x.LastReportReason).HasMaxLength(500);
             b.HasIndex(x => new { x.TenantId, x.HotelId, x.OverallScore });
+            b.HasIndex(x => new { x.HotelId, x.IsHidden, x.CreationTime })
+                .HasDatabaseName("IX_AppReviews_Hotel_Visible_Created");
             b.HasIndex(x => x.BookingId).IsUnique().HasFilter("[IsDeleted] = 0");
+        });
+
+        builder.Entity<ReviewReport>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "ReviewReports", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.ReviewId).IsRequired();
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.ReporterUserId).IsRequired();
+            b.Property(x => x.Reason).IsRequired().HasMaxLength(500);
+            b.HasIndex(x => new { x.ReviewId, x.ReporterUserId })
+                .IsUnique()
+                .HasDatabaseName("UX_AppReviewReports_Review_Reporter");
+            b.HasIndex(x => new { x.HotelId, x.CreationTime })
+                .HasDatabaseName("IX_AppReviewReports_Hotel_Created");
+        });
+
+        builder.Entity<CustomerFavoriteHotel>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "CustomerFavoriteHotels", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.UserId).IsRequired();
+            b.Property(x => x.HotelId).IsRequired();
+            b.HasIndex(x => new { x.UserId, x.HotelId })
+                .IsUnique()
+                .HasDatabaseName("UX_AppCustomerFavoriteHotels_UserId_HotelId");
+            b.HasIndex(x => x.UserId)
+                .HasDatabaseName("IX_AppCustomerFavoriteHotels_UserId");
+        });
+
+        builder.Entity<CustomerNotification>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "CustomerNotifications", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.CustomerUserId).IsRequired();
+            b.Property(x => x.BookingCode).HasMaxLength(CustomerNotification.MaxBookingCodeLength);
+            b.Property(x => x.TitleKey).IsRequired().HasMaxLength(CustomerNotification.MaxLocalizationKeyLength);
+            b.Property(x => x.MessageKey).IsRequired().HasMaxLength(CustomerNotification.MaxLocalizationKeyLength);
+            b.Property(x => x.ParametersJson).IsRequired().HasMaxLength(CustomerNotification.MaxParametersJsonLength).HasDefaultValue("{}");
+            b.Property(x => x.DeduplicationKey).HasMaxLength(CustomerNotification.MaxDeduplicationKeyLength);
+            b.Property(x => x.IsRead).IsRequired().HasDefaultValue(false);
+
+            b.HasIndex(x => new { x.CustomerUserId, x.IsRead, x.CreationTime })
+                .HasDatabaseName("IX_AppCustomerNotifications_User_Read_Created");
+            b.HasIndex(x => new { x.CustomerUserId, x.Category, x.CreationTime })
+                .HasDatabaseName("IX_AppCustomerNotifications_User_Cat_Created");
+            b.HasIndex(x => new { x.CustomerUserId, x.DeduplicationKey })
+                .IsUnique()
+                .HasFilter("[DeduplicationKey] IS NOT NULL")
+                .HasDatabaseName("UX_AppCustomerNotifications_User_DedupKey");
+        });
+
+        builder.Entity<CustomerEmailLog>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "CustomerEmailLogs", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.RecipientEmail).IsRequired().HasMaxLength(CustomerEmailLog.MaxRecipientEmailLength);
+            b.Property(x => x.BookingCode).HasMaxLength(CustomerEmailLog.MaxBookingCodeLength);
+            b.Property(x => x.Language).IsRequired().HasMaxLength(CustomerEmailLog.MaxLanguageLength).HasDefaultValue("vi");
+            b.Property(x => x.Subject).IsRequired().HasMaxLength(CustomerEmailLog.MaxSubjectLength);
+            b.Property(x => x.HtmlBody).IsRequired();
+            b.Property(x => x.DeduplicationKey).HasMaxLength(CustomerEmailLog.MaxDeduplicationKeyLength);
+            b.Property(x => x.Status).IsRequired();
+            b.Property(x => x.RetryCount).IsRequired().HasDefaultValue(0);
+            b.Property(x => x.LastError).HasMaxLength(CustomerEmailLog.MaxLastErrorLength);
+
+            b.HasIndex(x => new { x.Status, x.NextAttemptAt })
+                .HasDatabaseName("IX_AppCustomerEmailLogs_Status_NextAttempt");
+            b.HasIndex(x => new { x.BookingId, x.CreationTime })
+                .HasDatabaseName("IX_AppCustomerEmailLogs_Booking_Created");
+            b.HasIndex(x => x.DeduplicationKey)
+                .IsUnique()
+                .HasFilter("[DeduplicationKey] IS NOT NULL")
+                .HasDatabaseName("UX_AppCustomerEmailLogs_DedupKey");
+        });
+
+        builder.Entity<HotelExtraService>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "HotelExtraServices", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.NameVi).IsRequired().HasMaxLength(HotelExtraService.MaxNameLength);
+            b.Property(x => x.NameEn).IsRequired().HasMaxLength(HotelExtraService.MaxNameLength);
+            b.Property(x => x.UnitVi).IsRequired().HasMaxLength(HotelExtraService.MaxUnitLength);
+            b.Property(x => x.UnitEn).IsRequired().HasMaxLength(HotelExtraService.MaxUnitLength);
+            b.Property(x => x.UnitPrice).HasColumnType("decimal(18,2)").IsRequired();
+            b.Property(x => x.Description).HasMaxLength(HotelExtraService.MaxDescriptionLength);
+            b.Property(x => x.IsActive).IsRequired().HasDefaultValue(true);
+            b.HasIndex(x => new { x.TenantId, x.HotelId, x.IsActive, x.Category })
+                .HasDatabaseName("IX_AppHotelExtraServices_Tenant_Hotel_Active");
+        });
+
+        builder.Entity<Folio>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "Folios", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.BookingId).IsRequired();
+            b.Property(x => x.FolioNumber).IsRequired().HasMaxLength(Folio.MaxFolioNumberLength);
+            b.Property(x => x.RoomChargesTotal).HasColumnType("decimal(18,2)");
+            b.Property(x => x.ServiceChargesTotal).HasColumnType("decimal(18,2)");
+            b.Property(x => x.FeeChargesTotal).HasColumnType("decimal(18,2)");
+            b.Property(x => x.AdjustmentTotal).HasColumnType("decimal(18,2)");
+            b.Property(x => x.GrandTotal).HasColumnType("decimal(18,2)");
+            b.HasIndex(x => x.BookingId)
+                .IsUnique()
+                .HasFilter("[IsDeleted] = 0")
+                .HasDatabaseName("UX_AppFolios_BookingId");
+            b.HasIndex(x => new { x.TenantId, x.HotelId, x.Status, x.CreationTime })
+                .HasDatabaseName("IX_AppFolios_Tenant_Hotel_Status");
+            b.HasIndex(x => x.FolioNumber)
+                .HasDatabaseName("IX_AppFolios_FolioNumber");
+        });
+
+        builder.Entity<FolioLineItem>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "FolioLineItems", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.FolioId).IsRequired();
+            b.Property(x => x.DescriptionVi).IsRequired().HasMaxLength(FolioLineItem.MaxDescriptionLength);
+            b.Property(x => x.DescriptionEn).IsRequired().HasMaxLength(FolioLineItem.MaxDescriptionLength);
+            b.Property(x => x.UnitPrice).HasColumnType("decimal(18,2)");
+            b.Property(x => x.Amount).HasColumnType("decimal(18,2)");
+            b.Property(x => x.InternalNotes).HasMaxLength(FolioLineItem.MaxNotesLength);
+            b.Property(x => x.VoidReason).HasMaxLength(FolioLineItem.MaxNotesLength);
+            b.Property(x => x.IsVoided).IsRequired().HasDefaultValue(false);
+            b.HasIndex(x => new { x.FolioId, x.IsVoided, x.CreationTime })
+                .HasDatabaseName("IX_AppFolioLineItems_Folio_Created");
+            b.HasIndex(x => new { x.TenantId, x.HotelId, x.ItemType, x.IsVoided, x.ServiceDate })
+                .HasDatabaseName("IX_AppFolioLineItems_Hotel_ServiceDate");
+        });
+
+        builder.Entity<UserRefreshToken>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "UserRefreshTokens", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+            b.Property(x => x.UserId).IsRequired();
+            b.Property(x => x.TokenFamilyId).IsRequired();
+            b.Property(x => x.TokenHash).IsRequired().HasMaxLength(UserRefreshToken.MaxTokenHashLength);
+            b.Property(x => x.IsRememberMe).IsRequired().HasDefaultValue(false);
+            b.Property(x => x.CreatedAt).IsRequired();
+            b.Property(x => x.ExpiresAt).IsRequired();
+            b.Property(x => x.RevokedReason).HasMaxLength(UserRefreshToken.MaxRevokedReasonLength);
+            b.Property(x => x.ReplacedByTokenHash).HasMaxLength(UserRefreshToken.MaxTokenHashLength);
+            b.Property(x => x.CreatedByIp).HasMaxLength(UserRefreshToken.MaxIpAddressLength);
+            b.Property(x => x.UserAgent).HasMaxLength(UserRefreshToken.MaxUserAgentLength);
+
+            b.HasIndex(x => x.TokenHash)
+                .IsUnique()
+                .HasDatabaseName("IX_AppUserRefreshTokens_TokenHash");
+            b.HasIndex(x => x.TokenFamilyId)
+                .HasDatabaseName("IX_AppUserRefreshTokens_TokenFamilyId");
+            b.HasIndex(x => new { x.UserId, x.RevokedAt, x.ExpiresAt })
+                .HasDatabaseName("IX_AppUserRefreshTokens_UserId_RevokedAt_ExpiresAt");
+        });
+
+        builder.Entity<StaffNotification>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "StaffNotifications", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+
+            b.Property(x => x.TargetRole).IsRequired();
+            b.Property(x => x.Category).IsRequired();
+            b.Property(x => x.EventType).IsRequired();
+            b.Property(x => x.Severity).IsRequired();
+            b.Property(x => x.TitleKey).IsRequired().HasMaxLength(StaffNotification.MaxLocalizationKeyLength);
+            b.Property(x => x.MessageKey).IsRequired().HasMaxLength(StaffNotification.MaxLocalizationKeyLength);
+            b.Property(x => x.ParametersJson).IsRequired().HasMaxLength(StaffNotification.MaxParametersJsonLength);
+            b.Property(x => x.ActionUrl).HasMaxLength(StaffNotification.MaxActionUrlLength);
+            b.Property(x => x.DeduplicationKey).HasMaxLength(StaffNotification.MaxDeduplicationKeyLength);
+
+            b.HasIndex(x => new { x.TargetRole, x.TenantId, x.HotelId, x.CreationTime })
+                .HasDatabaseName("IX_AppStaffNotifications_Scope_CreationTime");
+            b.HasIndex(x => x.DeduplicationKey)
+                .IsUnique()
+                .HasFilter("[DeduplicationKey] IS NOT NULL")
+                .HasDatabaseName("UX_AppStaffNotifications_DeduplicationKey");
+        });
+
+        builder.Entity<StaffNotificationReadState>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "StaffNotificationReadStates", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+
+            b.Property(x => x.NotificationId).IsRequired();
+            b.Property(x => x.UserId).IsRequired();
+            b.Property(x => x.ReadAt).IsRequired();
+
+            b.HasIndex(x => new { x.NotificationId, x.UserId })
+                .IsUnique()
+                .HasDatabaseName("UX_AppStaffNotificationReadStates_Notification_User");
+            b.HasIndex(x => new { x.UserId, x.NotificationId })
+                .HasDatabaseName("IX_AppStaffNotificationReadStates_User_Notification");
+        });
+
+        builder.Entity<Promotion>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "Promotions", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.Code).IsRequired().HasMaxLength(PromotionConsts.MaxCodeLength);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(PromotionConsts.MaxNameLength);
+            b.Property(x => x.Description).HasMaxLength(PromotionConsts.MaxDescriptionLength);
+            b.Property(x => x.DiscountType).IsRequired();
+            b.Property(x => x.DiscountValue).HasPrecision(18, 2).IsRequired();
+            b.Property(x => x.MaxDiscountAmount).HasPrecision(18, 2);
+            b.Property(x => x.StartDate).IsRequired();
+            b.Property(x => x.EndDate).IsRequired();
+            b.Property(x => x.MinOrderAmount).HasPrecision(18, 2);
+            b.Property(x => x.UsedCount).IsRequired().HasDefaultValue(0);
+            b.Property(x => x.ScopeType).IsRequired().HasDefaultValue(PromotionScopeType.AllRooms);
+            b.Property(x => x.TargetIdsJson).HasMaxLength(PromotionConsts.MaxTargetIdsJsonLength);
+            b.Property(x => x.IsActive).IsRequired().HasDefaultValue(true);
+
+            b.HasOne<Hotel>()
+                .WithMany()
+                .HasForeignKey(x => x.HotelId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+
+            b.HasIndex(x => new { x.HotelId, x.Code })
+                .IsUnique()
+                .HasFilter("[IsDeleted] = 0")
+                .HasDatabaseName("UX_AppPromotions_Hotel_Code");
+
+            b.HasIndex(x => new { x.TenantId, x.HotelId, x.IsActive, x.StartDate, x.EndDate })
+                .HasDatabaseName("IX_AppPromotions_Tenant_Hotel_Active_Dates");
+        });
+
+        // RM-040: Platform Promotions (Host-only, AllPlatform — tách bạch AppPromotions)
+        builder.Entity<PlatformPromotion>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "PlatformPromotions", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+
+            b.Property(x => x.Code).IsRequired().HasMaxLength(PromotionConsts.MaxCodeLength);
+            b.Property(x => x.Name).IsRequired().HasMaxLength(PromotionConsts.MaxNameLength);
+            b.Property(x => x.Description).HasMaxLength(PromotionConsts.MaxDescriptionLength);
+            b.Property(x => x.DiscountType).IsRequired();
+            b.Property(x => x.DiscountValue).HasPrecision(18, 2).IsRequired();
+            b.Property(x => x.MaxDiscountAmount).HasPrecision(18, 2);
+            b.Property(x => x.StartDate).IsRequired();
+            b.Property(x => x.EndDate).IsRequired();
+            b.Property(x => x.MinOrderAmount).HasPrecision(18, 2);
+            b.Property(x => x.UsedCount).IsRequired().HasDefaultValue(0);
+            b.Property(x => x.IsActive).IsRequired().HasDefaultValue(true);
+
+            b.HasIndex(x => x.Code)
+                .IsUnique()
+                .HasFilter("[IsDeleted] = 0")
+                .HasDatabaseName("UX_AppPlatformPromotions_Code");
+
+            b.HasIndex(x => new { x.IsActive, x.StartDate, x.EndDate })
+                .HasDatabaseName("IX_AppPlatformPromotions_Active_Dates");
+        });
+
+        // RM-041: Customer Claimed Platform Promotions (Host-level Voucher Wallet)
+        builder.Entity<CustomerClaimedPromotion>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "CustomerClaimedPromotions", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+
+            b.Property(x => x.UserId).IsRequired();
+            b.Property(x => x.PlatformPromotionId).IsRequired();
+
+            b.HasOne<PlatformPromotion>()
+                .WithMany()
+                .HasForeignKey(x => x.PlatformPromotionId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+
+            b.HasIndex(x => new { x.UserId, x.PlatformPromotionId })
+                .IsUnique()
+                .HasDatabaseName("UX_AppCustomerClaimedPromotions_User_Promo");
+
+            b.HasIndex(x => new { x.UserId, x.CreationTime })
+                .HasDatabaseName("IX_AppCustomerClaimedPromotions_User");
         });
     }
 }

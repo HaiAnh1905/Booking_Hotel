@@ -29,6 +29,12 @@ public class CustomerBookingController : BookingHotelController, ICustomerBookin
         return _customerBookingAppService.PrepareAsync(input);
     }
 
+    [HttpPost("preview-promotion")]
+    public Task<CustomerPromotionPreviewDto> PreviewPromotionAsync([FromBody] PreviewCustomerPromotionInput input)
+    {
+        return _customerBookingAppService.PreviewPromotionAsync(input);
+    }
+
     [HttpPost]
     public Task<CustomerBookingDetailDto> CreateAsync([FromBody] CreateCustomerBookingInput input)
     {

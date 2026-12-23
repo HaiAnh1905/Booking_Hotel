@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using BookingHotel.Bookings;
 using BookingHotel.Common.Cloudinary;
 using BookingHotel.Hotels.Dtos;
 using BookingHotel.Identity;
 using BookingHotel.Manager.Hotels;
+using BookingHotel.Notifications;
+using BookingHotel.Organization;
 using BookingHotel.Permissions;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
@@ -23,7 +26,7 @@ namespace BookingHotel.Hotels;
 
 [RemoteService(IsEnabled = false)]
 [Authorize]
-public class HotelAppService : ApplicationService, IHotelAppService
+public class HotelAppService : BookingHotelAppService, IHotelAppService
 {
     private static readonly Regex CodeRegex = new("^[A-Z0-9\\-_]{3,20}$", RegexOptions.Compiled);
 
@@ -34,6 +37,9 @@ public class HotelAppService : ApplicationService, IHotelAppService
     private readonly IdentityUserManager _userManager;
     private readonly IRepository<IdentityUser, Guid> _userRepository;
     private readonly ICloudinaryImageService _cloudinaryImageService;
+    private readonly IRepository<Booking, Guid> _bookingRepository;
+    private readonly IRepository<TenantOrganizationProfile, Guid> _orgProfileRepository;
+    private readonly IStaffNotificationPublisher? _staffNotificationPublisher;
 
     public HotelAppService(
         IRepository<Hotel, Guid> hotelRepository,
@@ -42,7 +48,10 @@ public class HotelAppService : ApplicationService, IHotelAppService
         IRepository<UserHotelAssignment, Guid> assignmentRepository,
         IdentityUserManager userManager,
         IRepository<IdentityUser, Guid> userRepository,
-        ICloudinaryImageService cloudinaryImageService)
+        ICloudinaryImageService cloudinaryImageService,
+        IRepository<Booking, Guid> bookingRepository,
+        IRepository<TenantOrganizationProfile, Guid> orgProfileRepository,
+        IStaffNotificationPublisher? staffNotificationPublisher = null)
     {
         _hotelRepository = hotelRepository;
         _hotelImageRepository = hotelImageRepository;
@@ -51,6 +60,25 @@ public class HotelAppService : ApplicationService, IHotelAppService
         _userManager = userManager;
         _userRepository = userRepository;
         _cloudinaryImageService = cloudinaryImageService;
+        _bookingRepository = bookingRepository;
+        _orgProfileRepository = orgProfileRepository;
+        _staffNotificationPublisher = staffNotificationPublisher;
+    }
+
+    [Authorize]
+    public async Task<List<HotelLookupDto>> GetLookupAsync()
+    {
+        var query = await _hotelRepository.GetQueryableAsync();
+        return await AsyncExecuter.ToListAsync(
+            query
+                .OrderBy(h => h.Name)
+                .Select(h => new HotelLookupDto
+                {
+                    Id = h.Id,
+                    Code = h.Code,
+                    Name = h.Name,
+                    Status = h.Status
+                }));
     }
 
     [Authorize(BookingHotelPermissions.Hotels.Default)]
@@ -123,15 +151,6 @@ public class HotelAppService : ApplicationService, IHotelAppService
             {
                 dto.ManagerUserId = matchedManager.Id;
             }
-            else
-            {
-                var activeAssign = assignments.FirstOrDefault(a => a.HotelId == hotel.Id && !a.IsPrimary)
-                    ?? assignments.FirstOrDefault(a => a.HotelId == hotel.Id);
-                if (activeAssign != null)
-                {
-                    dto.ManagerUserId = activeAssign.UserId;
-                }
-            }
             dtoList.Add(dto);
         }
 
@@ -164,16 +183,9 @@ public class HotelAppService : ApplicationService, IHotelAppService
             if (matchedManager != null)
             {
                 dto.ManagerUserId = matchedManager.Id;
-                return dto;
             }
         }
 
-        var activeAssigns = await _assignmentRepository.GetListAsync(a => a.HotelId == id && a.IsActive);
-        var firstAssign = activeAssigns.FirstOrDefault(a => !a.IsPrimary) ?? activeAssigns.FirstOrDefault();
-        if (firstAssign != null)
-        {
-            dto.ManagerUserId = firstAssign.UserId;
-        }
         return dto;
     }
 
@@ -199,8 +211,15 @@ public class HotelAppService : ApplicationService, IHotelAppService
             throw new UserFriendlyException(string.Format(L["TenantHotels:ErrCodeAlreadyExists"], code));
         }
 
-        var checkIn = input.StandardCheckInTime ?? new TimeSpan(14, 0, 0);
-        var checkOut = input.StandardCheckOutTime ?? new TimeSpan(12, 0, 0);
+        // B5 (007 FR-028): Kế thừa giờ Check-in/Check-out mặc định từ TenantOrganizationProfile khi không nhập riêng
+        TenantOrganizationProfile? orgProfile = null;
+        if (!input.StandardCheckInTime.HasValue || !input.StandardCheckOutTime.HasValue)
+        {
+            orgProfile = await _orgProfileRepository.FirstOrDefaultAsync();
+        }
+
+        var checkIn = input.StandardCheckInTime ?? orgProfile?.DefaultCheckInTime ?? new TimeSpan(14, 0, 0);
+        var checkOut = input.StandardCheckOutTime ?? orgProfile?.DefaultCheckOutTime ?? new TimeSpan(12, 0, 0);
         var cutoff = input.BookingCutoffDays > 0 ? input.BookingCutoffDays : 14;
 
         var hotel = new Hotel(
@@ -335,6 +354,20 @@ public class HotelAppService : ApplicationService, IHotelAppService
 
         await _hotelRepository.UpdateAsync(hotel, autoSave: true);
 
+        // B4 (007 FR-006): Đếm chính xác số đơn đang chiếm phòng giao cắt với khoảng tạm ngừng
+        var suspendStart = input.StartDate.Date;
+        var suspendEndExclusive = input.EndDate.HasValue ? input.EndDate.Value.Date.AddDays(1) : (DateTime?)null;
+        var bookingQuery = await _bookingRepository.GetQueryableAsync();
+        var affectedBookingsCount = await AsyncExecuter.CountAsync(
+            bookingQuery.Where(b =>
+                b.HotelId == hotel.Id &&
+                (b.BookingStatus == BookingStatus.PendingConfirmation ||
+                 b.BookingStatus == BookingStatus.PendingPayment ||
+                 b.BookingStatus == BookingStatus.Confirmed ||
+                 b.BookingStatus == BookingStatus.CheckedIn) &&
+                b.CheckOutDate > suspendStart &&
+                (!suspendEndExclusive.HasValue || b.CheckInDate < suspendEndExclusive.Value)));
+
         var suspensionRecord = new HotelSuspensionRecord(
             GuidGenerator.Create(),
             hotel.Id,
@@ -342,17 +375,46 @@ public class HotelAppService : ApplicationService, IHotelAppService
             input.StartDate,
             input.EndDate,
             input.Reason?.Trim() ?? string.Empty,
-            affectedBookingsCount: 0,
+            affectedBookingsCount: affectedBookingsCount,
             tenantId: CurrentTenant.Id
         );
 
         await _suspensionRecordRepository.InsertAsync(suspensionRecord, autoSave: true);
 
+        if (_staffNotificationPublisher != null)
+        {
+            await _staffNotificationPublisher.PublishAsync(new StaffNotificationPublishRequest
+            {
+                TargetRole = StaffNotificationTargetRole.TenantAdmin,
+                TenantId = CurrentTenant.Id,
+                ActorUserId = CurrentUser.Id,
+                Category = StaffNotificationCategory.HotelOperations,
+                EventType = StaffNotificationEventType.HotelStatusChanged,
+                Severity = StaffNotificationSeverity.Warning,
+                Parameters = new Dictionary<string, string?>
+                {
+                    ["hotelName"] = hotel.Name,
+                    ["hotelCode"] = hotel.Code,
+                    ["status"] = hotel.Status.ToString(),
+                    ["reason"] = input.Reason?.Trim() ?? input.SuspensionType.ToString()
+                },
+                ActionUrl = "/tenant/hotels",
+                RelatedEntityId = hotel.Id
+            });
+        }
+
+        await PublishTenantRealtimeAsync(
+            BookingHotel.Realtime.RealtimeEventType.DashboardMetricsChanged,
+            BookingHotel.Realtime.RealtimeModules.Dashboard,
+            hotel.Id,
+            "HotelSuspended",
+            includeHost: true);
+
         return new HotelSuspensionResultDto
         {
             HotelId = hotel.Id,
             Status = hotel.Status,
-            AffectedBookingsCount = 0,
+            AffectedBookingsCount = affectedBookingsCount,
             Message = L["TenantHotels:SuspendSuccess"]
         };
     }
@@ -363,6 +425,36 @@ public class HotelAppService : ApplicationService, IHotelAppService
         var hotel = await _hotelRepository.GetAsync(id);
         hotel.Status = HotelStatus.Operating;
         await _hotelRepository.UpdateAsync(hotel, autoSave: true);
+
+        if (_staffNotificationPublisher != null)
+        {
+            await _staffNotificationPublisher.PublishAsync(new StaffNotificationPublishRequest
+            {
+                TargetRole = StaffNotificationTargetRole.TenantAdmin,
+                TenantId = CurrentTenant.Id,
+                ActorUserId = CurrentUser.Id,
+                Category = StaffNotificationCategory.HotelOperations,
+                EventType = StaffNotificationEventType.HotelStatusChanged,
+                Severity = StaffNotificationSeverity.Info,
+                Parameters = new Dictionary<string, string?>
+                {
+                    ["hotelName"] = hotel.Name,
+                    ["hotelCode"] = hotel.Code,
+                    ["status"] = hotel.Status.ToString(),
+                    ["reason"] = "Activated / Kích hoạt lại"
+                },
+                ActionUrl = "/tenant/hotels",
+                RelatedEntityId = hotel.Id
+            });
+        }
+
+        await PublishTenantRealtimeAsync(
+            BookingHotel.Realtime.RealtimeEventType.DashboardMetricsChanged,
+            BookingHotel.Realtime.RealtimeModules.Dashboard,
+            hotel.Id,
+            "HotelActivated",
+            includeHost: true);
+
         return MapToDto(hotel);
     }
 
@@ -399,7 +491,7 @@ public class HotelAppService : ApplicationService, IHotelAppService
             {
                 var cleanName = trimmed.Split('(')[0].Trim();
                 var usersQuery = await _userRepository.GetQueryableAsync();
-        var tenantUsers = await AsyncExecuter.ToListAsync(usersQuery.Where(u => u.TenantId == CurrentTenant.Id));
+                var tenantUsers = await AsyncExecuter.ToListAsync(usersQuery.Where(u => u.TenantId == CurrentTenant.Id));
                 managerUser = tenantUsers.FirstOrDefault(u =>
                     string.Equals(GetUserDisplayName(u), trimmed, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(GetUserDisplayName(u), cleanName, StringComparison.OrdinalIgnoreCase) ||

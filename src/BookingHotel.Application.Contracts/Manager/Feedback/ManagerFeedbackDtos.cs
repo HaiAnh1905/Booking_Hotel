@@ -17,10 +17,31 @@ public class ReviewDto
     public int LocationScore { get; set; }
     public double OverallScore { get; set; }
     public string Comment { get; set; } = string.Empty;
+    public List<string> PhotoUrls { get; set; } = new();
     public DateTime CreationTime { get; set; }
     public string? OfficialReply { get; set; }
     public string? RepliedByName { get; set; }
     public DateTime? RepliedAt { get; set; }
+    public bool IsAnonymous { get; set; }
+    public bool IsHidden { get; set; }
+    public string? HiddenReason { get; set; }
+    public DateTime? HiddenAt { get; set; }
+    public int EditCount { get; set; }
+    public DateTime? LastEditedAt { get; set; }
+    public int ReportCount { get; set; }
+    public DateTime? LastReportedAt { get; set; }
+    public string? LastReportReason { get; set; }
+}
+
+public class SetReviewVisibilityDto
+{
+    [Required]
+    public Guid HotelId { get; set; }
+
+    public bool IsHidden { get; set; }
+
+    [StringLength(500)]
+    public string? Reason { get; set; }
 }
 
 public class ReplyReviewDto

@@ -5,7 +5,8 @@ public enum PublicHotelSortBy
     Default = 0,
     PriceAsc = 1,
     PriceDesc = 2,
-    StarRatingDesc = 3
+    StarRatingDesc = 3,
+    ReviewScoreDesc = 4
 }
 
 public enum PublicRateUnavailableReason

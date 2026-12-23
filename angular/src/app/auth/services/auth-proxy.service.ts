@@ -167,5 +167,21 @@ export class AuthProxyService {
       body: input,
     }, { apiName: this.apiName, skipHandleError: true });
   }
+
+  refresh(): Observable<LoginResultDto> {
+    return this.restService.request<Record<string, never>, LoginResultDto>({
+      method: 'POST',
+      url: '/api/app/auth/refresh',
+      body: {},
+    }, { apiName: this.apiName, skipHandleError: true });
+  }
+
+  logout(revokeAllSessions = false): Observable<void> {
+    return this.restService.request<{ revokeAllSessions: boolean }, void>({
+      method: 'POST',
+      url: '/api/app/auth/logout',
+      body: { revokeAllSessions },
+    }, { apiName: this.apiName, skipHandleError: true });
+  }
 }
 

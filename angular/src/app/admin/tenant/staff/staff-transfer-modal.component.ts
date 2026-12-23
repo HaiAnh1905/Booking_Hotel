@@ -124,8 +124,12 @@ export class StaffTransferModalComponent implements OnChanges {
     }));
   }
 
+  private readonly operationalRoles = ['HotelManager', 'Receptionist'];
+
   get roleOptions(): SelectOption[] {
-    return (this.user?.roleNames || ['Receptionist']).map((r) => ({
+    const filtered = (this.user?.roleNames || []).filter((r) => this.operationalRoles.includes(r));
+    const rolesToShow = filtered.length > 0 ? filtered : this.operationalRoles;
+    return rolesToShow.map((r) => ({
       value: r,
       label: r,
     }));
@@ -134,7 +138,8 @@ export class StaffTransferModalComponent implements OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['user'] && this.user) {
       const firstAssign = this.user.assignedHotels?.find((a) => a.isActive);
-      const defaultRole = this.user.roleNames?.[0] || 'Receptionist';
+      const userOperationalRoles = (this.user.roleNames || []).filter((r) => this.operationalRoles.includes(r));
+      const defaultRole = userOperationalRoles[0] || 'Receptionist';
 
       this.form.reset({
         fromHotelId: firstAssign?.hotelId || '',

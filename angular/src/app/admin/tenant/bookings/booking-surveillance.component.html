@@ -103,8 +103,8 @@
                 <div class="small text-muted">{{ b.customerPhone }}</div>
               </td>
               <td class="text-nowrap">
-                <div class="small fw-semibold">{{ b.checkInDate | date:'dd/MM/yyyy' }}</div>
-                <div class="small text-muted">{{ b.checkOutDate | date:'dd/MM/yyyy' }}</div>
+                <div class="small fw-semibold">{{ b.checkInDate | bhDate }}</div>
+                <div class="small text-muted">{{ b.checkOutDate | bhDate }}</div>
               </td>
               <td>
                 <div>{{ b.roomTypeName }}</div>
@@ -114,13 +114,13 @@
                 {{ b.totalAmount | currency:'VND':'symbol':'1.0-0':'vi-VN' }}
               </td>
               <td class="text-nowrap">
-                <span class="status-pill badge-primary">
-                  {{ b.paymentStatus }}
+                <span class="badge rounded-pill px-2 py-1" [ngClass]="getPaymentBadgeClass(b.paymentStatus)">
+                  {{ getPaymentStatusLabel(b.paymentStatus) }}
                 </span>
               </td>
               <td class="text-nowrap">
-                <span class="status-pill badge-success">
-                  {{ b.status }}
+                <span class="badge rounded-pill px-2 py-1" [ngClass]="getStatusBadgeClass(b.status)">
+                  {{ getStatusLabel(b.status) }}
                 </span>
               </td>
               <td class="text-end text-nowrap">

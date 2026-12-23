@@ -7,12 +7,14 @@ import {
   BookingPaymentService,
   VerifyPaymentReturnResultDto,
 } from '../../services/booking-payment.service';
+import { CustomerNotificationsRefreshService } from '../../services/customer-notifications-refresh.service';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
 
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'app-booking-payment-return',
   standalone: true,
-  imports: [CommonModule, LocalizationPipe, BhLoadingSpinnerComponent],
+  imports: [ BhDatePipe, CommonModule, LocalizationPipe, BhLoadingSpinnerComponent],
   templateUrl: './booking-payment-return.component.html',
   styleUrls: ['./booking-payment-return.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -21,6 +23,7 @@ export class BookingPaymentReturnComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly paymentService = inject(BookingPaymentService);
+  private readonly notificationsRefresh = inject(CustomerNotificationsRefreshService);
   private readonly toastr = inject(BhToastrService);
   private readonly localization = inject(LocalizationService);
 
@@ -42,6 +45,7 @@ export class BookingPaymentReturnComponent implements OnInit {
       next: res => {
         this.result.set(res);
         this.isVerifying.set(false);
+        this.notificationsRefresh.triggerRefresh();
       },
       error: () => {
         this.result.set({

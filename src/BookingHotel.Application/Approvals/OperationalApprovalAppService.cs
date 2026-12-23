@@ -4,7 +4,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using BookingHotel.Approvals.Dtos;
 using BookingHotel.Bookings;
+using BookingHotel.Folios;
 using BookingHotel.Identity;
+using BookingHotel.Notifications;
 using BookingHotel.Permissions;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
@@ -22,15 +24,24 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
     private readonly IRepository<OperationalApprovalTicket, Guid> _ticketRepository;
     private readonly IRepository<UserHotelAssignment, Guid> _assignmentRepository;
     private readonly IRepository<Booking, Guid> _bookingRepository;
+    private readonly FolioSyncService? _folioSyncService;
+    private readonly NoShowProcessingService? _noShowProcessingService;
+    private readonly IStaffNotificationPublisher? _staffNotificationPublisher;
 
     public OperationalApprovalAppService(
         IRepository<OperationalApprovalTicket, Guid> ticketRepository,
         IRepository<UserHotelAssignment, Guid> assignmentRepository,
-        IRepository<Booking, Guid> bookingRepository)
+        IRepository<Booking, Guid> bookingRepository,
+        FolioSyncService? folioSyncService = null,
+        NoShowProcessingService? noShowProcessingService = null,
+        IStaffNotificationPublisher? staffNotificationPublisher = null)
     {
         _ticketRepository = ticketRepository;
         _assignmentRepository = assignmentRepository;
         _bookingRepository = bookingRepository;
+        _folioSyncService = folioSyncService;
+        _noShowProcessingService = noShowProcessingService;
+        _staffNotificationPublisher = staffNotificationPublisher;
     }
 
     public virtual async Task<PagedResultDto<OperationalApprovalTicketDto>> GetListAsync(GetApprovalTicketListDto input)
@@ -155,6 +166,29 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
 
         await _ticketRepository.InsertAsync(ticket, autoSave: true);
 
+        if (_staffNotificationPublisher != null)
+        {
+            await _staffNotificationPublisher.PublishAsync(new StaffNotificationPublishRequest
+            {
+                TargetRole = StaffNotificationTargetRole.HotelManager,
+                TenantId = CurrentTenant.Id,
+                HotelId = ticket.HotelId,
+                ActorUserId = CurrentUser.Id,
+                Category = StaffNotificationCategory.Approval,
+                EventType = StaffNotificationEventType.ApprovalTicketCreated,
+                Severity = StaffNotificationSeverity.Urgent,
+                Parameters = new Dictionary<string, string?>
+                {
+                    ["staffName"] = staffName,
+                    ["ticketType"] = ticket.TicketType.ToString(),
+                    ["reason"] = trimmedReason
+                },
+                ActionUrl = "/manager/approvals",
+                RelatedEntityId = ticket.Id,
+                DeduplicationKey = $"approval-created:{ticket.Id}"
+            });
+        }
+
         return MapToDto(ticket, bookingCode);
     }
 
@@ -172,8 +206,52 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
         var managerId = CurrentUser.Id ?? Guid.NewGuid();
         var managerName = CurrentUser.UserName ?? CurrentUser.Name ?? "Manager";
 
+        // Segregation of Duties (Spec 006 FR-013): Người yêu cầu phải khác người duyệt
+        if (CurrentUser.Id.HasValue && ticket.RequestedByStaffId == CurrentUser.Id.Value)
+        {
+            throw new BusinessException("BookingHotel:CannotApproveOwnRequest");
+        }
+
         ticket.Approve(managerId, managerName, Clock.Now);
         await _ticketRepository.UpdateAsync(ticket, autoSave: true);
+
+        if (_folioSyncService != null &&
+            (ticket.TicketType == ApprovalTicketType.FolioLineItemVoid ||
+             ticket.TicketType == ApprovalTicketType.FolioAdjustment))
+        {
+            await _folioSyncService.ApplyApprovedFolioTicketAsync(ticket, CurrentUser.Id);
+        }
+
+        if (_noShowProcessingService != null &&
+            ticket.TicketType == ApprovalTicketType.NoShowReinstate)
+        {
+            await _noShowProcessingService.ApplyApprovedReinstateTicketAsync(ticket, managerId, managerName);
+        }
+
+        if (_staffNotificationPublisher != null)
+        {
+            await _staffNotificationPublisher.PublishAsync(new StaffNotificationPublishRequest
+            {
+                TargetRole = StaffNotificationTargetRole.Receptionist,
+                TenantId = ticket.TenantId,
+                HotelId = ticket.HotelId,
+                TargetUserId = ticket.RequestedByStaffId,
+                ActorUserId = CurrentUser.Id,
+                Category = StaffNotificationCategory.Approval,
+                EventType = StaffNotificationEventType.ApprovalTicketReviewed,
+                Severity = StaffNotificationSeverity.Info,
+                Parameters = new Dictionary<string, string?>
+                {
+                    ["ticketType"] = ticket.TicketType.ToString(),
+                    ["reviewerName"] = managerName,
+                    ["decision"] = "Approved / Đã duyệt",
+                    ["note"] = "OK"
+                },
+                ActionUrl = ticket.FolioId.HasValue ? "/frontdesk/folios" : "/frontdesk/reservations",
+                RelatedEntityId = ticket.Id,
+                DeduplicationKey = $"approval-approved:{ticket.Id}"
+            });
+        }
 
         return MapToDto(ticket);
     }
@@ -197,8 +275,39 @@ public class OperationalApprovalAppService : ApplicationService, IOperationalApp
         var managerId = CurrentUser.Id ?? Guid.NewGuid();
         var managerName = CurrentUser.UserName ?? CurrentUser.Name ?? "Manager";
 
+        // Segregation of Duties (Spec 006 FR-013): Người yêu cầu phải khác người duyệt
+        if (CurrentUser.Id.HasValue && ticket.RequestedByStaffId == CurrentUser.Id.Value)
+        {
+            throw new BusinessException("BookingHotel:CannotApproveOwnRequest");
+        }
+
         ticket.Reject(managerId, managerName, input.RejectionReason, Clock.Now);
         await _ticketRepository.UpdateAsync(ticket, autoSave: true);
+
+        if (_staffNotificationPublisher != null)
+        {
+            await _staffNotificationPublisher.PublishAsync(new StaffNotificationPublishRequest
+            {
+                TargetRole = StaffNotificationTargetRole.Receptionist,
+                TenantId = ticket.TenantId,
+                HotelId = ticket.HotelId,
+                TargetUserId = ticket.RequestedByStaffId,
+                ActorUserId = CurrentUser.Id,
+                Category = StaffNotificationCategory.Approval,
+                EventType = StaffNotificationEventType.ApprovalTicketReviewed,
+                Severity = StaffNotificationSeverity.Warning,
+                Parameters = new Dictionary<string, string?>
+                {
+                    ["ticketType"] = ticket.TicketType.ToString(),
+                    ["reviewerName"] = managerName,
+                    ["decision"] = "Rejected / Từ chối",
+                    ["note"] = input.RejectionReason.Trim()
+                },
+                ActionUrl = ticket.FolioId.HasValue ? "/frontdesk/folios" : "/frontdesk/reservations",
+                RelatedEntityId = ticket.Id,
+                DeduplicationKey = $"approval-rejected:{ticket.Id}"
+            });
+        }
 
         return MapToDto(ticket);
     }

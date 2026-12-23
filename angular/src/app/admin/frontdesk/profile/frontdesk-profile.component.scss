@@ -1,0 +1,641 @@
+/* Concept: Frontdesk Speed — Green #99FF99 / Gray #808080 / Black #000000 / White #FFFFFF */
+.fp-page {
+  padding: 24px;
+  max-width: 1320px;
+  margin: 0 auto;
+
+  @media (max-width: 767px) {
+    padding: 16px;
+  }
+
+  .fp-page-header {
+    margin-bottom: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+
+    h1 {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: #000000;
+    }
+
+    p {
+      margin: 4px 0 0;
+      font-size: 0.88rem;
+      color: #4b5563;
+    }
+  }
+
+  .fp-btn-shift-logout {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #000000;
+    border: 1.5px solid #808080;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+
+    &:hover {
+      background: #fef2f2;
+      color: #b91c1c;
+      border-color: #ef4444;
+    }
+  }
+
+  .fp-loading-box {
+    padding: 80px 0;
+    display: flex;
+    justify-content: center;
+  }
+
+  .fp-console-grid {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 22px;
+    align-items: start;
+
+    @media (max-width: 1080px) {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .fp-left-col,
+  .fp-right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  /* Identity Card — Frontdesk Speed Black & Green accent */
+  .fp-identity-card {
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+
+    .fp-identity-banner {
+      height: 76px;
+      background: linear-gradient(135deg, #000000 0%, #1f2937 68%, #14532d 100%);
+      border-bottom: 3px solid #99ff99;
+    }
+
+    .fp-identity-body {
+      padding: 0 22px 22px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .fp-avatar-wrap {
+      position: relative;
+      width: 88px;
+      height: 88px;
+      margin-top: -44px;
+      margin-bottom: 12px;
+
+      .fp-avatar-img,
+      .fp-avatar-initials {
+        width: 88px;
+        height: 88px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 3px solid #ffffff;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+      }
+
+      .fp-avatar-initials {
+        background: #99ff99;
+        color: #000000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.6rem;
+        font-weight: 800;
+      }
+
+      .fp-avatar-cam-btn {
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: #000000;
+        color: #99ff99;
+        border: 2px solid #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.76rem;
+        cursor: pointer;
+
+        &:hover {
+          background: #16a34a;
+          color: #ffffff;
+        }
+
+        &.is-busy {
+          opacity: 0.65;
+          pointer-events: none;
+        }
+      }
+    }
+
+    .fp-full-name {
+      margin: 0;
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: #000000;
+    }
+
+    .fp-username {
+      font-size: 0.82rem;
+      color: #6b7280;
+      margin-top: 2px;
+    }
+
+    .fp-role-badges {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 12px 0 16px;
+    }
+
+    .fp-role-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #000000;
+      color: #99ff99;
+      font-size: 0.73rem;
+      font-weight: 700;
+    }
+
+    .fp-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+      }
+
+      &.is-active {
+        background: #dcfce7;
+        color: #166534;
+        .dot { background: #16a34a; }
+      }
+
+      &.is-inactive {
+        background: #fee2e2;
+        color: #991b1b;
+        .dot { background: #dc2626; }
+      }
+    }
+
+    .fp-quick-meta {
+      width: 100%;
+      border-top: 1px solid #f3f4f6;
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      text-align: left;
+
+      .fp-meta-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.82rem;
+        color: #374151;
+        word-break: break-word;
+
+        i {
+          width: 16px;
+          text-align: center;
+          color: #16a34a;
+          flex-shrink: 0;
+        }
+      }
+    }
+
+    .fp-remove-avatar-link {
+      margin-top: 12px;
+      background: transparent;
+      border: none;
+      color: #dc2626;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+      }
+    }
+  }
+
+  /* 3 KPI Cards */
+  .fp-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+
+    .fp-kpi-card {
+      background: #ffffff;
+      border: 1px solid #d1d5db;
+      border-top: 3px solid #16a34a;
+      border-radius: 10px;
+      padding: 12px 10px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+
+      .fp-kpi-val {
+        font-size: 1.35rem;
+        font-weight: 800;
+        color: #000000;
+        line-height: 1.15;
+      }
+
+      .fp-kpi-lbl {
+        font-size: 0.7rem;
+        font-weight: 600;
+        color: #4b5563;
+        line-height: 1.25;
+      }
+    }
+  }
+
+  /* Generic Card */
+  .fp-card {
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    border-radius: 12px;
+    padding: 20px 22px;
+
+    .fp-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+
+      h3 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 800;
+        color: #000000;
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .fp-sub-note {
+        display: block;
+        font-size: 0.78rem;
+        color: #6b7280;
+        margin-top: 2px;
+      }
+    }
+  }
+
+  .fp-fixed-chip {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: #99ff99;
+    color: #000000;
+    border: 1px solid #16a34a;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  /* Fixed Assigned Hotel */
+  .fp-hotel-item {
+    padding: 13px;
+    border: 1.5px solid #16a34a;
+    background: #f0fdf4;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+
+    .fp-hotel-title-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+
+      strong {
+        font-size: 0.9rem;
+        color: #000000;
+      }
+    }
+
+    .fp-hotel-code {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #000000;
+      color: #99ff99;
+    }
+
+    .fp-hotel-sub {
+      font-size: 0.78rem;
+      color: #374151;
+    }
+
+    .fp-hotel-tags {
+      display: flex;
+      gap: 5px;
+      margin-top: 2px;
+      flex-wrap: wrap;
+    }
+
+    .fp-tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+
+      &.is-primary {
+        background: #e5e7eb;
+        color: #111827;
+      }
+      &.is-ok {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+      }
+      &.is-off {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+    }
+
+    .fp-hotel-hint {
+      margin-top: 4px;
+      font-size: 0.74rem;
+      color: #4b5563;
+    }
+  }
+
+  /* Tabs */
+  .fp-tabs {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+
+    .fp-tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      border-radius: 10px;
+      border: 1.5px solid #808080;
+      background: #ffffff;
+      color: #374151;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+
+      &:hover {
+        border-color: #000000;
+        color: #000000;
+      }
+
+      &.active {
+        background: #000000;
+        color: #99ff99;
+        border-color: #000000;
+      }
+    }
+  }
+
+  /* Form */
+  .fp-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+
+    @media (max-width: 640px) {
+      grid-template-columns: 1fr;
+    }
+
+    .fp-field-full {
+      grid-column: 1 / -1;
+    }
+  }
+
+  .fp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    .fp-label {
+      margin: 0;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: #111827;
+    }
+  }
+
+  .fp-form-actions {
+    margin-top: 20px;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .fp-pw-wrap {
+    position: relative;
+
+    input { padding-right: 40px; }
+
+    .fp-pw-toggle {
+      position: absolute;
+      right: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: none;
+      background: transparent;
+      color: #6b7280;
+      cursor: pointer;
+    }
+  }
+
+  .fp-pw-rules {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-top: 12px;
+    font-size: 0.76rem;
+    color: #6b7280;
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      i { font-size: 0.5rem; }
+      &.ok {
+        color: #15803d;
+        font-weight: 600;
+        i { font-size: 0.72rem; }
+      }
+    }
+  }
+
+  /* Sessions */
+  .fp-sessions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    .fp-session-row {
+      padding: 13px 15px;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+
+      &.is-current {
+        border-color: #16a34a;
+        background: #f0fdf4;
+      }
+
+      .fp-session-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .fp-session-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 8px;
+        background: #000000;
+        color: #99ff99;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .fp-session-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.9rem;
+        color: #000000;
+      }
+
+      .fp-current-pill {
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        background: #16a34a;
+        color: #ffffff;
+      }
+
+      .fp-session-meta {
+        font-size: 0.78rem;
+        color: #4b5563;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 2px;
+      }
+    }
+  }
+
+  .fp-empty-inline {
+    padding: 20px;
+    text-align: center;
+    background: #f9fafb;
+    border: 1px dashed #808080;
+    border-radius: 8px;
+    color: #4b5563;
+    font-size: 0.84rem;
+  }
+
+  /* Buttons */
+  .fp-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 9px 20px;
+    border-radius: 8px;
+    background: #000000;
+    color: #99ff99;
+    border: 1.5px solid #000000;
+    font-size: 0.86rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: #111827;
+      border-color: #16a34a;
+    }
+
+    &:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  .fp-btn-revoke {
+    padding: 6px 11px;
+    border-radius: 6px;
+    background: #ffffff;
+    color: #000000;
+    border: 1px solid #808080;
+    font-size: 0.75rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      border-color: #000000;
+      background: #f3f4f6;
+    }
+  }
+
+  .fp-btn-danger-outline {
+    padding: 7px 14px;
+    border-radius: 8px;
+    background: #fef2f2;
+    color: #b91c1c;
+    border: 1px solid #fecaca;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+
+    &:hover {
+      background: #fee2e2;
+      border-color: #ef4444;
+    }
+  }
+}

@@ -1,0 +1,383 @@
+<div class="bh-deals-page">
+  <!-- Hero Banner -->
+  <section class="bh-deals-hero">
+    <div class="container-fluid px-lg-5 py-4 py-md-5">
+      <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+        <div>
+          <span class="hero-pill">
+            <i class="bi bi-stars me-1"></i>
+            {{ '::Home:PlatformDealsBadge' | abpLocalization }}
+          </span>
+          <h1 class="hero-title mt-2 mb-2">{{ '::CustomerDeals:PageTitle' | abpLocalization }}</h1>
+          <p class="hero-subtitle mb-0">{{ '::CustomerDeals:PageSubtitle' | abpLocalization }}</p>
+        </div>
+
+        <!-- Tabs Switcher -->
+        <div class="deals-tabs" role="tablist">
+          <button
+            type="button"
+            class="deals-tab-btn"
+            [class.active]="activeTab() === 'discover'"
+            (click)="switchTab('discover')"
+          >
+            <i class="bi bi-fire me-1"></i>
+            {{ '::CustomerDeals:TabDiscover' | abpLocalization }}
+            <span class="tab-count">{{ publicDeals().length }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="deals-tab-btn"
+            [class.active]="activeTab() === 'wallet'"
+            (click)="switchTab('wallet')"
+          >
+            <i class="bi bi-wallet2 me-1"></i>
+            {{ '::CustomerDeals:TabWallet' | abpLocalization }}
+            @if (isCustomerRoleOnly) {
+              <span class="tab-count">{{ wallet().availableCount }}</span>
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Content -->
+  <div class="container-fluid px-lg-5 py-4 py-md-5">
+    <!-- TAB 1: DISCOVER PLATFORM DEALS -->
+    @if (activeTab() === 'discover') {
+      @if (isLoadingDiscover()) {
+        <div class="py-5">
+          <bh-loading-spinner></bh-loading-spinner>
+        </div>
+      } @else if (publicDeals().length === 0) {
+        <div class="bg-white rounded-4 border p-5">
+          <bh-empty-state
+            iconClass="bi bi-ticket-perforated text-secondary"
+            titleKey="::CustomerDeals:EmptyDiscoverTitle"
+            descriptionKey="::CustomerDeals:EmptyDiscoverDescription"
+          ></bh-empty-state>
+        </div>
+      } @else {
+        <div class="row g-4">
+          @for (deal of publicDeals(); track deal.id) {
+            <div class="col-lg-6 col-xl-4">
+              <article class="voucher-card" [class.is-claimed]="deal.isClaimed">
+                <!-- Left Stub -->
+                <div class="voucher-stub">
+                  <div class="stub-brand">BOOKING HOTEL</div>
+                  <div class="stub-value">{{ getDiscountHeadline(deal) }}</div>
+                  @if (deal.discountType === 1 && deal.maxDiscountAmount) {
+                    <div class="stub-cap">
+                      {{ '::Promotions:MaxDiscountCap' | abpLocalization: formatVnd(deal.maxDiscountAmount) }}
+                    </div>
+                  }
+                  <span class="stub-scope">
+                    <i class="bi bi-globe2 me-1"></i>{{ '::CustomerDeals:AllPlatformTag' | abpLocalization }}
+                  </span>
+                </div>
+
+                <!-- Right Details -->
+                <div class="voucher-body">
+                  <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                      <span class="voucher-code-pill">{{ deal.code }}</span>
+                      @if (deal.computedStatus === 2) {
+                        <span class="badge bg-info-subtle text-info-emphasis rounded-pill small">
+                          {{ '::Promotions:Status:Scheduled' | abpLocalization }}
+                        </span>
+                      }
+                    </div>
+                    <button
+                      type="button"
+                      class="btn-terms-link"
+                      (click)="openTerms(deal)"
+                    >
+                      <i class="bi bi-info-circle me-1"></i>{{ '::CustomerDeals:ViewTermsButton' | abpLocalization }}
+                    </button>
+                  </div>
+
+                  <h3 class="voucher-name">{{ deal.name }}</h3>
+                  @if (deal.description) {
+                    <p class="voucher-desc">{{ deal.description }}</p>
+                  }
+
+                  <div class="voucher-meta">
+                    <span>
+                      <i class="bi bi-calendar3 me-1 text-danger"></i>
+                      {{ deal.startDate | bhDate: 'date' }} – {{ deal.endDate | bhDate: 'date' }}
+                    </span>
+                    @if (deal.minOrderAmount && deal.minOrderAmount > 0) {
+                      <span>
+                        <i class="bi bi-bag-check me-1 text-danger"></i>
+                        {{ '::Promotions:MinOrderTag' | abpLocalization: formatVnd(deal.minOrderAmount) }}
+                      </span>
+                    }
+                    @if (deal.minNights && deal.minNights > 0) {
+                      <span>
+                        <i class="bi bi-moon-stars me-1 text-danger"></i>
+                        {{ '::Promotions:MinNightsTag' | abpLocalization: deal.minNights.toString() }}
+                      </span>
+                    }
+                  </div>
+
+                  <div class="voucher-footer">
+                    <div class="small text-muted">
+                      @if (deal.maxUsageCount && deal.remainingUsageCount != null) {
+                        {{
+                          '::CustomerDeals:RemainingCount'
+                            | abpLocalization: deal.remainingUsageCount.toString() : deal.maxUsageCount.toString()
+                        }}
+                      } @else {
+                        {{ '::CustomerDeals:UnlimitedCount' | abpLocalization }}
+                      }
+                    </div>
+
+                    <div class="d-flex align-items-center gap-2">
+                      @if (deal.isClaimed) {
+                        <span class="claimed-pill">
+                          <i class="bi bi-check-circle-fill me-1"></i>{{ '::CustomerDeals:ClaimedBadge' | abpLocalization }}
+                        </span>
+                        <button type="button" class="btn btn-outline-dark btn-sm rounded-pill px-3 fw-semibold" (click)="goToHotels()">
+                          {{ '::CustomerDeals:UseNowButton' | abpLocalization }}
+                        </button>
+                      } @else {
+                        <button
+                          type="button"
+                          class="btn btn-bh-claim btn-sm rounded-pill px-3 fw-semibold"
+                          [disabled]="claimingId() === deal.id"
+                          (click)="claimDeal(deal)"
+                        >
+                          @if (claimingId() === deal.id) {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                            {{ '::CustomerDeals:ClaimingButton' | abpLocalization }}
+                          } @else {
+                            <i class="bi bi-plus-circle me-1"></i>
+                            {{ '::CustomerDeals:ClaimButton' | abpLocalization }}
+                          }
+                        </button>
+                      }
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          }
+        </div>
+      }
+    }
+
+    <!-- TAB 2: MY VOUCHER WALLET -->
+    @if (activeTab() === 'wallet') {
+      @if (!isAuthenticated || !isCustomerRoleOnly) {
+        <div class="bg-white rounded-4 border p-5">
+          <bh-empty-state
+            iconClass="bi bi-shield-lock text-danger"
+            titleKey="::CustomerDeals:LoginRequiredWalletTitle"
+            descriptionKey="::CustomerDeals:LoginRequiredWalletDescription"
+            actionButtonKey="::CustomerDeals:LoginButton"
+            (action)="goToLogin()"
+          ></bh-empty-state>
+        </div>
+      } @else if (isLoadingWallet()) {
+        <div class="py-5">
+          <bh-loading-spinner></bh-loading-spinner>
+        </div>
+      } @else {
+        <!-- Wallet Status Filter Pills -->
+        <div class="wallet-filter-bar mb-4">
+          <button
+            type="button"
+            class="wallet-filter-pill"
+            [class.active]="selectedWalletFilter() === null"
+            (click)="selectedWalletFilter.set(null)"
+          >
+            {{ '::CustomerDeals:FilterAll' | abpLocalization }}
+            <span class="count">{{ wallet().totalCount }}</span>
+          </button>
+          <button
+            type="button"
+            class="wallet-filter-pill"
+            [class.active]="selectedWalletFilter() === WalletStatus.Available"
+            (click)="selectedWalletFilter.set(WalletStatus.Available)"
+          >
+            {{ '::CustomerDeals:WalletStatus:Available' | abpLocalization }}
+            <span class="count">{{ wallet().availableCount }}</span>
+          </button>
+          <button
+            type="button"
+            class="wallet-filter-pill"
+            [class.active]="selectedWalletFilter() === WalletStatus.Used"
+            (click)="selectedWalletFilter.set(WalletStatus.Used)"
+          >
+            {{ '::CustomerDeals:WalletStatus:Used' | abpLocalization }}
+            <span class="count">{{ wallet().usedCount }}</span>
+          </button>
+          <button
+            type="button"
+            class="wallet-filter-pill"
+            [class.active]="selectedWalletFilter() === WalletStatus.ExpiredOrExhausted"
+            (click)="selectedWalletFilter.set(WalletStatus.ExpiredOrExhausted)"
+          >
+            {{ '::CustomerDeals:WalletStatus:ExpiredOrExhausted' | abpLocalization }}
+            <span class="count">{{ wallet().expiredOrExhaustedCount }}</span>
+          </button>
+        </div>
+
+        @if (filteredWalletItems().length === 0) {
+          <div class="bg-white rounded-4 border p-5">
+            <bh-empty-state
+              iconClass="bi bi-wallet2 text-secondary"
+              titleKey="::CustomerDeals:EmptyWalletTitle"
+              [descriptionKey]="
+                selectedWalletFilter() === null
+                  ? '::CustomerDeals:EmptyWalletDescription'
+                  : '::CustomerDeals:EmptyWalletFilteredDescription'
+              "
+              actionButtonKey="::CustomerDeals:GoToDiscoverButton"
+              (action)="switchTab('discover')"
+            ></bh-empty-state>
+          </div>
+        } @else {
+          <div class="row g-4">
+            @for (item of filteredWalletItems(); track item.claimId) {
+              <div class="col-lg-6 col-xl-4">
+                <article
+                  class="voucher-card"
+                  [class.is-inactive]="item.walletStatus !== WalletStatus.Available"
+                >
+                  <div class="voucher-stub">
+                    <div class="stub-brand">BOOKING HOTEL</div>
+                    <div class="stub-value">{{ getDiscountHeadline(item) }}</div>
+                    @if (item.discountType === 1 && item.maxDiscountAmount) {
+                      <div class="stub-cap">
+                        {{ '::Promotions:MaxDiscountCap' | abpLocalization: formatVnd(item.maxDiscountAmount) }}
+                      </div>
+                    }
+                    <span class="wallet-status-badge" [ngClass]="getWalletStatusClass(item.walletStatus)">
+                      {{ getWalletStatusLabelKey(item.walletStatus) | abpLocalization }}
+                    </span>
+                  </div>
+
+                  <div class="voucher-body">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                      <div class="d-flex align-items-center gap-1">
+                        <span class="voucher-code-pill">{{ item.code }}</span>
+                        <button
+                          type="button"
+                          class="btn-copy-mini"
+                          [title]="'::Promotions:CopyCodeTooltip' | abpLocalization"
+                          (click)="copyCode(item.code)"
+                        >
+                          <i class="bi bi-copy"></i>
+                        </button>
+                      </div>
+                      <button type="button" class="btn-terms-link" (click)="openTerms(item)">
+                        <i class="bi bi-info-circle me-1"></i>{{ '::CustomerDeals:ViewTermsButton' | abpLocalization }}
+                      </button>
+                    </div>
+
+                    <h3 class="voucher-name">{{ item.name }}</h3>
+                    <div class="voucher-meta">
+                      <span>
+                        <i class="bi bi-calendar3 me-1 text-danger"></i>
+                        {{ item.startDate | bhDate: 'date' }} – {{ item.endDate | bhDate: 'date' }}
+                      </span>
+                      @if (item.maxUsagePerCustomer) {
+                        <span>
+                          <i class="bi bi-person-check me-1 text-danger"></i>
+                          {{
+                            '::CustomerDeals:UsedByMeCount'
+                              | abpLocalization: item.customerUsedCount.toString() : item.maxUsagePerCustomer.toString()
+                          }}
+                        </span>
+                      }
+                    </div>
+
+                    <div class="voucher-footer">
+                      <span class="small text-muted">
+                        {{ '::CustomerDeals:ClaimedAtLabel' | abpLocalization: (item.claimedAt | bhDate: 'date') }}
+                      </span>
+                      @if (item.walletStatus === WalletStatus.Available) {
+                        <button type="button" class="btn btn-bh-claim btn-sm rounded-pill px-3 fw-semibold" (click)="goToHotels()">
+                          {{ '::CustomerDeals:UseNowButton' | abpLocalization }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                </article>
+              </div>
+            }
+          </div>
+        }
+      }
+    }
+  </div>
+
+  <!-- Terms Details Modal -->
+  <bh-modal
+    [isOpen]="!!termsModalDeal()"
+    [config]="termsModalConfig()"
+    (isOpenChange)="!$event && closeTerms()"
+    (confirm)="closeTerms()"
+    (cancel)="closeTerms()"
+  >
+    @if (termsModalDeal(); as d) {
+      <div class="d-flex flex-column gap-2 small">
+        <div class="d-flex justify-content-between py-1 border-bottom">
+          <span class="text-muted">{{ '::CustomerBooking:PromoTermsDiscount' | abpLocalization }}</span>
+          <strong class="text-danger">
+            {{ getDiscountHeadline(d) }}
+            @if (d.discountType === 1 && d.maxDiscountAmount) {
+              ({{ '::Promotions:MaxDiscountCap' | abpLocalization: formatVnd(d.maxDiscountAmount) }})
+            }
+          </strong>
+        </div>
+        <div class="d-flex justify-content-between py-1 border-bottom">
+          <span class="text-muted">{{ '::CustomerBooking:PromoTermsValidity' | abpLocalization }}</span>
+          <span class="fw-semibold">{{ d.startDate | bhDate: 'date' }} – {{ d.endDate | bhDate: 'date' }}</span>
+        </div>
+        <div class="d-flex justify-content-between py-1 border-bottom">
+          <span class="text-muted">{{ '::CustomerBooking:PromoTermsScope' | abpLocalization }}</span>
+          <span class="fw-semibold">{{ '::CustomerDeals:AllPlatformTag' | abpLocalization }}</span>
+        </div>
+        <div class="d-flex justify-content-between py-1 border-bottom">
+          <span class="text-muted">{{ '::CustomerBooking:PromoTermsMinOrder' | abpLocalization }}</span>
+          <span>
+            @if (d.minOrderAmount && d.minOrderAmount > 0) {
+              {{ '::CustomerBooking:PromoTermsMinOrderValue' | abpLocalization: formatVnd(d.minOrderAmount) }}
+            } @else {
+              {{ '::CustomerBooking:PromoTermsNoLimit' | abpLocalization }}
+            }
+          </span>
+        </div>
+        <div class="d-flex justify-content-between py-1 border-bottom">
+          <span class="text-muted">{{ '::CustomerBooking:PromoTermsMinNights' | abpLocalization }}</span>
+          <span>
+            @if (d.minNights && d.minNights > 0) {
+              {{ '::CustomerBooking:PromoTermsNightsValue' | abpLocalization: d.minNights.toString() }}
+            } @else {
+              {{ '::CustomerBooking:PromoTermsNoLimit' | abpLocalization }}
+            }
+          </span>
+        </div>
+        @if (d.maxUsagePerCustomer) {
+          <div class="d-flex justify-content-between py-1 border-bottom">
+            <span class="text-muted">{{ '::CustomerBooking:PromoTermsPerCustomer' | abpLocalization }}</span>
+            <span>{{ '::CustomerBooking:PromoTermsPerCustomerValue' | abpLocalization: d.maxUsagePerCustomer.toString() }}</span>
+          </div>
+        }
+        @if (d.description) {
+          <div class="pt-1">
+            <div class="text-muted mb-1">{{ '::CustomerBooking:PromoTermsNote' | abpLocalization }}</div>
+            <div class="text-dark">{{ d.description }}</div>
+          </div>
+        }
+        <div class="alert alert-light border mt-2 mb-0 py-2 px-3 small text-dark">
+          <i class="bi bi-layers-fill text-danger me-1"></i>
+          {{ '::CustomerDeals:TermsStackingNote' | abpLocalization }}
+        </div>
+      </div>
+    }
+  </bh-modal>
+</div>

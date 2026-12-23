@@ -62,16 +62,17 @@ const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'
             <label class="form-label">{{ 'TenantHotels:FieldCode' | abpLocalization }} <span class="text-danger">*</span></label>
             <input
               type="text"
-              class="form-control"
+              class="form-control text-uppercase"
               formControlName="code"
               [placeholder]="'TenantHotels:PlaceholderCode' | abpLocalization"
+              (input)="onCodeInput($event)"
             />
             <div class="text-danger small mt-1" *ngIf="form.get('code')?.touched && form.get('code')?.invalid">
               {{ 'TenantHotels:CodeValidation' | abpLocalization }}
             </div>
           </div>
 
-          <div class="col-md-8">
+          <div class="col-md-7">
             <label class="form-label">{{ 'TenantHotels:FieldAddress' | abpLocalization }} <span class="text-danger">*</span></label>
             <input
               type="text"
@@ -84,7 +85,7 @@ const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'
             </div>
           </div>
 
-          <div class="col-md-4">
+          <div class="col-md-5">
             <label class="form-label">{{ 'TenantHotels:FieldCity' | abpLocalization }} <span class="text-danger">*</span></label>
             <bh-searchable-select
               formControlName="city"
@@ -597,7 +598,7 @@ export class HotelModalComponent implements OnChanges, OnDestroy {
   get modalConfig(): BhModalConfig {
     return {
       titleKey: this.hotel ? 'TenantHotels:EditModalTitle' : 'TenantHotels:CreateModalTitle',
-      confirmTextKey: 'Common:Save',
+      confirmTextKey: this.hotel ? 'Common:Save' : 'TenantHotels:CreateHotel',
       cancelTextKey: 'Common:Cancel',
       confirmVariant: 'primary',
       size: 'lg',
@@ -968,6 +969,22 @@ export class HotelModalComponent implements OnChanges, OnDestroy {
       },
       error: () => {}
     });
+  }
+
+  onCodeInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input) return;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const upper = input.value.toUpperCase();
+    if (input.value !== upper) {
+      input.value = upper;
+      this.form.get('code')?.setValue(upper, { emitEvent: false });
+      this.form.get('code')?.updateValueAndValidity();
+      if (start !== null && end !== null) {
+        input.setSelectionRange(start, end);
+      }
+    }
   }
 
   onSubmit(): void {

@@ -53,4 +53,11 @@ public interface IManagerRateAppService : IApplicationService
     Task<RoomPriceOverrideDto> UpdatePriceOverrideAsync(Guid id, UpdateRoomPriceOverrideDto input);
     Task DeletePriceOverrideAsync(Guid id, Guid hotelId);
     Task<Volo.Abp.Application.Dtos.PagedResultDto<PricingAuditLogDto>> GetPricingAuditLogsAsync(GetPricingAuditLogsInputDto input);
+
+    // RM-030: Room Type × Rate Plan Mapping Matrix Management
+    Task<RatePlanMappingMatrixDto> GetRatePlanMappingMatrixAsync(Guid hotelId);
+    Task<RatePlanMappingCellDto> UpsertRatePlanMappingCellAsync(UpsertRatePlanMappingCellDto input);
+    Task DeleteRatePlanMappingCellAsync(Guid hotelId, Guid roomTypeId, Guid ratePlanId);
+    Task<BulkUpsertRatePlanMappingsResultDto> BulkUpsertRatePlanMappingsAsync(BulkUpsertRatePlanMappingsDto input);
+    Task<int> BulkToggleRatePlanMappingsAsync(BulkToggleRatePlanMappingsDto input);
 }

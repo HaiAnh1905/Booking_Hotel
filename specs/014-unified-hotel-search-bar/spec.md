@@ -125,7 +125,7 @@ Trong lúc duyệt danh sách khách sạn, khách hàng muốn thay đổi đ�
 
 - **Tiêu chí tìm kiếm lưu trú hợp nhất (Unified Stay Search Criteria)**: Gói dữ liệu biểu diễn trạng thái của 3 ô tìm kiếm:
   - `Địa điểm (Destination)`: Chuỗi từ khóa địa điểm / thành phố / đất nước / tên khách sạn (tối đa 100 ký tự).
-  - `Ngày nhận phòng (CheckInDate)` & `Ngày trả phòng (CheckOutDate)`: Cặp ngày lưu trú hợp lệ (`CheckInDate >= Hôm nay`, `CheckOutDate > CheckInDate`, `1 <= Số đêm <= 60`).
+  - `Ngày nhận phòng (CheckInDate)` & `Ngày trả phòng (CheckOutDate)`: Cặp ngày lưu trú hợp lệ (`CheckInDate >= Hôm nay`, `CheckOutDate > CheckInDate`, `1 <= Số đêm <= 60`). Mốc `Hôm nay` khi tìm kiếm toàn nền tảng dùng múi giờ chuẩn hệ thống (`Asia/Ho_Chi_Minh`, UTC+7), và khi mở chi tiết 1 khách sạn cụ thể đối chiếu theo `Hotel.TimeZoneId` (đồng bộ `013 FR-015a`).
   - `Người lớn (Adults)`: Số nguyên `1..20` (mặc định `2`).
   - `Trẻ em (Children)`: Số nguyên `0..10` (mặc định `0`), thỏa `Adults + Children <= 20`.
   - `Số phòng (Rooms)`: Số nguyên `1..10` (mặc định `1`), thỏa `Rooms <= Adults`.

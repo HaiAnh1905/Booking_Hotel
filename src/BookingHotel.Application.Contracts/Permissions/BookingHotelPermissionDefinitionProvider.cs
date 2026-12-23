@@ -21,6 +21,15 @@ public class BookingHotelPermissionDefinitionProvider : PermissionDefinitionProv
         tenantsPermission.AddChild(BookingHotelPermissions.Tenants.Delete, L("Permission:Tenants.Delete"), multiTenancySide: MultiTenancySides.Host);
         tenantsPermission.AddChild(BookingHotelPermissions.Tenants.Suspend, L("Permission:Tenants.Suspend"), multiTenancySide: MultiTenancySides.Host);
 
+        // Phân hệ Ưu đãi Toàn Nền tảng (Chỉ Host - RM-040)
+        var platformPromotionsPermission = myGroup.AddPermission(
+            BookingHotelPermissions.PlatformPromotions.Default,
+            L("Permission:PlatformPromotions"),
+            multiTenancySide: MultiTenancySides.Host);
+        platformPromotionsPermission.AddChild(BookingHotelPermissions.PlatformPromotions.Create, L("Permission:PlatformPromotions.Create"), multiTenancySide: MultiTenancySides.Host);
+        platformPromotionsPermission.AddChild(BookingHotelPermissions.PlatformPromotions.Edit, L("Permission:PlatformPromotions.Edit"), multiTenancySide: MultiTenancySides.Host);
+        platformPromotionsPermission.AddChild(BookingHotelPermissions.PlatformPromotions.Delete, L("Permission:PlatformPromotions.Delete"), multiTenancySide: MultiTenancySides.Host);
+
         // Phân hệ Khách sạn / Chi nhánh (Both: Host có thể xem danh sách, Tenant quản trị chi tiết)
         var hotelsPermission = myGroup.AddPermission(
             BookingHotelPermissions.Hotels.Default,

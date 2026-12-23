@@ -40,11 +40,17 @@ export class PublicHotelService {
   }
 
   getList(input: GetPublicHotelsInput): Observable<PublicHotelListResultDto> {
-    const params: Record<string, string | number> = {};
+    const params: Record<string, string | number | boolean | (string | number)[]> = {};
     if (input.keyword) params['keyword'] = input.keyword;
     if (input.city) params['city'] = input.city;
     if (input.minStarRating != null) params['minStarRating'] = input.minStarRating;
     if (input.maxStarRating != null) params['maxStarRating'] = input.maxStarRating;
+    if (input.starRatings && input.starRatings.length > 0) params['starRatings'] = input.starRatings;
+    if (input.amenities && input.amenities.length > 0) params['amenities'] = input.amenities;
+    if (input.freeCancellationOnly) params['freeCancellationOnly'] = true;
+    if (input.breakfastIncludedOnly) params['breakfastIncludedOnly'] = true;
+    if (input.payAtHotelOnly) params['payAtHotelOnly'] = true;
+    if (input.hotelIds !== undefined) params['hotelIds'] = input.hotelIds;
     if (input.minPrice != null) params['minPrice'] = input.minPrice;
     if (input.maxPrice != null) params['maxPrice'] = input.maxPrice;
     if (input.checkInDate) params['checkInDate'] = input.checkInDate;
@@ -59,7 +65,7 @@ export class PublicHotelService {
       {
         method: 'GET',
         url: '/api/app/public/hotels',
-        params,
+        params: params as Record<string, any>,
       },
       { apiName: this.apiName }
     );

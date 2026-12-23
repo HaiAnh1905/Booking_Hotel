@@ -20,6 +20,10 @@ public class HotelRatePlan : FullAuditedEntity<Guid>, IMultiTenant
 
     public virtual decimal PriceMultiplier { get; set; } = 1.0m;
 
+    public virtual int? MinNights { get; set; }
+
+    public virtual int? MaxNights { get; set; }
+
     protected HotelRatePlan()
     {
     }
@@ -32,7 +36,9 @@ public class HotelRatePlan : FullAuditedEntity<Guid>, IMultiTenant
         bool isActive = true,
         decimal? customBasePrice = null,
         decimal priceMultiplier = 1.0m,
-        Guid? tenantId = null)
+        Guid? tenantId = null,
+        int? minNights = null,
+        int? maxNights = null)
         : base(id)
     {
         HotelId = hotelId;
@@ -42,5 +48,7 @@ public class HotelRatePlan : FullAuditedEntity<Guid>, IMultiTenant
         CustomBasePrice = customBasePrice;
         PriceMultiplier = priceMultiplier;
         TenantId = tenantId;
+        MinNights = minNights;
+        MaxNights = maxNights;
     }
 }

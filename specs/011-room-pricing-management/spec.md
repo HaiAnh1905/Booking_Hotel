@@ -142,7 +142,7 @@ Mọi thay đổi liên quan đến giá phòng, gói giá và hạn chế `CTA`
 
 ### Edge Cases
 
-- **Khoảng ngày biên & Ngày quá khứ**: `Start Date == End Date` (áp dụng đúng 1 ngày, `>= Today`) phải hợp lệ; `Start Date > End Date` hoặc tạo mới với `Start Date < Today` phải bị chặn ở cả Frontend và Backend. Các ngày quá khứ (`< Today`) hiển thị chỉ đọc; các khoảng ghi đè cũ đã kết thúc hoàn toàn (`End Date < Today`) không cho phép sửa/xóa; nếu khoảng ghi đè cũ vắt ngang ngày hôm nay (`Start Date < Today <= End Date`), thao tác sửa/xóa phải tách giữ nguyên phần quá khứ (`[Start Date .. Yesterday]`) và chỉ tác động phần từ `Today` trở đi (`[Today .. End Date]`).
+- **Khoảng ngày biên & Ngày quá khứ (theo múi giờ khách sạn `Hotel.TimeZoneId`)**: Mốc `Today` PHẢI được xác định theo **múi giờ của chính khách sạn (`HotelTimeZoneHelper.GetHotelNow(Clock.Now, hotel.TimeZoneId).Date`)**, không phụ thuộc múi giờ máy chủ. `Start Date == End Date` (áp dụng đúng 1 ngày, `>= Today`) phải hợp lệ; `Start Date > End Date` hoặc tạo mới với `Start Date < Today` phải bị chặn ở cả Frontend và Backend. Các ngày quá khứ (`< Today`) hiển thị chỉ đọc; các khoảng ghi đè cũ đã kết thúc hoàn toàn (`End Date < Today`) không cho phép sửa/xóa; nếu khoảng ghi đè cũ vắt ngang ngày hôm nay (`Start Date < Today <= End Date`), thao tác sửa/xóa phải tách giữ nguyên phần quá khứ (`[Start Date .. Yesterday]`) và chỉ tác động phần từ `Today` trở đi (`[Today .. End Date]`).
 - **Giá trị phần trăm âm cực đoan**: Điều chỉnh giảm phần trăm (ví dụ `-100%` hoặc `-120%`) dẫn đến giá tính ra $\le 0$ phải bị từ chối với thông báo lỗi rõ ràng (vi phạm BR-06).
 - **Xung đột chồng lấn một phần (Partial Overlap)**: Khi tạo/sửa Price Override `[05/12 – 15/12]` chồng lấn một phần với lịch cũ `[10/12 – 20/12]`, hệ thống phải phát hiện chính xác các ngày giao nhau `[10/12 – 15/12]` và xử lý tách/gộp nhất quán theo lựa chọn `Replace Existing` hoặc `Skip Existing` mà không để tồn tại 2 bản ghi xung đột cho cùng một ngày (BR-07).
 - **Lỗi mạng / lỗi máy chủ khi lưu**: Hệ thống hiển thị thông báo lỗi rõ ràng và giữ nguyên toàn bộ dữ liệu người dùng đã nhập trên form để thử lại, không làm mất dữ liệu form.
@@ -176,13 +176,15 @@ Mọi thay đổi liên quan đến giá phòng, gói giá và hạn chế `CTA`
 
 ### 3.2. Business Rules (BR-01 – BR-14)
 
-- **BR-01 (Phạm vi quản lý giá)**: Mỗi mức giá được xác định duy nhất theo tổ hợp `Room Type + Rate Plan + Applicable Date`.
-- **BR-02 (Giá cơ bản)**: Mỗi Rate Plan thuộc một Room Type phải có `Base Price` hợp lệ (`> 0`).
+- **BR-01 (Phạm vi quản lý giá & Bảo toàn Hạng phòng)**: Mỗi mức giá được xác định duy nhất theo tổ hợp `Room Type + Rate Plan + Applicable Date`. Cấm xóa cứng `RoomType` đang có phòng vật lý (`Room`) hoặc đơn đặt phòng (`Booking`) liên kết tới (đồng bộ `008 FR-009`).
+- **BR-02 (Phân biệt 2 tầng Giá cơ bản)**:
+  - **Giá gốc Hạng phòng (`RoomType.BasePrice`)**: Giá niêm yết gốc của hạng phòng (`008 FR-009`).
+  - **Giá cơ sở Gói giá tại chi nhánh (`HotelRatePlan.BasePrice`)**: Khởi tạo mặc định bằng `RoomType.BasePrice × (1 + RatePlan.DefaultPriceAdjustmentPercent / 100)` (`009 Q2`), phải hợp lệ (`> 0`), và sau đó Hotel Manager có thể chỉnh độc lập tại chi nhánh làm gốc tính `Price Override`.
 - **BR-03 (Thứ tự tính Effective Price)**:
   1. Nếu tồn tại `Price Override` có ghi đè giá (`FixedPrice` hoặc `Percentage`) hợp lệ tại ngày đang xét $\rightarrow$ sử dụng giá ghi đè đã chốt (`CalculatedEffectivePrice`).
-  2. Nếu không tồn tại ghi đè giá (bao gồm trường hợp chỉ cấu hình `RestrictionsOnly` cho `CTA`/`CTD`) $\rightarrow$ sử dụng `Base Price`.
+  2. Nếu không tồn tại ghi đè giá (bao gồm trường hợp chỉ cấu hình `RestrictionsOnly` cho `CTA`/`CTD`) $\rightarrow$ sử dụng `HotelRatePlan.BasePrice`.
 - **BR-04 (Phạm vi Price Override)**: Một `Price Override` chỉ áp dụng cho đúng `Room Type` và `Rate Plan` đã chỉ định.
-- **BR-05 (Khoảng thời gian & Bảo toàn quá khứ)**: `Start Date <= End Date`; mọi thao tác tạo mới yêu cầu `Start Date >= Today`; mọi ngày `< Today` ở chế độ chỉ đọc (không cho tạo/sửa/xóa), và khi sửa/xóa khoảng ghi đè vắt ngang ngày hiện tại chỉ tác động từ `Today` trở đi, giữ nguyên lịch sử quá khứ.
+- **BR-05 (Khoảng thời gian & Bảo toàn quá khứ theo `Hotel.TimeZoneId`)**: `Today` luôn được tính theo múi giờ khách sạn (`Hotel.TimeZoneId`). `Start Date <= End Date`; mọi thao tác tạo mới yêu cầu `Start Date >= Today`; mọi ngày `< Today` ở chế độ chỉ đọc (không cho tạo/sửa/xóa), và khi sửa/xóa khoảng ghi đè vắt ngang ngày hiện tại chỉ tác động từ `Today` trở đi, giữ nguyên lịch sử quá khứ.
 - **BR-06 (Giá hợp lệ)**: Mọi mức giá bán và `Effective Price` kết quả phải `> 0`, không cho phép giá bằng 0 hoặc số âm.
 - **BR-07 (Chống trùng lịch ghi đè)**: Không cho phép tồn tại nhiều `Price Override` xung đột cho cùng tổ hợp `Room Type + Rate Plan + Applicable Date`.
 - **BR-08 (Thay đổi Base Price)**: Thay đổi `Base Price` không được tự động xóa hoặc thay đổi giá đã chốt (`CalculatedEffectivePrice` snapshot) của bất kỳ `Price Override` nào đã tồn tại (áp dụng cho cả loại `Fixed Price` và `Percentage Adjustment`).

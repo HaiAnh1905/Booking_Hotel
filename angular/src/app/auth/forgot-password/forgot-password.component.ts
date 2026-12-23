@@ -38,7 +38,7 @@ export class ForgotPasswordComponent implements OnInit, AfterViewInit, OnDestroy
   canResend = false;
   isResending = false;
   resendSuccessMessage = false;
-  private countdownTimer: any = null;
+  private countdownTimer: ReturnType<typeof setInterval> | null = null;
 
   ngOnInit(): void {
     // Nếu người dùng đã đăng nhập thành công trước đó thì buộc chuyển hướng về trang chủ
@@ -98,16 +98,17 @@ export class ForgotPasswordComponent implements OnInit, AfterViewInit, OnDestroy
                 this.cdr.detectChanges();
               },
               'error-callback': () => {
-                // Fallback token dev khi offline hoặc Turnstile error
-                this.captchaToken = 'MOCK_TURNSTILE_TOKEN_VALID';
-                this.captchaVerified = true;
+                this.captchaToken = '';
+                this.captchaVerified = false;
+                this.errorMessage = this.localization.instant('Auth:CaptchaLoadFailed');
                 this.cdr.detectChanges();
               }
             });
           } catch (e) {
             console.warn('Turnstile render warning:', e);
-            this.captchaToken = 'MOCK_TURNSTILE_TOKEN_VALID';
-            this.captchaVerified = true;
+            this.captchaToken = '';
+            this.captchaVerified = false;
+            this.errorMessage = this.localization.instant('Auth:CaptchaLoadFailed');
             this.cdr.detectChanges();
           }
         }
@@ -115,9 +116,9 @@ export class ForgotPasswordComponent implements OnInit, AfterViewInit, OnDestroy
         attempts++;
         setTimeout(checkAndRender, 200);
       } else {
-        // Fallback dev mode nếu script không tải được
-        this.captchaToken = 'MOCK_TURNSTILE_TOKEN_VALID';
-        this.captchaVerified = true;
+        this.captchaToken = '';
+        this.captchaVerified = false;
+        this.errorMessage = this.localization.instant('Auth:CaptchaLoadFailed');
         this.cdr.detectChanges();
       }
     };
@@ -164,7 +165,10 @@ export class ForgotPasswordComponent implements OnInit, AfterViewInit, OnDestroy
       } else {
         this.resendCountdown = 0;
         this.canResend = true;
-        clearInterval(this.countdownTimer);
+        if (this.countdownTimer !== null) {
+          clearInterval(this.countdownTimer);
+          this.countdownTimer = null;
+        }
         this.countdownTimer = null;
         this.cdr.detectChanges();
       }
@@ -174,6 +178,12 @@ export class ForgotPasswordComponent implements OnInit, AfterViewInit, OnDestroy
   onResend(): void {
     if (!this.canResend || this.isResending) return;
 
+    if (!this.captchaToken) {
+      this.errorMessage = this.localization.instant('Auth:CaptchaRequired');
+      this.cdr.detectChanges();
+      return;
+    }
+
     this.isResending = true;
     this.errorMessage = '';
     this.resendSuccessMessage = false;
@@ -181,7 +191,7 @@ export class ForgotPasswordComponent implements OnInit, AfterViewInit, OnDestroy
 
     this.authProxy.sendPasswordResetCode({
       email: this.forgotForm.value.email,
-      captchaToken: this.captchaToken || 'MOCK_TURNSTILE_TOKEN_VALID'
+      captchaToken: this.captchaToken
     }).subscribe({
       next: () => {
         this.isResending = false;

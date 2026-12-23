@@ -1,18 +1,36 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  OnInit,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
-import { GetTenantReportInput, HotelPerformanceReportDto, RevenueReportDto, TenantReportService } from '../../services/tenant-report.service';
-import { HotelDto, HotelService } from '../../services/hotel.service';
+import {
+  GetTenantReportInput,
+  HotelPerformanceReportDto,
+  RevenueReportDto,
+  TenantReportService,
+} from '../../services/tenant-report.service';
+import { HotelLookupDto, HotelService } from '../../services/hotel.service';
 import {
   BhSearchableSelectComponent,
   SelectOption,
 } from '../../../shared/components/searchable-select/bh-searchable-select.component';
 
+import { BhDateInputComponent } from '../../../shared/components/date-input/bh-date-input.component';
 @Component({
   selector: 'bh-tenant-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule, LocalizationPipe, BhSearchableSelectComponent],
+  imports: [
+    BhDateInputComponent,
+    CommonModule,
+    FormsModule,
+    LocalizationPipe,
+    BhSearchableSelectComponent,
+  ],
   templateUrl: './tenant-reports.component.html',
   styleUrls: ['./tenant-reports.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,7 +47,7 @@ export class TenantReportsComponent implements OnInit {
   startDate: string = '';
   endDate: string = '';
   selectedHotelId: string = '';
-  hotels: HotelDto[] = [];
+  hotels: HotelLookupDto[] = [];
   hotelOptions: SelectOption[] = [];
 
   revenueReport: RevenueReportDto | null = null;
@@ -41,15 +59,17 @@ export class TenantReportsComponent implements OnInit {
     this.startDate = firstDay.toISOString().split('T')[0];
     this.endDate = now.toISOString().split('T')[0];
 
-    this.hotelOptions = [{ value: '', label: this.localization.instant('TenantReports:AllHotels') }];
+    this.hotelOptions = [
+      { value: '', label: this.localization.instant('TenantReports:AllHotels') },
+    ];
     this.loadHotels();
     this.loadReport();
   }
 
   loadHotels(): void {
-    this.hotelService.getList({ maxResultCount: 1000 }).subscribe({
-      next: (res) => {
-        this.hotels = res.items || [];
+    this.hotelService.getLookup().subscribe({
+      next: items => {
+        this.hotels = items || [];
         this.hotelOptions = [
           { value: '', label: this.localization.instant('TenantReports:AllHotels') },
           ...this.hotels.map(h => ({ value: h.id, label: `${h.code} - ${h.name}` })),
@@ -71,7 +91,7 @@ export class TenantReportsComponent implements OnInit {
 
     if (this.activeTab === 'revenue' || this.activeTab === 'occupancy') {
       this.reportService.getRevenueReport(input).subscribe({
-        next: (data) => {
+        next: data => {
           this.revenueReport = data;
           this.isLoading = false;
           this.cdr.markForCheck();
@@ -83,7 +103,7 @@ export class TenantReportsComponent implements OnInit {
       });
     } else {
       this.reportService.getHotelPerformanceReport(input).subscribe({
-        next: (data) => {
+        next: data => {
           this.performanceReport = data;
           this.isLoading = false;
           this.cdr.markForCheck();
@@ -109,7 +129,7 @@ export class TenantReportsComponent implements OnInit {
     };
 
     this.reportService.exportReport(this.activeTab, 'csv', input).subscribe({
-      next: (blob) => {
+      next: blob => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;

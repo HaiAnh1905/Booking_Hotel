@@ -35,6 +35,8 @@ public class RoomRatePlanItemDto
     public decimal EffectivePrice { get; set; }
     public bool IsTodayOverridden { get; set; }
     public bool IsActive { get; set; }
+    public int? MinNights { get; set; }
+    public int? MaxNights { get; set; }
     public int OverrideCount { get; set; }
 }
 

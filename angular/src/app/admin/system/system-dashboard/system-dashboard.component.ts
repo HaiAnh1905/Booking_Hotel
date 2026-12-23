@@ -1,8 +1,12 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { merge } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { SystemDashboardService, SystemDashboardOverviewDto } from '../services/system-dashboard.service';
+import { RealtimeConnectionService } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 
 interface DashboardMetric {
   title: string;
@@ -30,6 +34,8 @@ interface ActivityEvent {
 })
 export class SystemDashboardComponent implements OnInit {
   private dashboardService = inject(SystemDashboardService);
+  private realtime = inject(RealtimeConnectionService);
+  private destroyRef = inject(DestroyRef);
   private cdr = inject(ChangeDetectorRef);
   private localization = inject(LocalizationService);
 
@@ -41,6 +47,13 @@ export class SystemDashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.loadOverview();
+
+    merge(
+      this.realtime.onModules$([RealtimeModules.Dashboard, RealtimeModules.Staff, RealtimeModules.Notifications], 400),
+      this.realtime.reconnected$
+    )
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.loadOverview(true));
   }
 
   loadOverview(isManualRefresh = false): void {

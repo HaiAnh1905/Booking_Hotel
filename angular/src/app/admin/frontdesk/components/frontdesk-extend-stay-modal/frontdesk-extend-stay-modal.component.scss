@@ -132,6 +132,58 @@
     color: #334155;
   }
 
+  .localized-date-input-wrap {
+    position: relative;
+    height: 38px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+
+    &:hover,
+    &:focus-within {
+      border-color: #64748b;
+      box-shadow: 0 0 0 2px rgba(100, 116, 139, 0.12);
+    }
+
+    .localized-date-value {
+      font-weight: 600;
+      color: #1e293b;
+      font-size: 0.92rem;
+    }
+
+    .localized-date-icon {
+      color: #475569;
+      font-size: 0.95rem;
+      pointer-events: none;
+    }
+
+    .native-date-overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+      border: 0;
+      margin: 0;
+      padding: 0;
+
+      &::-webkit-calendar-picker-indicator {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+      }
+    }
+  }
+
   .btn-recheck {
     height: 38px;
     border: 1px solid #cbd5e1;

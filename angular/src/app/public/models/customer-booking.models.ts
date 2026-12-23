@@ -97,6 +97,79 @@ export interface PrefillBookerDto {
   phone: string;
 }
 
+export interface CustomerAvailablePromotionDto {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  discountType: number;
+  discountValue: number;
+  maxDiscountAmount?: number | null;
+  startDate: string;
+  endDate: string;
+  minOrderAmount?: number | null;
+  minNights?: number | null;
+  maxUsageCount?: number | null;
+  usedCount?: number;
+  maxUsagePerCustomer?: number | null;
+  scopeType?: number;
+  targetNames?: string[];
+  estimatedDiscountAmount: number;
+  finalTotalAmount: number;
+  isEligible: boolean;
+  ineligibleReasonCode?: string | null;
+}
+
+export interface CustomerClaimedCheckoutPromotionDto {
+  id: string;
+  code: string;
+  name: string;
+  description?: string | null;
+  discountType: number;
+  discountValue: number;
+  maxDiscountAmount?: number | null;
+  startDate: string;
+  endDate: string;
+  minOrderAmount?: number | null;
+  minNights?: number | null;
+  maxUsageCount?: number | null;
+  usedCount: number;
+  maxUsagePerCustomer?: number | null;
+  customerUsedCount: number;
+  claimedAt: string;
+  estimatedDiscountAmount: number;
+  finalTotalAmount: number;
+  isEligible: boolean;
+  ineligibleReasonCode?: string | null;
+}
+
+export interface PreviewCustomerPromotionInput extends PrepareCustomerBookingInput {
+  promotionCode?: string | null;
+  platformPromotionCode?: string | null;
+}
+
+export interface CustomerPromotionPreviewDto {
+  promotionId?: string | null;
+  code: string;
+  name: string;
+  discountType?: number | null;
+  discountValue: number;
+  maxDiscountAmount?: number | null;
+  originalTotalAmount: number;
+  discountAmount: number;
+  afterHotelAmount?: number;
+  platformPromotionId?: string | null;
+  platformCode?: string | null;
+  platformName?: string | null;
+  platformDiscountType?: number | null;
+  platformDiscountValue?: number;
+  platformMaxDiscountAmount?: number | null;
+  platformDiscountAmount?: number;
+  totalDiscountAmount?: number;
+  finalTotalAmount: number;
+  expectedPaymentAmount: number;
+}
+
 export interface CustomerBookingCheckoutContextDto {
   isAvailable: boolean;
   unavailableReason: PublicRateUnavailableReason;
@@ -128,6 +201,8 @@ export interface CustomerBookingCheckoutContextDto {
   paymentPolicy: BookingPaymentPolicy;
   expectedPaymentAmount: number;
   prefillBooker: PrefillBookerDto;
+  availablePromotions?: CustomerAvailablePromotionDto[];
+  claimedPlatformPromotions?: CustomerClaimedCheckoutPromotionDto[];
 }
 
 export interface BookerInfoInput {
@@ -164,6 +239,8 @@ export interface CreateCustomerBookingInput {
   children: number;
   rooms: number;
   expectedTotalAmount?: number | null;
+  promotionCode?: string | null;
+  platformPromotionCode?: string | null;
   booker: BookerInfoInput;
   isBookingForSomeoneElse: boolean;
   roomGuests: BookingRoomGuestInput[];
@@ -198,6 +275,11 @@ export interface CustomerBookingSummaryDto {
   adultsCount: number;
   childrenCount: number;
   totalAmount: number;
+  promotionCode?: string | null;
+  originalTotalAmount?: number;
+  discountAmount?: number;
+  platformPromotionCode?: string | null;
+  platformDiscountAmount?: number;
   expectedPaymentAmount: number;
   totalPaidAmount?: number;
   outstandingAmount?: number;
@@ -224,6 +306,7 @@ export interface CustomerBookingSummaryDto {
   approvedLateCheckOutTime?: string | null;
   lateCheckOutFee?: number;
   creationTime: string;
+  paymentExpiresAt?: string | null;
 }
 
 export interface CancelCustomerBookingInput {
@@ -270,6 +353,17 @@ export interface CustomerBookingDetailDto extends CustomerBookingSummaryDto {
   stayExtensions?: CustomerBookingStayExtensionDto[];
   linkedBookings?: CustomerLinkedBookingSummaryDto[];
   roomAdditions?: CustomerBookingRoomAdditionDto[];
+  serviceCharges?: CustomerBookingServiceChargeDto[];
+}
+
+export interface CustomerBookingServiceChargeDto {
+  descriptionVi: string;
+  descriptionEn: string;
+  category?: number | null;
+  quantity: number;
+  unitPrice: number;
+  amount: number;
+  serviceDate: string;
 }
 
 export interface CustomerLinkedBookingSummaryDto {

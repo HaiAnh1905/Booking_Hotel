@@ -22,7 +22,7 @@ namespace BookingHotel.Identity;
 
 [RemoteService(IsEnabled = false)]
 [Authorize]
-public class IdentityUserManagementAppService : ApplicationService, IIdentityUserManagementAppService
+public class IdentityUserManagementAppService : BookingHotelAppService, IIdentityUserManagementAppService
 {
     private readonly IdentityUserManager _userManager;
     private readonly IdentityRoleManager _roleManager;
@@ -31,6 +31,7 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
     private readonly IRepository<Hotel, Guid> _hotelRepository;
     private readonly IBruteForceManager _bruteForceManager;
     private readonly IdentitySecurityLogManager _securityLogManager;
+    private readonly RefreshTokenDomainService _refreshTokenDomainService;
 
     public IdentityUserManagementAppService(
         IdentityUserManager userManager,
@@ -39,7 +40,8 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
         IRepository<UserHotelAssignment, Guid> assignmentRepository,
         IRepository<Hotel, Guid> hotelRepository,
         IBruteForceManager bruteForceManager,
-        IdentitySecurityLogManager securityLogManager)
+        IdentitySecurityLogManager securityLogManager,
+        RefreshTokenDomainService refreshTokenDomainService)
     {
         _userManager = userManager;
         _roleManager = roleManager;
@@ -48,7 +50,29 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
         _hotelRepository = hotelRepository;
         _bruteForceManager = bruteForceManager;
         _securityLogManager = securityLogManager;
+        _refreshTokenDomainService = refreshTokenDomainService;
         LocalizationResource = typeof(BookingHotelResource);
+    }
+
+    private async Task EnsureGlobalUniqueEmailAsync(string? email, Guid? excludeUserId = null)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            return;
+        }
+
+        var normalizedEmail = email.Trim().ToUpperInvariant();
+        using (DataFilter.Disable<IMultiTenant>())
+        {
+            var exists = await _userRepository.AnyAsync(u =>
+                u.NormalizedEmail == normalizedEmail &&
+                (!excludeUserId.HasValue || u.Id != excludeUserId.Value));
+
+            if (exists)
+            {
+                throw new BusinessException("BookingHotel:EmailAlreadyExists");
+            }
+        }
     }
 
     private async Task CheckUserPermissionAsync(string permissionName)
@@ -60,9 +84,9 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
             return;
         }
 
+        // 005 US3 & 006 FR-012: Tuyệt đối không cho HotelManager (chỉ có Hotels.Default) truy cập quản lý tài khoản nhân sự
         if (await AuthorizationService.IsGrantedAsync(BookingHotelPermissions.Tenants.Default) ||
-            await AuthorizationService.IsGrantedAsync(BookingHotelPermissions.Hotels.AssignStaff) ||
-            await AuthorizationService.IsGrantedAsync(BookingHotelPermissions.Hotels.Default))
+            await AuthorizationService.IsGrantedAsync(BookingHotelPermissions.Hotels.AssignStaff))
         {
             return;
         }
@@ -264,6 +288,7 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
         }
 
         ValidateAssignableRoles(input.RoleNames);
+        await EnsureGlobalUniqueEmailAsync(input.Email);
 
         var isHotelManager = input.RoleNames.Contains(BookingHotelRoleConsts.HotelManager, StringComparer.OrdinalIgnoreCase);
         var isReceptionist = input.RoleNames.Contains(BookingHotelRoleConsts.Receptionist, StringComparer.OrdinalIgnoreCase);
@@ -377,6 +402,11 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
 
         (await _userManager.UpdateAsync(user)).CheckErrors();
 
+        if (input.IsActive == false)
+        {
+            await _refreshTokenDomainService.RevokeAllForUserAsync(user.Id, "AccountLocked");
+        }
+
         // 3. Cập nhật Tên đăng nhập (UserName) nếu có và khác tên cũ (chạy sau UpdateAsync để tránh xung đột ConcurrencyStamp)
         if (!string.IsNullOrWhiteSpace(input.UserName) && !string.Equals(user.UserName, input.UserName.Trim(), StringComparison.OrdinalIgnoreCase))
         {
@@ -386,6 +416,7 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
         // 4. Cập nhật Email chỉ khi người dùng thay đổi giá trị
         if (!string.Equals(user.Email, input.Email, StringComparison.OrdinalIgnoreCase))
         {
+            await EnsureGlobalUniqueEmailAsync(input.Email, user.Id);
             (await _userManager.SetEmailAsync(user, input.Email)).CheckErrors();
         }
 
@@ -450,6 +481,22 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
         }
 
         await SyncHotelManagerNamesForUserAsync(user, inputHotelIds, isHotelManager, previouslyAssignedHotelIds);
+
+        if (input.IsActive == false)
+        {
+            await PublishStaffRealtimeAsync(
+                user.Id,
+                BookingHotel.Realtime.RealtimeEventType.StaffAccountLockChanged,
+                "Locked",
+                new Dictionary<string, string> { ["isLocked"] = "true" });
+        }
+        else
+        {
+            await PublishStaffRealtimeAsync(
+                user.Id,
+                BookingHotel.Realtime.RealtimeEventType.StaffRolesOrHotelsChanged,
+                "Updated");
+        }
 
         return await GetAsync(user.Id);
     }
@@ -530,6 +577,12 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
             "Security Unlock: User {UserId} ({UserName}) was unlocked by operator {OperatorId}. Reason: {Reason}",
             user.Id, user.UserName, CurrentUser.Id, input?.Reason ?? "N/A");
 
+        await PublishStaffRealtimeAsync(
+            user.Id,
+            BookingHotel.Realtime.RealtimeEventType.StaffAccountLockChanged,
+            "Unlocked",
+            new Dictionary<string, string> { ["isLocked"] = "false" });
+
         return new UnlockUserResultDto
         {
             Success = true,
@@ -561,6 +614,17 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
         user.SetIsActive(!user.IsActive);
         (await _userManager.UpdateAsync(user)).CheckErrors();
 
+        if (!user.IsActive)
+        {
+            await _refreshTokenDomainService.RevokeAllForUserAsync(user.Id, "AccountLocked");
+        }
+
+        await PublishStaffRealtimeAsync(
+            user.Id,
+            BookingHotel.Realtime.RealtimeEventType.StaffAccountLockChanged,
+            user.IsActive ? "Unlocked" : "Locked",
+            new Dictionary<string, string> { ["isLocked"] = user.IsActive ? "false" : "true" });
+
         return await GetAsync(id);
     }
 
@@ -589,6 +653,8 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
         {
             throw new UserFriendlyException(L["Auth:PasswordComplexityFailed"]);
         }
+
+        await EnsureGlobalUniqueEmailAsync(input.Email);
 
         var user = new IdentityUser(
             GuidGenerator.Create(),
@@ -745,6 +811,11 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
         var isStaffManager = input.Roles.Contains(BookingHotelRoleConsts.HotelManager, StringComparer.OrdinalIgnoreCase);
         await SyncHotelManagerNamesForUserAsync(user, managerHotelIds, isStaffManager, prevActiveHotelIds);
 
+        await PublishStaffRealtimeAsync(
+            user.Id,
+            BookingHotel.Realtime.RealtimeEventType.StaffRolesOrHotelsChanged,
+            "TenantStaffUpdated");
+
         return await GetAsync(user.Id);
     }
 
@@ -778,6 +849,11 @@ public class IdentityUserManagementAppService : ApplicationService, IIdentityUse
         {
             await SyncHotelManagerNamesForUserAsync(user, new List<Guid> { input.ToHotelId }, true, new List<Guid> { input.FromHotelId });
         }
+
+        await PublishStaffRealtimeAsync(
+            user.Id,
+            BookingHotel.Realtime.RealtimeEventType.StaffRolesOrHotelsChanged,
+            "BranchTransferred");
     }
 
     [Authorize(BookingHotelPermissions.Identity.UnlockUser)]

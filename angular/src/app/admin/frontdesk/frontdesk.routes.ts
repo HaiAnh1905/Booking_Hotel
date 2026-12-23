@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { ReceptionistLayoutComponent } from './receptionist-layout/receptionist-layout.component';
 import { receptionistGuard } from '../guards/role-guards';
 import { firstLoginPasswordChangeGuard } from '../../auth/guards/first-login-password-change.guard';
+import { StaffNotificationTargetRole } from '../services/notifications/staff-notification.service';
 
 export const FRONTDESK_ROUTES: Routes = [
   {
@@ -58,7 +59,25 @@ export const FRONTDESK_ROUTES: Routes = [
           import('./check-in-out/frontdesk-check-in-out.component').then(c => c.FrontdeskCheckInOutComponent),
         data: { initialTab: 'checkout' },
       },
-      { path: 'folios', redirectTo: 'dashboard', pathMatch: 'full' },
+      {
+        path: 'folios',
+        loadComponent: () =>
+          import('./folios/frontdesk-folios.component').then(c => c.FrontdeskFoliosComponent),
+      },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('../../shared/components/role-notifications/bh-role-notification-list.component').then(
+            c => c.BhRoleNotificationListComponent
+          ),
+        data: { targetRole: StaffNotificationTargetRole.Receptionist, themeVariant: 'frontdesk' },
+      },
+      {
+        path: 'profile',
+        loadComponent: () =>
+          import('./profile/frontdesk-profile.component').then(c => c.FrontdeskProfileComponent),
+      },
+      { path: 'frontdesk/folios', redirectTo: 'folios', pathMatch: 'full' },
       { path: 'frontdesk/dashboard', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'frontdesk/room-rack', redirectTo: 'room-rack', pathMatch: 'full' },
       { path: 'frontdesk/room-timeline', redirectTo: 'room-timeline', pathMatch: 'full' },
@@ -67,6 +86,7 @@ export const FRONTDESK_ROUTES: Routes = [
       { path: 'frontdesk/check-in-out', redirectTo: 'check-in-out', pathMatch: 'full' },
       { path: 'frontdesk/check-in', redirectTo: 'check-in', pathMatch: 'full' },
       { path: 'frontdesk/check-out', redirectTo: 'check-out', pathMatch: 'full' },
+      { path: 'frontdesk/profile', redirectTo: 'profile', pathMatch: 'full' },
     ],
   },
 ];

@@ -260,6 +260,213 @@
       }
     }
 
+    .bh-promo-box {
+      .bh-applied-promo-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.65rem 0.8rem;
+        border-radius: 10px;
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+      }
+
+      .bh-promo-code-pill {
+        display: inline-block;
+        padding: 0.2rem 0.55rem;
+        border-radius: 6px;
+        background: #111111;
+        color: #ffffff;
+        font-family: var(--bh-font-sans, 'Be Vietnam Pro', system-ui, -apple-system, sans-serif);
+        font-variant-numeric: tabular-nums;
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.05em;
+        line-height: 1.25;
+
+        &.is-muted {
+          background: #64748b;
+        }
+      }
+
+      .bh-avail-promo-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        padding: 0.6rem 0.75rem;
+        border-radius: 10px;
+        border: 1px dashed #cbd5e1;
+        border-left: 3px solid #990000;
+        background: #ffffff;
+        transition: all 0.15s ease;
+
+        &:hover:not(.is-ineligible) {
+          border-color: #990000;
+          background: #fff5f5;
+        }
+
+        &.is-selected {
+          border-style: solid;
+          border-color: #16a34a;
+          border-left-width: 3px;
+          background: #f0fdf4;
+        }
+
+        &.is-ineligible {
+          border-left-color: #94a3b8;
+          background: #f8fafc;
+        }
+      }
+
+      .bh-promo-meta-line {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        font-size: 0.73rem;
+        color: #64748b;
+        margin-top: 3px;
+      }
+
+      .bh-promo-info-trigger {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: #64748b;
+        cursor: help;
+        font-size: 0.82rem;
+        line-height: 1;
+        flex-shrink: 0;
+        outline: none;
+
+        &.is-warning {
+          color: #b45309;
+        }
+
+        &:hover,
+        &:focus-visible {
+          color: #990000;
+
+          .bh-promo-terms-popover {
+            opacity: 1;
+            visibility: visible;
+            transform: translateY(0);
+          }
+        }
+      }
+
+      .bh-promo-terms-popover {
+        position: absolute;
+        left: -6px;
+        bottom: calc(100% + 10px);
+        width: 295px;
+        max-width: min(295px, 82vw);
+        background: #ffffff;
+        color: #0f172a;
+        border: 1px solid #cbd5e1;
+        border-radius: 12px;
+        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+        padding: 0.75rem 0.85rem;
+        z-index: 1200;
+        opacity: 0;
+        visibility: hidden;
+        pointer-events: none;
+        transform: translateY(6px);
+        transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
+        text-align: left;
+        white-space: normal;
+
+        &::after {
+          content: '';
+          position: absolute;
+          left: 10px;
+          top: 100%;
+          border-width: 6px;
+          border-style: solid;
+          border-color: #ffffff transparent transparent transparent;
+          filter: drop-shadow(0 1px 1px rgba(15, 23, 42, 0.12));
+        }
+
+        .popover-head {
+          font-size: 0.8rem;
+          font-weight: 700;
+          color: #0f172a;
+          padding-bottom: 0.45rem;
+          margin-bottom: 0.45rem;
+          border-bottom: 1px solid #e2e8f0;
+        }
+
+        .popover-list {
+          list-style: none;
+          margin: 0;
+          padding: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 0.3rem;
+          font-size: 0.75rem;
+          line-height: 1.35;
+
+          li {
+            display: flex;
+            justify-content: space-between;
+            gap: 0.6rem;
+
+            .k {
+              color: #64748b;
+              flex-shrink: 0;
+            }
+
+            .v {
+              color: #0f172a;
+              text-align: right;
+              font-weight: 500;
+              word-break: break-word;
+            }
+
+            &.popover-note {
+              flex-direction: column;
+              gap: 0.15rem;
+              padding-top: 0.25rem;
+              border-top: 1px dashed #e2e8f0;
+
+              .v {
+                text-align: left;
+                color: #475569;
+              }
+            }
+          }
+        }
+
+        .popover-warning-bar {
+          margin-top: 0.55rem;
+          padding: 0.35rem 0.55rem;
+          border-radius: 8px;
+          background: #fef3c7;
+          color: #92400e;
+          font-size: 0.73rem;
+          font-weight: 600;
+        }
+      }
+
+      .bh-promo-ineligible-reason {
+        color: #b45309;
+        font-weight: 600;
+      }
+
+      .bh-promo-locked-pill {
+        display: inline-block;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        background: #e2e8f0;
+        color: #64748b;
+        font-size: 0.72rem;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+    }
+
     .bh-change-date-btn {
       display: inline-flex;
       align-items: center;

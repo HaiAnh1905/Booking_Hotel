@@ -8,6 +8,8 @@ import {
   CreateUpdateRatePlanDto,
 } from '../../services/tenant/tenant-rate-plan.service';
 import { BhConfirmService } from '../../../shared/components/confirm-modal/bh-confirm.service';
+import { bindRealtimeRefresh } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 
 @Component({
   selector: 'bh-tenant-rate-plans',
@@ -54,6 +56,14 @@ export class TenantRatePlansComponent implements OnInit {
   formIncludesBreakfast = false;
   formCancellationCutoffHours = 24;
   formDefaultPriceAdjustmentPercent = 0;
+
+  constructor() {
+    bindRealtimeRefresh([RealtimeModules.Pricing], () => {
+      if (!this.isModalOpen()) {
+        this.loadData();
+      }
+    });
+  }
 
   ngOnInit(): void {
     this.loadData();

@@ -32,7 +32,10 @@
     <!-- Lưới chỉ số vận hành chi nhánh (Operational KPIs) -->
     <div class="metrics-grid">
       <!-- 1. Tỷ lệ lấp đầy (Occupancy Rate) -->
-      <div class="metric-card">
+      <a
+        routerLink="/manager/room-timeline"
+        [queryParams]="{ hotelId: propertyService.currentHotelId() }"
+        class="metric-card metric-card-link">
         <div class="metric-icon-box" style="color: #0284c7; background-color: rgba(2, 132, 199, 0.1);">
           <i class="fa-solid fa-chart-pie"></i>
         </div>
@@ -43,10 +46,14 @@
             {{ kpis()?.occupiedRooms || 0 }} / {{ kpis()?.availableInventory || 0 }} {{ 'Manager:TotalRooms' | abpLocalization | lowercase }}
           </span>
         </div>
-      </div>
+        <i class="fa-solid fa-arrow-up-right-from-square card-link-arrow"></i>
+      </a>
 
       <!-- 2. Phòng trống sẵn sàng bán (Available Rooms) -->
-      <div class="metric-card">
+      <a
+        routerLink="/manager/rooms"
+        [queryParams]="{ hotelId: propertyService.currentHotelId(), occupancy: 1 }"
+        class="metric-card metric-card-link">
         <div class="metric-icon-box" style="color: #16a34a; background-color: rgba(22, 163, 74, 0.1);">
           <i class="fa-solid fa-door-open"></i>
         </div>
@@ -55,10 +62,14 @@
           <span class="metric-value text-success">{{ kpis()?.availableRooms || 0 }}</span>
           <span class="metric-sub">{{ 'Manager:AvailableInventory' | abpLocalization }}: {{ kpis()?.availableInventory || 0 }}</span>
         </div>
-      </div>
+        <i class="fa-solid fa-arrow-up-right-from-square card-link-arrow"></i>
+      </a>
 
       <!-- 3. Khách nhận phòng hôm nay (Today Arrivals) -->
-      <div class="metric-card">
+      <a
+        routerLink="/manager/bookings"
+        [queryParams]="{ hotelId: propertyService.currentHotelId(), status: 2 }"
+        class="metric-card metric-card-link">
         <div class="metric-icon-box" style="color: #7c3aed; background-color: rgba(124, 58, 237, 0.1);">
           <i class="fa-solid fa-plane-arrival"></i>
         </div>
@@ -67,10 +78,15 @@
           <span class="metric-value">{{ kpis()?.todayArrivalsCount || 0 }}</span>
           <span class="metric-sub">{{ 'Manager:TodayDepartures' | abpLocalization }}: {{ kpis()?.todayDeparturesCount || 0 }}</span>
         </div>
-      </div>
+        <i class="fa-solid fa-arrow-up-right-from-square card-link-arrow"></i>
+      </a>
 
       <!-- 4. Việc cần xử lý gấp (Action Items) -->
-      <div class="metric-card" [class.has-alert]="(kpis()?.actionItemsCount || 0) > 0">
+      <a
+        routerLink="/manager/bookings"
+        [queryParams]="{ hotelId: propertyService.currentHotelId(), status: 1 }"
+        class="metric-card metric-card-link"
+        [class.has-alert]="(kpis()?.actionItemsCount || 0) > 0">
         <div class="metric-icon-box" style="color: #dc2626; background-color: rgba(220, 38, 38, 0.1);">
           <i class="fa-solid fa-triangle-exclamation"></i>
         </div>
@@ -79,27 +95,40 @@
           <span class="metric-value text-danger">{{ kpis()?.actionItemsCount || 0 }}</span>
           <span class="metric-sub">{{ 'Manager:PendingConfirmationBookings' | abpLocalization }}: {{ actionItems()?.pendingConfirmationBookings || 0 }}</span>
         </div>
-      </div>
+        <i class="fa-solid fa-arrow-up-right-from-square card-link-arrow"></i>
+      </a>
     </div>
 
     <!-- Phân rã Doanh thu vận hành (Revenue Breakdown) -->
     <div class="revenue-summary-row">
-      <div class="revenue-card">
+      <a
+        routerLink="/manager/reports"
+        [queryParams]="{ hotelId: propertyService.currentHotelId(), days: 0 }"
+        class="revenue-card revenue-card-link">
         <span class="rev-label"><i class="fa-solid fa-calendar-day"></i> {{ 'Manager:Reports:RoomRevenue' | abpLocalization }} (Hôm nay)</span>
         <span class="rev-value">{{ (kpis()?.todayRoomRevenue || 0) | number:'1.0-0' }} VNĐ</span>
-      </div>
-      <div class="revenue-card">
+      </a>
+      <a
+        routerLink="/manager/reports"
+        [queryParams]="{ hotelId: propertyService.currentHotelId(), days: 0 }"
+        class="revenue-card revenue-card-link">
         <span class="rev-label"><i class="fa-solid fa-hand-holding-dollar"></i> {{ 'Manager:Reports:CollectedRevenue' | abpLocalization }} (Hôm nay)</span>
         <span class="rev-value text-success">{{ (kpis()?.todayCollectedRevenue || 0) | number:'1.0-0' }} VNĐ</span>
-      </div>
-      <div class="revenue-card">
+      </a>
+      <a
+        routerLink="/manager/reports"
+        [queryParams]="{ hotelId: propertyService.currentHotelId(), days: 7 }"
+        class="revenue-card revenue-card-link">
         <span class="rev-label"><i class="fa-solid fa-calendar-week"></i> {{ 'Manager:Reports:TotalBilledRevenue' | abpLocalization }} (7 ngày)</span>
         <span class="rev-value">{{ (kpis()?.weekRoomRevenue || 0) | number:'1.0-0' }} VNĐ</span>
-      </div>
-      <div class="revenue-card">
+      </a>
+      <a
+        routerLink="/manager/reports"
+        [queryParams]="{ hotelId: propertyService.currentHotelId(), days: 30 }"
+        class="revenue-card revenue-card-link">
         <span class="rev-label"><i class="fa-solid fa-calendar"></i> {{ 'Manager:Reports:TotalBilledRevenue' | abpLocalization }} (30 ngày)</span>
         <span class="rev-value text-primary">{{ (kpis()?.monthRoomRevenue || 0) | number:'1.0-0' }} VNĐ</span>
-      </div>
+      </a>
     </div>
 
     <!-- Tình trạng buồng phòng & Việc cần xử lý gấp -->
@@ -114,26 +143,26 @@
         </div>
         <div class="panel-body">
           <div class="room-status-grid">
-            <div class="status-box box-available">
+            <a routerLink="/manager/rooms" [queryParams]="{ hotelId: propertyService.currentHotelId(), occupancy: 1 }" class="status-box box-available status-box-link">
               <span class="num">{{ kpis()?.availableRooms || 0 }}</span>
               <span class="lbl">{{ 'Manager:AvailableRooms' | abpLocalization }}</span>
-            </div>
-            <div class="status-box box-occupied">
+            </a>
+            <a routerLink="/manager/rooms" [queryParams]="{ hotelId: propertyService.currentHotelId(), occupancy: 3 }" class="status-box box-occupied status-box-link">
               <span class="num">{{ kpis()?.occupiedRooms || 0 }}</span>
               <span class="lbl">{{ 'Manager:OccupiedRooms' | abpLocalization }}</span>
-            </div>
-            <div class="status-box box-reserved">
+            </a>
+            <a routerLink="/manager/rooms" [queryParams]="{ hotelId: propertyService.currentHotelId(), occupancy: 2 }" class="status-box box-reserved status-box-link">
               <span class="num">{{ kpis()?.reservedRooms || 0 }}</span>
               <span class="lbl">{{ 'Manager:ReservedRooms' | abpLocalization }}</span>
-            </div>
-            <div class="status-box box-maintenance">
+            </a>
+            <a routerLink="/manager/rooms" [queryParams]="{ hotelId: propertyService.currentHotelId(), operational: 2 }" class="status-box box-maintenance status-box-link">
               <span class="num">{{ kpis()?.maintenanceRooms || 0 }}</span>
               <span class="lbl">{{ 'Manager:MaintenanceRooms' | abpLocalization }}</span>
-            </div>
-            <div class="status-box box-outofservice">
+            </a>
+            <a routerLink="/manager/rooms" [queryParams]="{ hotelId: propertyService.currentHotelId(), operational: 3 }" class="status-box box-outofservice status-box-link">
               <span class="num">{{ kpis()?.outOfServiceRooms || 0 }}</span>
               <span class="lbl">{{ 'Manager:OutOfServiceRooms' | abpLocalization }}</span>
-            </div>
+            </a>
           </div>
         </div>
       </div>

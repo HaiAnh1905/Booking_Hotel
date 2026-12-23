@@ -4,7 +4,9 @@ using System.Linq;
 using System.Threading.Tasks;
 using BookingHotel.Bookings;
 using BookingHotel.Complaints;
+using BookingHotel.Hotels;
 using BookingHotel.Identity;
+using BookingHotel.Notifications;
 using BookingHotel.Permissions;
 using BookingHotel.Reviews;
 using Microsoft.AspNetCore.Authorization;
@@ -22,19 +24,28 @@ public class ManagerFeedbackAppService : ManagerAppServiceBase, IManagerFeedback
     private readonly IRepository<Complaint, Guid> _complaintRepository;
     private readonly IRepository<Booking, Guid> _bookingRepository;
     private readonly IdentityUserManager _userManager;
+    private readonly ReviewDomainService _reviewDomainService;
+    private readonly IRepository<Hotel, Guid>? _hotelRepository;
+    private readonly ICustomerNotificationPublisher? _customerNotificationPublisher;
 
     public ManagerFeedbackAppService(
         IRepository<UserHotelAssignment, Guid> userHotelAssignmentRepository,
         IRepository<Review, Guid> reviewRepository,
         IRepository<Complaint, Guid> complaintRepository,
         IRepository<Booking, Guid> bookingRepository,
-        IdentityUserManager userManager)
+        IdentityUserManager userManager,
+        ReviewDomainService reviewDomainService,
+        IRepository<Hotel, Guid>? hotelRepository = null,
+        ICustomerNotificationPublisher? customerNotificationPublisher = null)
         : base(userHotelAssignmentRepository)
     {
         _reviewRepository = reviewRepository;
         _complaintRepository = complaintRepository;
         _bookingRepository = bookingRepository;
         _userManager = userManager;
+        _reviewDomainService = reviewDomainService;
+        _hotelRepository = hotelRepository;
+        _customerNotificationPublisher = customerNotificationPublisher;
     }
 
     public async Task<List<ReviewDto>> GetReviewsAsync(Guid hotelId, int? minScore = null)
@@ -86,10 +97,20 @@ public class ManagerFeedbackAppService : ManagerAppServiceBase, IManagerFeedback
                 LocationScore = r.LocationScore,
                 OverallScore = r.OverallScore,
                 Comment = r.Comment,
+                PhotoUrls = r.GetPhotoUrls(),
                 CreationTime = r.CreationTime,
                 OfficialReply = r.OfficialReply,
                 RepliedByName = replierName,
-                RepliedAt = r.RepliedAt
+                RepliedAt = r.RepliedAt,
+                IsAnonymous = r.IsAnonymous,
+                IsHidden = r.IsHidden,
+                HiddenReason = r.HiddenReason,
+                HiddenAt = r.HiddenAt,
+                EditCount = r.EditCount,
+                LastEditedAt = r.LastEditedAt,
+                ReportCount = r.ReportCount,
+                LastReportedAt = r.LastReportedAt,
+                LastReportReason = r.LastReportReason
             };
         }).ToList();
     }
@@ -105,11 +126,96 @@ public class ManagerFeedbackAppService : ManagerAppServiceBase, IManagerFeedback
             throw new BusinessException("BookingHotel:CrossHotelOperationForbidden");
         }
 
-        review.OfficialReply = input.ReplyContent;
-        review.RepliedById = CurrentUser.GetId();
-        review.RepliedAt = Clock.Now;
+        var trimmedReply = input.ReplyContent?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmedReply))
+        {
+            throw new UserFriendlyException(L["Reviews:ReplyRequired"]);
+        }
 
-        await _reviewRepository.UpdateAsync(review);
+        var now = Clock.Now;
+        review.OfficialReply = trimmedReply;
+        review.RepliedById = CurrentUser.GetId();
+        review.RepliedAt = now;
+
+        await _reviewRepository.UpdateAsync(review, autoSave: true);
+
+        var booking = await _bookingRepository.FindAsync(review.BookingId);
+
+        // F3: Thông báo In-App non-blocking cho khách hàng khi Manager phản hồi đánh giá (RM-022)
+        if (_customerNotificationPublisher != null)
+        {
+            var hotelName = _hotelRepository != null
+                ? (await _hotelRepository.FindAsync(review.HotelId))?.Name ?? "Booking Hotel"
+                : "Booking Hotel";
+
+            await _customerNotificationPublisher.PublishSafeAsync(new CustomerNotificationPublishRequest
+            {
+                CustomerUserId = review.GuestId,
+                EventType = CustomerNotificationEventType.ReviewRepliedByHotel,
+                BookingId = review.BookingId,
+                BookingCode = booking?.BookingCode ?? string.Empty,
+                HotelTenantId = review.TenantId,
+                HotelId = review.HotelId,
+                DeduplicationKey = $"review-replied-{review.Id:N}-{now.Ticks}",
+                Parameters = new Dictionary<string, string>
+                {
+                    ["hotelName"] = hotelName,
+                    ["bookingCode"] = booking?.BookingCode ?? string.Empty
+                }
+            });
+        }
+
+        return new ReviewDto
+        {
+            Id = review.Id,
+            HotelId = review.HotelId,
+            BookingCode = booking?.BookingCode ?? "N/A",
+            GuestFullName = booking?.GuestFullName ?? "Guest",
+            CleanlinessScore = review.CleanlinessScore,
+            StaffScore = review.StaffScore,
+            AmenitiesScore = review.AmenitiesScore,
+            LocationScore = review.LocationScore,
+            OverallScore = review.OverallScore,
+            Comment = review.Comment,
+            PhotoUrls = review.GetPhotoUrls(),
+            CreationTime = review.CreationTime,
+            OfficialReply = review.OfficialReply,
+            RepliedByName = CurrentUser.UserName,
+            RepliedAt = review.RepliedAt,
+            IsAnonymous = review.IsAnonymous,
+            IsHidden = review.IsHidden,
+            HiddenReason = review.HiddenReason,
+            HiddenAt = review.HiddenAt,
+            EditCount = review.EditCount,
+            LastEditedAt = review.LastEditedAt,
+            ReportCount = review.ReportCount,
+            LastReportedAt = review.LastReportedAt,
+            LastReportReason = review.LastReportReason
+        };
+    }
+
+    [Authorize(BookingHotelPermissions.Reviews.Reply)]
+    public async Task<ReviewDto> SetReviewVisibilityAsync(Guid reviewId, SetReviewVisibilityDto input)
+    {
+        await CheckHotelManagerAccessAsync(input.HotelId);
+
+        var review = await _reviewRepository.GetAsync(reviewId);
+        if (review.HotelId != input.HotelId)
+        {
+            throw new BusinessException("BookingHotel:CrossHotelOperationForbidden");
+        }
+
+        if (input.IsHidden)
+        {
+            var reason = _reviewDomainService.ValidateAndNormalizeHideReason(input.Reason);
+            review.Hide(reason, CurrentUser.GetId(), Clock.Now);
+        }
+        else
+        {
+            review.Unhide();
+        }
+
+        await _reviewRepository.UpdateAsync(review, autoSave: true);
 
         var booking = await _bookingRepository.FindAsync(review.BookingId);
 
@@ -125,10 +231,20 @@ public class ManagerFeedbackAppService : ManagerAppServiceBase, IManagerFeedback
             LocationScore = review.LocationScore,
             OverallScore = review.OverallScore,
             Comment = review.Comment,
+            PhotoUrls = review.GetPhotoUrls(),
             CreationTime = review.CreationTime,
             OfficialReply = review.OfficialReply,
-            RepliedByName = CurrentUser.UserName,
-            RepliedAt = review.RepliedAt
+            RepliedByName = review.RepliedById.HasValue ? CurrentUser.UserName : null,
+            RepliedAt = review.RepliedAt,
+            IsAnonymous = review.IsAnonymous,
+            IsHidden = review.IsHidden,
+            HiddenReason = review.HiddenReason,
+            HiddenAt = review.HiddenAt,
+            EditCount = review.EditCount,
+            LastEditedAt = review.LastEditedAt,
+            ReportCount = review.ReportCount,
+            LastReportedAt = review.LastReportedAt,
+            LastReportReason = review.LastReportReason
         };
     }
 

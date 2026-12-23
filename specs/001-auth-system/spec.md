@@ -67,7 +67,7 @@ Là một khách hàng mới, tôi muốn đăng ký tài khoản thông qua bi�
 
 **Why this priority**: Cung cấp luồng gia nhập (onboarding) tối ưu, thu thập đủ thông tin cốt lõi (Họ tên, SĐT) bắt buộc cho nghiệp vụ đặt phòng và liên hệ xác nhận tại khách sạn mà không làm người dùng bị quá tải thông tin trên một form duy nhất.
 
-**Independent Test**: Hoàn tất Bước 1 $\rightarrow$ Bước 2 $\rightarrow$ Bước 3, tài khoản được tạo mới trong CSDL với đầy đủ Email, Name, PhoneNumber và tự động đăng nhập vào hệ thống.
+**Independent Test**: Hoàn tất Bước 1 $\rightarrow$ Bước 2 $\rightarrow$ Bước 3, tài khoản được tạo mới trong CSDL với đầy đủ Email (duy nhất toàn nền tảng), Surname/Name (tách theo quy tắc `FR-003`), PhoneNumber và chuyển sang màn hình Bước 4 hoàn tất đăng ký *(Lưu ý: hành vi sau đăng ký đã được chuẩn hóa bởi `002 FR-014` — **không tự động đăng nhập**, người dùng bấm "Quay lại Đăng nhập" để tự xác thực).*
 
 **Acceptance Scenarios**:
 1. **Bước 1 (Email & Mật khẩu)**:
@@ -81,7 +81,7 @@ Là một khách hàng mới, tôi muốn đăng ký tài khoản thông qua bi�
 3. **Bước 3 (Số điện thoại) & Kích hoạt**:
    - **Given** Khách hàng đã hoàn thành Bước 2.
    - **When** Khách hàng nhập Số điện thoại hợp lệ (định dạng số di động Việt Nam hoặc quốc tế chuẩn E.164) và bấm "Hoàn tất đăng ký".
-   - **Then** Hệ thống tạo bản ghi `AppUser` hoàn chỉnh trong CSDL với `IsActive = true`, gán vai trò Khách hàng (`Customer`), tự động đăng nhập và điều hướng vào trang chủ Booking.
+   - **Then** Hệ thống tạo bản ghi `AppUser` hoàn chỉnh trong CSDL với `IsActive = true` (kích hoạt nhanh trong Wave 0–1 không yêu cầu xác minh email OTP, xem mục *Assumptions*), gán vai trò Khách hàng (`Customer`), và chuyển sang màn hình Bước 4 hoàn tất đăng ký để người dùng chủ động đăng nhập (theo `002 FR-014` — không tự động lưu phiên đăng nhập).
 
 ---
 
@@ -165,12 +165,12 @@ Là một Quản trị viên hệ thống (Admin), tôi muốn xem danh sách c�
 
 ### Functional Requirements
 
-- **FR-001**: Hệ thống BẮT BUỘC hỗ trợ đăng nhập bằng **Email** kết hợp Mật khẩu (không sử dụng username thô cho màn hình khách hàng).
+- **FR-001**: Hệ thống BẮT BUỘC hỗ trợ đăng nhập bằng **Email** kết hợp Mật khẩu (không sử dụng username thô cho màn hình khách hàng) mà không cần người dùng chọn Tenant trước. Do đó, **Email PHẢI duy nhất trên toàn nền tảng (Global Unique Email — xuyên suốt Host và mọi Tenant)** trên cả luồng tự đăng ký (`AuthAppService`) lẫn luồng tạo/sửa nhân sự nội bộ (`IdentityUserManagementAppService`, đồng bộ `005`).
 - **FR-002**: Hệ thống BẮT BUỘC hỗ trợ Đăng nhập và Đăng ký liên kết qua **Google Account** (Google Identity Services / One Tap) xác thực ID Token trực tiếp tại Backend.
 - **FR-003**: Quy trình Đăng ký BẮT BUỘC chia thành **3 bước tuần tự**:
-  - *Bước 1*: Nhập Email & Mật khẩu (hoặc xác thực qua Google).
-  - *Bước 2*: Nhập Họ và Tên (nếu từ Google thì điền sẵn để người dùng xác nhận/sửa).
-  - *Bước 3*: Nhập Số điện thoại liên hệ (bắt buộc để phục vụ lưu trú).
+  - *Bước 1*: Nhập Email (kiểm tra duy nhất toàn nền tảng) & Mật khẩu (hoặc xác thực qua Google).
+  - *Bước 2*: Nhập Họ và Tên (nếu từ Google thì điền sẵn để người dùng xác nhận/sửa). **Quy tắc tách Họ & Tên**: Chuỗi `FullName` sau khi `Trim()` được tách theo khoảng trắng (`Split(' ', RemoveEmptyEntries)`): nếu chỉ có **1 từ** $\rightarrow$ `Name = parts[0]`, `Surname = null`; nếu có **$\ge 2$ từ** $\rightarrow$ `Surname = parts[0]` (từ đầu tiên) và `Name = string.Join(" ", parts.Skip(1))` (phần còn lại). Ví dụ `"Nguyen Van A"` $\rightarrow$ `Surname = "Nguyen"`, `Name = "Van A"`.
+  - *Bước 3*: Nhập Số điện thoại liên hệ (bắt buộc để phục vụ lưu trú). Sau khi tạo tài khoản thành công, tuân thủ `002 FR-014` không tự động kích hoạt phiên đăng nhập trên trình duyệt.
 - **FR-004**: Hệ thống BẮT BUỘC tích hợp thuật toán **Brute-Force Lockout lũy tiến phân tầng**:
   - *Giai đoạn 1 (Lần sai 1 đến 15)*: Ngưỡng kích hoạt khóa là **5 lần sai** trong mỗi chu kỳ. Thời gian khóa tăng lũy tiến:
     - 5 lần sai đầu $\rightarrow$ Tạm khóa **5 phút**.
@@ -240,3 +240,4 @@ Là một Quản trị viên hệ thống (Admin), tôi muốn xem danh sách c�
 2. **Google Identity Services (GIS)**: Cấu hình `ClientId` của Google Console trong `appsettings.json` tại backend và cấu hình script GIS trên frontend Angular.
 3. **Dịch vụ Cloudflare Turnstile**: Cấu hình `Turnstile:SecretKey` (phía backend) và `Turnstile:SiteKey` (phía frontend Angular).
 4. **Dịch vụ Email (IEmailSender)**: Tích hợp thông qua `IEmailSender` chuẩn của ABP Framework; hỗ trợ mock/console log cho Dev và SMTP cho Production.
+5. **Kích hoạt nhanh không cần Xác minh Email (Wave 0–1 Trade-off)**: Trong Wave 0–1, tài khoản khách hàng sau Bước 3 được kích hoạt ngay (`IsActive = true`, `EmailConfirmed = false`) để tối ưu tỷ lệ chuyển đổi onboarding. Cơ chế xác minh email bằng OTP/Verification Link sẽ được bổ sung ở giai đoạn mở rộng nếu bật chính sách KYC nghiêm ngặt.

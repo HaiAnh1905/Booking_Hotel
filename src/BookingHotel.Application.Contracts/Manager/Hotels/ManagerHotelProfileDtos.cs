@@ -53,6 +53,9 @@ public class ManagerHotelProfileDto
     public bool AllowEarlyCheckIn { get; set; } = true;
     public TimeSpan EarliestAllowedCheckInTime { get; set; } = new(6, 0, 0);
     public List<EarlyCheckInFeeTierDto> EarlyCheckInTiers { get; set; } = new();
+    public bool AutoNoShowEnabled { get; set; } = true;
+    public TimeSpan NoShowCutoffTime { get; set; } = new(23, 59, 0);
+    public bool NoShowCutoffNextDay { get; set; }
     public string? Description { get; set; }
     public string? AmenitiesJson { get; set; }
     public string? HouseRules { get; set; }
@@ -94,6 +97,12 @@ public class UpdateManagerHotelProfileDto
     public TimeSpan? EarliestAllowedCheckInTime { get; set; }
 
     public List<EarlyCheckInFeeTierDto>? EarlyCheckInTiers { get; set; }
+
+    public bool? AutoNoShowEnabled { get; set; }
+
+    public TimeSpan? NoShowCutoffTime { get; set; }
+
+    public bool? NoShowCutoffNextDay { get; set; }
 
     [StringLength(4000)]
     public string? Description { get; set; }

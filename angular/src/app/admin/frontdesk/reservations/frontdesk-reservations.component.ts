@@ -1,17 +1,38 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LocalizationPipe, LocalizationService, PermissionService } from '@abp/ng.core';
 import { BhDataTableComponent } from '../../../shared/components/data-table/bh-data-table.component';
 import { BhEmptyStateComponent } from '../../../shared/components/empty-state/bh-empty-state.component';
 import { BhLoadingSpinnerComponent } from '../../../shared/components/loading-spinner/bh-loading-spinner.component';
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
-import { BhSearchableSelectComponent, SelectOption } from '../../../shared/components/searchable-select/bh-searchable-select.component';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../shared/components/searchable-select/bh-searchable-select.component';
 import { BhStatusBadgeComponent } from '../../../shared/components/status-badge/bh-status-badge.component';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
-import { BhDataTableColumn, BhModalConfig, BhPageChangeEvent, BhPaginationState, StatusBadgeVariant } from '../../../shared/models/ui-models';
+import {
+  BhDataTableColumn,
+  BhModalConfig,
+  BhPageChangeEvent,
+  BhPaginationState,
+  StatusBadgeVariant,
+} from '../../../shared/models/ui-models';
 import { PropertyContextService } from '../../services/property-context.service';
+import { bindRealtimeRefresh } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import { FrontdeskExtendStayModalComponent } from '../components/frontdesk-extend-stay-modal/frontdesk-extend-stay-modal.component';
 import {
   FrontdeskCheckoutModalComponent,
@@ -27,19 +48,25 @@ import {
 import {
   BookingRefundStatus,
   BookingStatus,
+  FrontdeskNoShowPreviewDto,
   FrontdeskPaymentMethod,
   FrontdeskPaymentTxStatus,
   FrontdeskReservationDetailDto,
   FrontdeskReservationListItemDto,
   FrontdeskService,
   PaymentStatus,
+  ReinstateNoShowPreviewDto,
   RoomAssignmentStatus,
 } from '../../services/frontdesk/frontdesk.service';
 
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
+import { BhDateInputComponent } from '../../../shared/components/date-input/bh-date-input.component';
 @Component({
   selector: 'bh-frontdesk-reservations',
   standalone: true,
   imports: [
+    BhDateInputComponent,
+    BhDatePipe,
     CommonModule,
     FormsModule,
     LocalizationPipe,
@@ -68,6 +95,7 @@ export class FrontdeskReservationsComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private alertsRefresh = inject(FrontdeskAlertsRefreshService);
+  private destroyRef = inject(DestroyRef);
 
   readonly BookingStatus = BookingStatus;
   readonly BookingRefundStatus = BookingRefundStatus;
@@ -145,25 +173,58 @@ export class FrontdeskReservationsComponent implements OnInit {
 
   readonly statusOptions = computed<SelectOption[]>(() => [
     { value: null, label: this.localization.instant('Frontdesk:AllStatuses') },
-    { value: BookingStatus.PendingPayment, label: this.localization.instant('Frontdesk:BookingStatus_8') },
-    { value: BookingStatus.PendingConfirmation, label: this.localization.instant('Frontdesk:BookingStatus_1') },
-    { value: BookingStatus.Confirmed, label: this.localization.instant('Frontdesk:BookingStatus_2') },
-    { value: BookingStatus.CheckedIn, label: this.localization.instant('Frontdesk:BookingStatus_3') },
-    { value: BookingStatus.Completed, label: this.localization.instant('Frontdesk:BookingStatus_4') },
-    { value: BookingStatus.Cancelled, label: this.localization.instant('Frontdesk:BookingStatus_6') },
+    {
+      value: BookingStatus.PendingPayment,
+      label: this.localization.instant('Frontdesk:BookingStatus_8'),
+    },
+    {
+      value: BookingStatus.PendingConfirmation,
+      label: this.localization.instant('Frontdesk:BookingStatus_1'),
+    },
+    {
+      value: BookingStatus.Confirmed,
+      label: this.localization.instant('Frontdesk:BookingStatus_2'),
+    },
+    {
+      value: BookingStatus.CheckedIn,
+      label: this.localization.instant('Frontdesk:BookingStatus_3'),
+    },
+    {
+      value: BookingStatus.Completed,
+      label: this.localization.instant('Frontdesk:BookingStatus_4'),
+    },
+    {
+      value: BookingStatus.Cancelled,
+      label: this.localization.instant('Frontdesk:BookingStatus_6'),
+    },
   ]);
 
   readonly markPaidMethodOptions = computed<SelectOption[]>(() => [
     { value: FrontdeskPaymentMethod.Cash, label: this.localization.instant('Payment:Method:Cash') },
-    { value: FrontdeskPaymentMethod.BankTransfer, label: this.localization.instant('Payment:Method:BankTransfer') },
-    { value: FrontdeskPaymentMethod.CardPos, label: this.localization.instant('Payment:Method:CardPos') },
+    {
+      value: FrontdeskPaymentMethod.BankTransfer,
+      label: this.localization.instant('Payment:Method:BankTransfer'),
+    },
+    {
+      value: FrontdeskPaymentMethod.CardPos,
+      label: this.localization.instant('Payment:Method:CardPos'),
+    },
   ]);
 
   readonly assignmentOptions = computed<SelectOption[]>(() => [
     { value: null, label: this.localization.instant('Frontdesk:AllAssignmentStatuses') },
-    { value: RoomAssignmentStatus.Assigned, label: this.localization.instant('Frontdesk:Assigned') },
-    { value: RoomAssignmentStatus.PartiallyAssigned, label: this.localization.instant('Frontdesk:PartiallyAssigned') },
-    { value: RoomAssignmentStatus.Unassigned, label: this.localization.instant('Frontdesk:Unassigned') },
+    {
+      value: RoomAssignmentStatus.Assigned,
+      label: this.localization.instant('Frontdesk:Assigned'),
+    },
+    {
+      value: RoomAssignmentStatus.PartiallyAssigned,
+      label: this.localization.instant('Frontdesk:PartiallyAssigned'),
+    },
+    {
+      value: RoomAssignmentStatus.Unassigned,
+      label: this.localization.instant('Frontdesk:Unassigned'),
+    },
   ]);
 
   readonly pagination = computed<BhPaginationState>(() => ({
@@ -224,10 +285,20 @@ export class FrontdeskReservationsComponent implements OnInit {
         this.selectedDetail.set(null);
       }
     });
+
+    bindRealtimeRefresh(
+      [RealtimeModules.Bookings, RealtimeModules.StayOperations, RealtimeModules.Guests],
+      () => {
+        const hotelId = this.propertyService.currentHotelId();
+        if (hotelId) {
+          this.loadList(hotelId);
+        }
+      }
+    );
   }
 
   ngOnInit(): void {
-    this.route.queryParams.subscribe(params => {
+    this.route.queryParams.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
       if (params['status']) {
         this.selectedStatus.set(Number(params['status']) as BookingStatus);
       }
@@ -235,12 +306,20 @@ export class FrontdeskReservationsComponent implements OnInit {
         this.pendingOpenCollectPayment = true;
       }
       if (params['bookingId']) {
+        const targetBookingId = params['bookingId'];
         const hotelId = this.propertyService.currentHotelId();
         if (hotelId) {
-          this.openDetail(params['bookingId']);
+          this.openDetail(targetBookingId);
         } else {
-          this.pendingDeepLinkBookingId = params['bookingId'];
+          this.pendingDeepLinkBookingId = targetBookingId;
         }
+        // Clear bookingId from URL so clicking the same booking notification again always re-triggers opening the modal
+        void this.router.navigate([], {
+          relativeTo: this.route,
+          queryParams: { bookingId: null },
+          queryParamsHandling: 'merge',
+          replaceUrl: true,
+        });
       }
     });
   }
@@ -273,7 +352,7 @@ export class FrontdeskReservationsComponent implements OnInit {
           this.isLoading.set(false);
           this.toastr.error(
             err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
-            this.localization.instant('Toastr:Error')
+            this.localization.instant('Toastr:Error'),
           );
         },
       });
@@ -320,7 +399,7 @@ export class FrontdeskReservationsComponent implements OnInit {
         this.isLoadingDetail.set(false);
         this.toastr.error(
           err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
-          this.localization.instant('Toastr:Error')
+          this.localization.instant('Toastr:Error'),
         );
       },
     });
@@ -351,7 +430,9 @@ export class FrontdeskReservationsComponent implements OnInit {
       },
       error: err => {
         this.isBusy.set(false);
-        this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
+        this.toastr.error(
+          err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+        );
       },
     });
   }
@@ -437,7 +518,9 @@ export class FrontdeskReservationsComponent implements OnInit {
         },
         error: err => {
           this.isBusy.set(false);
-          this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+          );
         },
       });
   }
@@ -470,7 +553,9 @@ export class FrontdeskReservationsComponent implements OnInit {
       },
       error: err => {
         this.isBusy.set(false);
-        this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
+        this.toastr.error(
+          err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+        );
       },
     });
   }
@@ -539,6 +624,16 @@ export class FrontdeskReservationsComponent implements OnInit {
     }
   }
 
+  onPaymentCollectedFromCheckout(updated: FrontdeskReservationDetailDto): void {
+    if (this.selectedDetail()?.id === updated.id) {
+      this.selectedDetail.set(updated);
+    }
+    const hotelId = this.propertyService.currentHotelId();
+    if (hotelId) {
+      this.loadList(hotelId);
+    }
+  }
+
   // Extend Stay (RM-017)
   canExtendStay(b: FrontdeskReservationListItemDto | FrontdeskReservationDetailDto): boolean {
     if (b.bookingStatus !== BookingStatus.CheckedIn) return false;
@@ -572,7 +667,8 @@ export class FrontdeskReservationsComponent implements OnInit {
 
   // Mark Paid (Frontdesk Manual Settlement — supports partial payments & post-checkout debt)
   canMarkPaid(d: FrontdeskReservationDetailDto): boolean {
-    const outstanding = d.outstandingAmount ?? Math.max(0, d.totalAmount - (d.totalPaidAmount ?? 0));
+    const outstanding =
+      d.outstandingAmount ?? Math.max(0, d.totalAmount - (d.totalPaidAmount ?? 0));
     if (outstanding <= 0) return false;
     return (
       d.bookingStatus === BookingStatus.PendingPayment ||
@@ -585,7 +681,8 @@ export class FrontdeskReservationsComponent implements OnInit {
   openMarkPaidModal(): void {
     const detail = this.selectedDetail();
     const outstanding = detail
-      ? detail.outstandingAmount ?? Math.max(0, detail.totalAmount - (detail.totalPaidAmount ?? 0))
+      ? (detail.outstandingAmount ??
+        Math.max(0, detail.totalAmount - (detail.totalPaidAmount ?? 0)))
       : 0;
     this.markPaidMethod.set(FrontdeskPaymentMethod.Cash);
     this.markPaidAmount.set(outstanding > 0 ? outstanding : null);
@@ -597,8 +694,10 @@ export class FrontdeskReservationsComponent implements OnInit {
   setMarkPaidQuickRatio(ratio: number): void {
     const detail = this.selectedDetail();
     if (!detail) return;
-    const outstanding = detail.outstandingAmount ?? Math.max(0, detail.totalAmount - (detail.totalPaidAmount ?? 0));
-    const computedAmount = ratio >= 1 ? outstanding : Math.round((outstanding * ratio) / 1000) * 1000;
+    const outstanding =
+      detail.outstandingAmount ?? Math.max(0, detail.totalAmount - (detail.totalPaidAmount ?? 0));
+    const computedAmount =
+      ratio >= 1 ? outstanding : Math.round((outstanding * ratio) / 1000) * 1000;
     this.markPaidAmount.set(Math.max(1000, Math.min(outstanding, computedAmount)));
   }
 
@@ -607,9 +706,16 @@ export class FrontdeskReservationsComponent implements OnInit {
     const hotelId = this.propertyService.currentHotelId();
     if (!detail || !hotelId) return;
 
-    const outstanding = detail.outstandingAmount ?? Math.max(0, detail.totalAmount - (detail.totalPaidAmount ?? 0));
+    const outstanding =
+      detail.outstandingAmount ?? Math.max(0, detail.totalAmount - (detail.totalPaidAmount ?? 0));
     const entered = this.markPaidAmount();
-    if (entered === null || entered === undefined || Number.isNaN(entered) || entered <= 0 || entered > outstanding + 0.01) {
+    if (
+      entered === null ||
+      entered === undefined ||
+      Number.isNaN(entered) ||
+      entered <= 0 ||
+      entered > outstanding + 0.01
+    ) {
       this.toastr.warning(this.localization.instant('Frontdesk:MarkPaidAmountInvalidError'));
       return;
     }
@@ -629,13 +735,15 @@ export class FrontdeskReservationsComponent implements OnInit {
           this.isMarkPaidModalOpen.set(false);
           this.selectedDetail.set(updated);
           this.toastr.success(
-            this.localization.instant('Frontdesk:MarkPaidSuccess', detail.bookingCode)
+            this.localization.instant('Frontdesk:MarkPaidSuccess', detail.bookingCode),
           );
           this.loadList(hotelId);
         },
         error: err => {
           this.isBusy.set(false);
-          this.toastr.error(err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'));
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Frontdesk:LoadError'),
+          );
         },
       });
   }
@@ -657,7 +765,10 @@ export class FrontdeskReservationsComponent implements OnInit {
   readonly refundNotes = signal<string>('');
   readonly refundMethodOptions = computed<SelectOption[]>(() => [
     { value: 'Cash', label: this.localization.instant('Frontdesk:EarlyCheckOutRefundMethodCash') },
-    { value: 'BankTransfer', label: this.localization.instant('Frontdesk:EarlyCheckOutRefundMethodBankTransfer') },
+    {
+      value: 'BankTransfer',
+      label: this.localization.instant('Frontdesk:EarlyCheckOutRefundMethodBankTransfer'),
+    },
     { value: 'Card', label: this.localization.instant('Frontdesk:EarlyCheckOutRefundMethodCard') },
   ]);
   readonly confirmRefundModalConfig: BhModalConfig = {
@@ -679,7 +790,10 @@ export class FrontdeskReservationsComponent implements OnInit {
     this.isAddRoomModalOpen.set(true);
   }
 
-  onRoomAdded(result: { parentBooking: FrontdeskReservationDetailDto; linkedBooking?: FrontdeskReservationDetailDto | null }): void {
+  onRoomAdded(result: {
+    parentBooking: FrontdeskReservationDetailDto;
+    linkedBooking?: FrontdeskReservationDetailDto | null;
+  }): void {
     this.isAddRoomModalOpen.set(false);
     this.selectedDetail.set(result.parentBooking);
     const hotelId = this.propertyService.currentHotelId();
@@ -748,8 +862,8 @@ export class FrontdeskReservationsComponent implements OnInit {
           this.localization.instant(
             this.refundModalMode() === 'cancellation'
               ? 'Frontdesk:CancellationRefundSuccess'
-              : 'Frontdesk:EarlyCheckOutRefundSuccess'
-          )
+              : 'Frontdesk:EarlyCheckOutRefundSuccess',
+          ),
         );
         this.loadList(hotelId);
       },
@@ -759,14 +873,227 @@ export class FrontdeskReservationsComponent implements OnInit {
     });
   }
 
+  // RM-025: No-Show, Late Arrival Hold & Reinstate state
+  readonly isNoShowModalOpen = signal<boolean>(false);
+  readonly isNoShowPreviewLoading = signal<boolean>(false);
+  readonly noShowPreview = signal<FrontdeskNoShowPreviewDto | null>(null);
+  readonly noShowReason = signal<string>('');
+
+  readonly isLateArrivalModalOpen = signal<boolean>(false);
+  readonly lateArrivalGuaranteed = signal<boolean>(true);
+  readonly lateArrivalDate = signal<string>('');
+  readonly lateArrivalTime = signal<string>('02:00');
+  readonly lateArrivalNotes = signal<string>('');
+
+  readonly isReinstateModalOpen = signal<boolean>(false);
+  readonly isReinstatePreviewLoading = signal<boolean>(false);
+  readonly reinstatePreview = signal<ReinstateNoShowPreviewDto | null>(null);
+  readonly reinstateReason = signal<string>('');
+
+  readonly lateArrivalTimeOptions: SelectOption[] = Array.from({ length: 24 * 2 }, (_, i) => {
+    const h = Math.floor(i / 2);
+    const m = (i % 2) * 30;
+    const hm = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    return { value: hm, label: hm };
+  });
+
+  readonly noShowModalConfig: BhModalConfig = {
+    titleKey: 'NoShow:MarkModalTitle',
+    size: 'md',
+    confirmTextKey: 'Common:Confirm',
+    cancelTextKey: 'Common:Cancel',
+    confirmVariant: 'danger',
+  };
+
+  readonly lateArrivalModalConfig: BhModalConfig = {
+    titleKey: 'NoShow:LateArrivalModalTitle',
+    size: 'md',
+    confirmTextKey: 'Common:Save',
+    cancelTextKey: 'Common:Cancel',
+  };
+
+  readonly reinstateModalConfig: BhModalConfig = {
+    titleKey: 'NoShow:ReinstateModalTitle',
+    size: 'md',
+    confirmTextKey: 'Common:Confirm',
+    cancelTextKey: 'Common:Cancel',
+  };
+
+  canMarkNoShowNow(d: FrontdeskReservationDetailDto | null | undefined): boolean {
+    if (!d || d.bookingStatus !== BookingStatus.Confirmed || !d.checkInDate) {
+      return false;
+    }
+    const datePart = String(d.checkInDate).split('T')[0];
+    const [y, m, day] = datePart.split('-').map(Number);
+    if (!y || !m || !day) return false;
+
+    const checkInStart = new Date(y, m - 1, day, 14, 0, 0);
+    return new Date() >= checkInStart;
+  }
+
+  openNoShowModal(): void {
+    const d = this.selectedDetail();
+    const hotelId = this.propertyService.currentHotelId();
+    if (!d || !hotelId) return;
+
+    this.noShowReason.set('');
+    this.noShowPreview.set(null);
+    this.isNoShowModalOpen.set(true);
+    this.isNoShowPreviewLoading.set(true);
+
+    this.frontdeskService.previewNoShow(d.id, hotelId).subscribe({
+      next: preview => {
+        this.noShowPreview.set(preview);
+        this.isNoShowPreviewLoading.set(false);
+      },
+      error: err => {
+        this.isNoShowPreviewLoading.set(false);
+        this.isNoShowModalOpen.set(false);
+        this.toastr.error(err?.error?.error?.message || this.localization.instant('Common:Error'));
+      },
+    });
+  }
+
+  submitMarkNoShow(): void {
+    const d = this.selectedDetail();
+    const hotelId = this.propertyService.currentHotelId();
+    const preview = this.noShowPreview();
+    if (!d || !hotelId || !preview?.canMarkNoShow) return;
+
+    if (this.noShowReason().trim().length < 5) {
+      this.toastr.warning(this.localization.instant('BookingHotel:NoShowReasonRequired'));
+      return;
+    }
+
+    this.isBusy.set(true);
+    this.frontdeskService.markNoShow(d.id, hotelId, this.noShowReason().trim()).subscribe({
+      next: updated => {
+        this.selectedDetail.set(updated);
+        this.isBusy.set(false);
+        this.isNoShowModalOpen.set(false);
+        this.toastr.success(this.localization.instant('NoShow:MarkSuccess'));
+        this.loadList(hotelId);
+      },
+      error: err => {
+        this.isBusy.set(false);
+        this.toastr.error(err?.error?.error?.message || this.localization.instant('Common:Error'));
+      },
+    });
+  }
+
+  openLateArrivalModal(): void {
+    const d = this.selectedDetail();
+    if (!d) return;
+
+    this.lateArrivalGuaranteed.set(true);
+    const checkInDate = new Date(d.checkInDate);
+    checkInDate.setDate(checkInDate.getDate() + 1);
+    const nextDayIso = checkInDate.toISOString().slice(0, 10);
+    const checkOutIso = String(d.checkOutDate).slice(0, 10);
+    this.lateArrivalDate.set(nextDayIso <= checkOutIso ? nextDayIso : checkOutIso);
+    this.lateArrivalTime.set('02:00');
+    this.lateArrivalNotes.set('');
+    this.isLateArrivalModalOpen.set(true);
+  }
+
+  submitLateArrivalHold(): void {
+    const d = this.selectedDetail();
+    const hotelId = this.propertyService.currentHotelId();
+    if (!d || !hotelId) return;
+
+    const holdUntil = this.lateArrivalGuaranteed()
+      ? `${this.lateArrivalDate()}T${this.lateArrivalTime() || '02:00'}:00`
+      : undefined;
+
+    this.isBusy.set(true);
+    this.frontdeskService
+      .setLateArrivalHold(d.id, {
+        hotelId,
+        isLateArrivalGuaranteed: this.lateArrivalGuaranteed(),
+        holdUntil,
+        notes: this.lateArrivalNotes().trim() || undefined,
+      })
+      .subscribe({
+        next: updated => {
+          this.selectedDetail.set(updated);
+          this.isBusy.set(false);
+          this.isLateArrivalModalOpen.set(false);
+          this.toastr.success(this.localization.instant('NoShow:LateArrivalSaved'));
+          this.loadList(hotelId);
+        },
+        error: err => {
+          this.isBusy.set(false);
+          this.toastr.error(
+            err?.error?.error?.message || this.localization.instant('Common:Error'),
+          );
+        },
+      });
+  }
+
+  openReinstateModal(): void {
+    const d = this.selectedDetail();
+    const hotelId = this.propertyService.currentHotelId();
+    if (!d || !hotelId) return;
+
+    this.reinstateReason.set('');
+    this.reinstatePreview.set(null);
+    this.isReinstateModalOpen.set(true);
+    this.isReinstatePreviewLoading.set(true);
+
+    this.frontdeskService.previewReinstateNoShow(d.id, hotelId).subscribe({
+      next: preview => {
+        this.reinstatePreview.set(preview);
+        this.isReinstatePreviewLoading.set(false);
+      },
+      error: err => {
+        this.isReinstatePreviewLoading.set(false);
+        this.isReinstateModalOpen.set(false);
+        this.toastr.error(err?.error?.error?.message || this.localization.instant('Common:Error'));
+      },
+    });
+  }
+
+  submitReinstateNoShow(): void {
+    const d = this.selectedDetail();
+    const hotelId = this.propertyService.currentHotelId();
+    const preview = this.reinstatePreview();
+    if (!d || !hotelId || !preview?.isAvailable || preview.hasPendingApprovalTicket) return;
+
+    if (this.reinstateReason().trim().length < 5) {
+      this.toastr.warning(this.localization.instant('BookingHotel:NoShowReasonRequired'));
+      return;
+    }
+
+    this.isBusy.set(true);
+    this.frontdeskService.reinstateNoShow(d.id, hotelId, this.reinstateReason().trim()).subscribe({
+      next: res => {
+        this.isBusy.set(false);
+        this.isReinstateModalOpen.set(false);
+        const msgKey = res.requiresApproval
+          ? 'NoShow:ReinstateApprovalSubmitted'
+          : 'NoShow:ReinstateDirectSuccess';
+        this.toastr.success(this.localization.instant(msgKey));
+        this.openDetail(d.id);
+        this.loadList(hotelId);
+      },
+      error: err => {
+        this.isBusy.set(false);
+        this.toastr.error(err?.error?.error?.message || this.localization.instant('Common:Error'));
+      },
+    });
+  }
+
   getStatusVariant(status: BookingStatus): StatusBadgeVariant {
     switch (status) {
       case BookingStatus.PendingPayment:
       case BookingStatus.PendingConfirmation:
         return 'pending';
-      case BookingStatus.Confirmed: return 'available';
-      case BookingStatus.CheckedIn: return 'occupied';
-      case BookingStatus.Completed: return 'active';
+      case BookingStatus.Confirmed:
+        return 'available';
+      case BookingStatus.CheckedIn:
+        return 'occupied';
+      case BookingStatus.Completed:
+        return 'active';
       case BookingStatus.Cancelled:
       case BookingStatus.Rejected:
       case BookingStatus.NoShow:

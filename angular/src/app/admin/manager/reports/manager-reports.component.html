@@ -21,19 +21,11 @@
     <div class="date-range-picker-row">
       <div class="date-input-item">
         <label class="filter-label">{{ 'Common:FromDate' | abpLocalization }}</label>
-        <input
-          type="date"
-          class="form-control form-control-sm"
-          [ngModel]="fromDate()"
-          (ngModelChange)="fromDate.set($event)" />
+        <bh-date-input size="sm" [ngModel]="fromDate()" (ngModelChange)="fromDate.set($event)"></bh-date-input>
       </div>
       <div class="date-input-item">
         <label class="filter-label">{{ 'Common:ToDate' | abpLocalization }}</label>
-        <input
-          type="date"
-          class="form-control form-control-sm"
-          [ngModel]="toDate()"
-          (ngModelChange)="toDate.set($event)" />
+        <bh-date-input size="sm" [ngModel]="toDate()" (ngModelChange)="toDate.set($event)"></bh-date-input>
       </div>
 
       <button type="button" class="btn btn-primary btn-sm mt-3" (click)="loadReports(propertyService.currentHotelId() || '')">

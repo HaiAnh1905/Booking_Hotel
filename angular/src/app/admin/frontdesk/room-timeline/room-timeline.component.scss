@@ -142,6 +142,37 @@
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     display: flex;
     flex-direction: column;
+    text-align: left;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+
+    &.kpi-clickable {
+      cursor: pointer;
+      user-select: none;
+
+      &:hover {
+        transform: translateY(-2px);
+        border-color: #94a3b8;
+        box-shadow: 0 6px 14px rgba(15, 23, 42, 0.08);
+      }
+
+      &.is-active {
+        border-color: #0284c7;
+        box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.2), 0 6px 14px rgba(2, 132, 199, 0.12);
+        background: #f0f9ff;
+      }
+
+      &.kpi-amber.is-active {
+        border-color: #d97706;
+        box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.22), 0 6px 14px rgba(217, 119, 6, 0.14);
+        background: #fffbeb;
+      }
+
+      &.kpi-danger.is-active {
+        border-color: #dc2626;
+        box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.22), 0 6px 14px rgba(220, 38, 38, 0.14);
+        background: #fef2f2;
+      }
+    }
 
     .kpi-val {
       font-size: 1.6rem;
@@ -1096,4 +1127,49 @@
       }
     }
   }
+}
+
+/* Interactive KPI Highlight States */
+.timeline-row.is-row-highlighted {
+  .room-col-cell {
+    background: #f0f9ff;
+    box-shadow: inset 3px 0 0 #0284c7;
+  }
+}
+
+.booking-bar.is-kpi-highlighted {
+  box-shadow: 0 0 0 3px #facc15, 0 6px 16px rgba(15, 23, 42, 0.24) !important;
+  transform: translateY(-1px);
+  z-index: 6;
+}
+
+.booking-bar.is-kpi-dimmed {
+  opacity: 0.25;
+  filter: grayscale(0.45);
+}
+
+.closure-bar.is-kpi-highlighted {
+  box-shadow: 0 0 0 3px #f97316, 0 6px 14px rgba(249, 115, 22, 0.28);
+  z-index: 6;
+}
+
+.closure-bar.is-kpi-dimmed {
+  opacity: 0.25;
+}
+
+.turnover-badge.is-kpi-highlighted {
+  box-shadow: 0 0 0 3px #ef4444, 0 4px 12px rgba(239, 68, 68, 0.35);
+  transform: translate(-50%, -50%) scale(1.12);
+  z-index: 9;
+}
+
+.unassigned-panel.is-panel-highlighted {
+  border-color: #f59e0b !important;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2), 0 8px 20px rgba(15, 23, 42, 0.06);
+}
+
+.unassigned-card.is-kpi-highlighted {
+  border-color: #d97706 !important;
+  background: #fffbeb !important;
+  box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.28), 0 6px 14px rgba(217, 119, 6, 0.14);
 }

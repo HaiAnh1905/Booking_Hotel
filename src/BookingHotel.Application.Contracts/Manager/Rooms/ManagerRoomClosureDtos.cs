@@ -94,6 +94,7 @@ public class RoomClosureDto
     public DateTime? EstimatedRecoveryTime { get; set; }
     public RoomClosureStatus Status { get; set; }
     public Guid? RecoveryConfirmedBy { get; set; }
+    public string? RecoveryConfirmedByName { get; set; }
     public DateTime? RecoveryConfirmedTime { get; set; }
     public DateTime CreationTime { get; set; }
     public string? CreatorName { get; set; }
@@ -113,6 +114,7 @@ public class AffectedBookingResolutionDto
     public Guid? AlternativeRoomId { get; set; }
     public string? AlternativeRoomNumber { get; set; }
     public Guid? ResolvedBy { get; set; }
+    public string? ResolvedByName { get; set; }
     public DateTime? ResolvedTime { get; set; }
     public string? Notes { get; set; }
     public bool IsCustomerNotified { get; set; }

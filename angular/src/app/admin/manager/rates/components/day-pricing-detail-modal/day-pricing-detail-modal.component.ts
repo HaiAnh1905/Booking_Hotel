@@ -26,10 +26,11 @@ import {
   RoomRatePlanItemDto,
 } from '../../../../services/manager/manager-rate.service';
 
+import { BhDatePipe } from '../../../../../shared/pipes/bh-date.pipe';
 @Component({
   selector: 'bh-day-pricing-detail-modal',
   standalone: true,
-  imports: [
+  imports: [ BhDatePipe, 
     CommonModule,
     FormsModule,
     ReactiveFormsModule,

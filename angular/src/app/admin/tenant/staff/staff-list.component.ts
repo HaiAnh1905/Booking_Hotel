@@ -9,6 +9,8 @@ import { CreateTenantStaffDto, TenantStaffService, TransferBranchDto, UpdateTena
 import { HotelDto, HotelService } from '../../services/hotel.service';
 import { StaffModalComponent } from './staff-modal.component';
 import { StaffTransferModalComponent } from './staff-transfer-modal.component';
+import { bindRealtimeRefresh } from '../../../shared/services/realtime/realtime-connection.service';
+import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import {
   BhSearchableSelectComponent,
   SelectOption,
@@ -65,6 +67,12 @@ export class StaffListComponent implements OnInit {
     iconClass: 'fa-solid fa-triangle-exclamation',
   };
 
+  constructor() {
+    bindRealtimeRefresh([RealtimeModules.Staff], () => {
+      this.loadStaff();
+    });
+  }
+
   ngOnInit(): void {
     this.roleFilterOptions = [
       { value: '', label: this.localization.instant('TenantStaff:SelectRole') },
@@ -95,7 +103,10 @@ export class StaffListComponent implements OnInit {
 
     this.staffService.getList({ maxResultCount: 1000 }).subscribe({
       next: (res) => {
-        this.users = res.items || [];
+        const operationalRoles = ['HotelManager', 'Receptionist'];
+        this.users = (res.items || []).filter(u =>
+          (u.roleNames || []).some(r => operationalRoles.includes(r))
+        );
         this.isLoading = false;
         this.cdr.markForCheck();
       },
@@ -104,6 +115,13 @@ export class StaffListComponent implements OnInit {
         this.cdr.markForCheck();
       },
     });
+  }
+
+  canTransferBranch(u: UserWithAssignmentDto): boolean {
+    const operationalRoles = ['HotelManager', 'Receptionist'];
+    const hasOperationalRole = (u.roleNames || []).some(r => operationalRoles.includes(r));
+    const hasActiveHotel = (u.assignedHotels || []).some(a => a.isActive);
+    return hasOperationalRole && hasActiveHotel;
   }
 
   get filteredUsers(): UserWithAssignmentDto[] {

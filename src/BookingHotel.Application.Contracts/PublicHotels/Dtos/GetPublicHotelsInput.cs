@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using Volo.Abp.Application.Dtos;
 
@@ -22,6 +23,18 @@ public class GetPublicHotelsInput : PagedResultRequestDto
 
     [Range(1, 5)]
     public int? MaxStarRating { get; set; }
+
+    public List<int>? StarRatings { get; set; }
+
+    public List<string>? Amenities { get; set; }
+
+    public bool? FreeCancellationOnly { get; set; }
+
+    public bool? BreakfastIncludedOnly { get; set; }
+
+    public bool? PayAtHotelOnly { get; set; }
+
+    public List<Guid>? HotelIds { get; set; }
 
     [Range(0, 1_000_000_000)]
     public decimal? MinPrice { get; set; }

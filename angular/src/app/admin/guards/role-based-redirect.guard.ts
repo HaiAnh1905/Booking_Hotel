@@ -86,6 +86,20 @@ export function getUserRoles(oAuthStorage: OAuthStorage, configState: ConfigStat
 }
 
 /**
+ * Kiểm tra tài khoản hiện tại có phải là Khách hàng thuần túy (Customer) hay không.
+ * Ngăn các vai trò nhân sự/quản trị hoặc tài khoản thuộc Tenant sử dụng luồng đặt phòng trực tuyến của khách hàng.
+ */
+export function isCustomerOnlyRole(oAuthStorage: OAuthStorage, configState: ConfigStateService): boolean {
+  const tenantId = getUserTenantId(oAuthStorage, configState);
+  if (tenantId) {
+    return false;
+  }
+
+  const roles = getUserRoles(oAuthStorage, configState);
+  return roles.length > 0 && roles.every(r => r.toLowerCase() === 'customer');
+}
+
+/**
  * Phân luồng URL mặc định theo vai trò nhân sự / quản trị:
  * - SystemAdmin (Host) -> /admin/dashboard
  * - TenantAdmin (Chuỗi khách sạn) -> /tenant/dashboard

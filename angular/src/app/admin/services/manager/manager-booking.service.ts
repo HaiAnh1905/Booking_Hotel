@@ -55,6 +55,7 @@ export interface ManagerBookingDto {
   bookingStatus: BookingStatus;
   paymentStatus: PaymentStatus;
   roomAssignmentStatus: RoomAssignmentStatus;
+  canMarkNoShow?: boolean;
   isDirectBooking: boolean;
   contractNotes?: string;
   specialRequests?: string;
@@ -143,6 +144,30 @@ export interface NoShowResultDto {
   auditMessage?: string;
 }
 
+export interface DirectBookingAvailabilityDto {
+  roomTypeId: string;
+  totalActiveRooms: number;
+  availableRooms: number;
+}
+
+export interface ManagerAvailableRoomDto {
+  roomId: string;
+  roomNumber: string;
+  floor: number;
+  roomTypeId: string;
+  roomTypeName: string;
+  basePrice: number;
+  isSameRoomType: boolean;
+  isUpgrade: boolean;
+}
+
+export interface ManagerReassignRoomDto {
+  hotelId: string;
+  newRoomId: string;
+  currentRoomId?: string | null;
+  reason?: string | null;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -162,6 +187,19 @@ export class ManagerBookingService {
       method: 'GET',
       url: `/api/app/manager/bookings/${id}`,
       params: { hotelId }
+    });
+  }
+
+  getDirectBookingAvailability(
+    hotelId: string,
+    roomTypeId: string,
+    checkInDate: string,
+    checkOutDate: string
+  ): Observable<DirectBookingAvailabilityDto> {
+    return this.rest.request<void, DirectBookingAvailabilityDto>({
+      method: 'GET',
+      url: `/api/app/manager/bookings/direct-booking-availability`,
+      params: { hotelId, roomTypeId, checkInDate, checkOutDate }
     });
   }
 
@@ -193,6 +231,22 @@ export class ManagerBookingService {
     return this.rest.request<MarkNoShowDto, NoShowResultDto>({
       method: 'POST',
       url: `/api/app/manager/bookings/${id}/mark-no-show`,
+      body: input
+    });
+  }
+
+  getAvailableRooms(id: string, hotelId: string): Observable<ManagerAvailableRoomDto[]> {
+    return this.rest.request<void, ManagerAvailableRoomDto[]>({
+      method: 'GET',
+      url: `/api/app/manager/bookings/${id}/available-rooms`,
+      params: { hotelId }
+    });
+  }
+
+  reassignRoom(id: string, input: ManagerReassignRoomDto): Observable<ManagerBookingDto> {
+    return this.rest.request<ManagerReassignRoomDto, ManagerBookingDto>({
+      method: 'POST',
+      url: `/api/app/manager/bookings/${id}/reassign-room`,
       body: input
     });
   }

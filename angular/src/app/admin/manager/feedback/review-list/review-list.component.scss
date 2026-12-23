@@ -1,37 +1,217 @@
 .feedback-page-container {
   padding: 1.5rem;
 
+  .console-header {
+    background: #000000;
+    color: #ffffff;
+    border-radius: 12px;
+    padding: 1.15rem 1.4rem;
+    border-left: 4px solid #00ffff;
+
+    .console-kicker {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #00ffff;
+      margin-bottom: 0.15rem;
+    }
+
+    .page-title {
+      font-size: 1.4rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+  }
+
+  .console-tab-group {
+    display: inline-flex;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 4px;
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 0.42rem 0.9rem;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+
+      &:hover {
+        color: #ffffff;
+      }
+
+      &.active {
+        background: #00ffff;
+        color: #000000;
+        font-weight: 700;
+      }
+    }
+  }
+
+  .kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid #000000;
+    border-radius: 10px;
+    padding: 0.95rem 1.15rem;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+
+    &.kpi-cyan {
+      border-top-color: #00b8d4;
+    }
+
+    &.kpi-warn {
+      border-top-color: #f59e0b;
+    }
+
+    &.kpi-danger {
+      border-top-color: #dc2626;
+    }
+
+    .kpi-label {
+      font-size: 0.76rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #64748b;
+      margin-bottom: 0.35rem;
+    }
+
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.1;
+
+      small {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: #64748b;
+        margin-left: 0.25rem;
+      }
+    }
+  }
+
+  .filter-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+  }
+
+  .score-chip-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+
+    .score-chip {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #334155;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.3rem 0.75rem;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+
+      &:hover {
+        border-color: #000000;
+        color: #000000;
+      }
+
+      &.active {
+        background: #000000;
+        border-color: #000000;
+        color: #00ffff;
+      }
+    }
+  }
+
   .score-badge {
-    background-color: #fff9e6;
-    border: 1px solid #ffe58f;
+    background-color: #fffbeb;
+    border: 1px solid #fde68a;
 
     .score-number {
-      color: #d48806;
+      color: #b45309;
     }
   }
 
   .review-card {
-    border-radius: 8px;
+    border-radius: 10px;
     border: 1px solid #e2e8f0;
-    transition: transform 0.2s, box-shadow 0.2s;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
 
     &:hover {
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+      border-color: #cbd5e1;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08) !important;
+    }
+
+    &.is-hidden-card {
+      background: #fafafa;
+      border-color: #fecaca;
+      border-left: 4px solid #dc2626;
     }
   }
 
   .guest-comment {
-    font-size: 0.95rem;
-    line-height: 1.5;
-    color: #2d3748;
+    font-size: 0.94rem;
+    line-height: 1.55;
+    color: #1e293b;
     background: #f8fafc;
-    padding: 0.75rem 1rem;
-    border-radius: 6px;
-    border-left: 3px solid #cbd5e1;
+    padding: 0.85rem 1rem;
+    border-radius: 8px;
+    border-left: 3px solid #000000;
+    white-space: pre-line;
   }
 
   .official-reply-box {
-    background-color: #f6ffed;
-    border-left: 4px solid #52c41a !important;
+    background: #ecfeff;
+    border: 1px solid #a5f3fc;
+    border-left: 4px solid #00b8d4;
+  }
+
+  .pre-line-text {
+    white-space: pre-line;
+  }
+
+  .btn-console-primary {
+    background: #000000;
+    border: 1px solid #000000;
+    color: #00ffff;
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      background: #1e293b;
+      border-color: #1e293b;
+      color: #00ffff;
+    }
+  }
+
+  .manager-review-photos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+
+    .manager-photo-thumb {
+      width: 72px;
+      height: 72px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      display: block;
+
+      img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+    }
   }
 }

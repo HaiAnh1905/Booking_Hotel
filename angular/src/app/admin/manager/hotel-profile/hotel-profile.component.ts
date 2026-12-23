@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal, effect } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal, effect } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule, ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
@@ -6,6 +7,7 @@ import {
   BhSearchableSelectComponent,
   SelectOption,
 } from '../../../shared/components/searchable-select/bh-searchable-select.component';
+import { VietnamProvincesService } from '../../../shared/services/vietnam-provinces.service';
 import {
   EarlyCheckInFeeTierDto,
   EarlyCheckInFeeType,
@@ -54,8 +56,12 @@ const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'
 export class HotelProfileComponent implements OnInit {
   readonly propertyService = inject(PropertyContextService);
   private profileService = inject(ManagerHotelProfileService);
+  private provincesService = inject(VietnamProvincesService);
   private localization = inject(LocalizationService);
   private fb = inject(FormBuilder);
+  private destroyRef = inject(DestroyRef);
+
+  readonly provinceOptions = signal<SelectOption[]>([]);
 
   readonly EarlyCheckInFeeType = EarlyCheckInFeeType;
   readonly EarlyCheckOutPenaltyType = EarlyCheckOutPenaltyType;
@@ -95,6 +101,21 @@ export class HotelProfileComponent implements OnInit {
   readonly earliestAllowedCheckInTime = signal<string>('06:00');
   readonly standardCheckInTimeValue = signal<string>('14:00');
   readonly earlyCheckInTiers = signal<EarlyCheckInFeeTierDto[]>([]);
+
+  // RM-025: Auto No-Show Cut-off Policy state
+  readonly autoNoShowEnabled = signal<boolean>(true);
+  readonly noShowCutoffTime = signal<string>('23:59');
+  readonly noShowCutoffNextDay = signal<boolean>(false);
+
+  readonly noShowCutoffDayOptions = computed<SelectOption[]>(() => [
+    { value: false, label: this.localization.instant('NoShow:CutoffSameDay') },
+    { value: true, label: this.localization.instant('NoShow:CutoffNextDay') },
+  ]);
+
+  readonly noShowCutoffTimeOptions = computed<SelectOption[]>(() => [
+    ...this.timeSlotOptions,
+    { value: '23:59', label: '23:59', icon: 'fa-regular fa-clock' },
+  ]);
 
   readonly timeSlotOptions: SelectOption[] = Array.from({ length: 24 * 4 }, (_, idx) => {
     const mins = idx * 15;
@@ -185,7 +206,12 @@ export class HotelProfileComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    this.form.get('checkInTime')?.valueChanges.subscribe(val => {
+    this.provincesService
+      .getLocationOptions()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(options => this.provinceOptions.set(options));
+
+    this.form.get('checkInTime')?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(val => {
       if (val) {
         this.standardCheckInTimeValue.set(String(val).substring(0, 5));
         this.onStandardCheckInTimeChanged();
@@ -252,6 +278,10 @@ export class HotelProfileComponent implements OnInit {
         this.earlyCheckInTiers.set(
           loadedTiers.length > 0 ? loadedTiers : this.buildFallbackTiers(earliest, checkIn)
         );
+
+        this.autoNoShowEnabled.set(p.autoNoShowEnabled ?? true);
+        this.noShowCutoffTime.set(p.noShowCutoffTime ? p.noShowCutoffTime.substring(0, 5) : '23:59');
+        this.noShowCutoffNextDay.set(p.noShowCutoffNextDay ?? false);
 
         this.isLoading.set(false);
       },
@@ -537,6 +567,9 @@ export class HotelProfileComponent implements OnInit {
         feeType: Number(t.feeType) as EarlyCheckInFeeType,
         feeValue: t.feeType === EarlyCheckInFeeType.Free ? 0 : Number(t.feeValue ?? 0),
       })),
+      autoNoShowEnabled: this.autoNoShowEnabled(),
+      noShowCutoffTime: `${(this.noShowCutoffTime() || '23:59').substring(0, 5)}:00`,
+      noShowCutoffNextDay: this.noShowCutoffNextDay(),
       description: val.description || undefined,
       amenitiesJson: JSON.stringify(Array.from(this.selectedAmenities)),
       houseRules: val.houseRules || undefined,
@@ -557,6 +590,16 @@ export class HotelProfileComponent implements OnInit {
         if (updated.earliestAllowedCheckInTime) {
           this.earliestAllowedCheckInTime.set(updated.earliestAllowedCheckInTime.substring(0, 5));
         }
+        if (updated.autoNoShowEnabled !== undefined) {
+          this.autoNoShowEnabled.set(updated.autoNoShowEnabled);
+        }
+        if (updated.noShowCutoffTime) {
+          this.noShowCutoffTime.set(updated.noShowCutoffTime.substring(0, 5));
+        }
+        if (updated.noShowCutoffNextDay !== undefined) {
+          this.noShowCutoffNextDay.set(updated.noShowCutoffNextDay);
+        }
+        this.loadCheckOutPolicy(hotelId);
         this.isSaving.set(false);
         this.showSuccess(this.localization.instant('Toastr:OperationSuccessful'));
       },
@@ -958,6 +1001,15 @@ export class HotelProfileComponent implements OnInit {
   saveCheckOutPolicy(): void {
     const hotelId = this.propertyService.currentHotelId();
     if (!hotelId || this.isSavingCheckOutPolicy()) return;
+
+    const std = this.standardCheckOutTimeValue() || '12:00';
+    const latest = this.latestAllowedCheckOutTime() || '21:00';
+    const normalizedTiers = this.lateCheckOutTiers().map(t => ({ ...t }));
+    if (normalizedTiers.length > 0) {
+      normalizedTiers[0].fromTime = std;
+      normalizedTiers[normalizedTiers.length - 1].toTime = latest;
+    }
+
     this.isSavingCheckOutPolicy.set(true);
     this.errorMessage.set(null);
     this.profileService
@@ -965,8 +1017,8 @@ export class HotelProfileComponent implements OnInit {
         checkOutGraceMinutes: Number(this.checkOutGraceMinutes()),
         checkOutAlertLeadMinutes: Number(this.checkOutAlertLeadMinutes()),
         allowLateCheckOut: this.allowLateCheckOut(),
-        latestAllowedCheckOutTime: this.latestAllowedCheckOutTime(),
-        lateCheckOutTiers: this.lateCheckOutTiers(),
+        latestAllowedCheckOutTime: latest,
+        lateCheckOutTiers: normalizedTiers,
         earlyCheckOutPenaltyType: this.earlyCheckOutPenaltyType(),
         earlyCheckOutPenaltyValue:
           this.earlyCheckOutPenaltyType() === EarlyCheckOutPenaltyType.PercentageOfUnusedNights

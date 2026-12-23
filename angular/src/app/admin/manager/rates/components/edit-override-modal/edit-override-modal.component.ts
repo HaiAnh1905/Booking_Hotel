@@ -25,11 +25,13 @@ import {
   PriceConflictResolution,
   RoomPriceOverrideDto,
 } from '../../../../services/manager/manager-rate.service';
-
+
+import { BhDatePipe } from '../../../../../shared/pipes/bh-date.pipe';
+import { BhDateInputComponent } from '../../../../../shared/components/date-input/bh-date-input.component';
 @Component({
   selector: 'bh-edit-override-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, LocalizationPipe, BhModalComponent, BhSearchableSelectComponent],
+  imports: [ BhDateInputComponent,  BhDatePipe, CommonModule, ReactiveFormsModule, LocalizationPipe, BhModalComponent, BhSearchableSelectComponent],
   templateUrl: './edit-override-modal.component.html',
   styleUrls: ['./edit-override-modal.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

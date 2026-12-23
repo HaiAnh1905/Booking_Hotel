@@ -26,7 +26,9 @@ import {
   PriceConflictResolution,
   RoomRatePlanItemDto,
 } from '../../../../services/manager/manager-rate.service';
-
+
+import { BhDatePipe } from '../../../../../shared/pipes/bh-date.pipe';
+import { BhDateInputComponent } from '../../../../../shared/components/date-input/bh-date-input.component';
 interface DayOption {
   value: number;
   labelKey: string;
@@ -35,7 +37,7 @@ interface DayOption {
 @Component({
   selector: 'bh-bulk-price-adjustment',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe, BhModalComponent, BhSearchableSelectComponent],
+  imports: [ BhDateInputComponent,  BhDatePipe, CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe, BhModalComponent, BhSearchableSelectComponent],
   templateUrl: './bulk-price-adjustment.component.html',
   styleUrls: ['./bulk-price-adjustment.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

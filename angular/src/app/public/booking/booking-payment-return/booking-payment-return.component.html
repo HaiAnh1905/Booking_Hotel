@@ -47,7 +47,7 @@
             @if (r.paidAt) {
               <div class="d-flex justify-content-between py-1">
                 <span class="text-muted">{{ '::Payment:PaidAtLabel' | abpLocalization }}</span>
-                <strong class="text-dark">{{ r.paidAt | date: 'dd/MM/yyyy HH:mm' }}</strong>
+                <strong class="text-dark">{{ r.paidAt | bhDate:'datetime' }}</strong>
               </div>
             }
           </div>

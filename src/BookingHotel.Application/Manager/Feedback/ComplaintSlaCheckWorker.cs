@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BookingHotel.Complaints;
+using BookingHotel.Notifications;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -60,6 +61,7 @@ public class ComplaintSlaCheckWorker : BackgroundService
 
         var complaintRepo = scope.ServiceProvider.GetRequiredService<IRepository<Complaint, Guid>>();
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
+        var staffPublisher = scope.ServiceProvider.GetService<IStaffNotificationPublisher>();
 
         var now = clock.Now;
         var query = await complaintRepo.GetQueryableAsync();
@@ -77,6 +79,28 @@ public class ComplaintSlaCheckWorker : BackgroundService
                 complaint.Status = ComplaintStatus.Escalated;
                 complaint.EscalatedAt = now;
                 await complaintRepo.UpdateAsync(complaint);
+
+                if (staffPublisher != null)
+                {
+                    await staffPublisher.PublishAsync(new StaffNotificationPublishRequest
+                    {
+                        TargetRole = StaffNotificationTargetRole.HotelManager,
+                        TenantId = complaint.TenantId,
+                        HotelId = complaint.HotelId,
+                        Category = StaffNotificationCategory.ComplaintAndSla,
+                        EventType = StaffNotificationEventType.ComplaintSlaAlert,
+                        Severity = StaffNotificationSeverity.Urgent,
+                        Parameters = new System.Collections.Generic.Dictionary<string, string?>
+                        {
+                            ["subject"] = complaint.Title,
+                            ["guestName"] = complaint.Priority,
+                            ["slaStatus"] = "Escalated / Quá hạn SLA 48h"
+                        },
+                        ActionUrl = "/manager/feedback",
+                        RelatedEntityId = complaint.Id,
+                        DeduplicationKey = $"complaint-sla:{complaint.Id}"
+                    });
+                }
             }
 
             await uow.SaveChangesAsync();

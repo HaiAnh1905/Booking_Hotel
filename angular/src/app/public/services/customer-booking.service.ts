@@ -7,8 +7,10 @@ import {
   CustomerBookingCheckoutContextDto,
   CustomerBookingDetailDto,
   CustomerBookingSummaryDto,
+  CustomerPromotionPreviewDto,
   GetMyBookingsInput,
   PrepareCustomerBookingInput,
+  PreviewCustomerPromotionInput,
 } from '../models/customer-booking.models';
 
 @Injectable({
@@ -22,6 +24,17 @@ export class CustomerBookingService {
       {
         method: 'POST',
         url: '/api/app/customer-bookings/prepare',
+        body: input,
+      },
+      { skipHandleError: true }
+    );
+  }
+
+  previewPromotion(input: PreviewCustomerPromotionInput): Observable<CustomerPromotionPreviewDto> {
+    return this.rest.request<PreviewCustomerPromotionInput, CustomerPromotionPreviewDto>(
+      {
+        method: 'POST',
+        url: '/api/app/customer-bookings/preview-promotion',
         body: input,
       },
       { skipHandleError: true }

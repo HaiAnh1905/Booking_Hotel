@@ -439,4 +439,42 @@ public class RoomPricingDomainService : DomainService
             IsBlockedByCtd = blockedByCtd
         };
     }
+
+    public void ValidateStayLengthConstraints(int? minNights, int? maxNights)
+    {
+        if (minNights.HasValue && (minNights.Value < 1 || minNights.Value > 365))
+        {
+            throw new BusinessException("BookingHotel:InvalidStayLengthConstraint");
+        }
+
+        if (maxNights.HasValue && (maxNights.Value < 1 || maxNights.Value > 365))
+        {
+            throw new BusinessException("BookingHotel:InvalidStayLengthConstraint");
+        }
+
+        if (minNights.HasValue && maxNights.HasValue && minNights.Value > maxNights.Value)
+        {
+            throw new BusinessException("BookingHotel:InvalidStayLengthConstraint");
+        }
+    }
+
+    public bool IsStayLengthSatisfied(int nights, int? minNights, int? maxNights)
+    {
+        if (nights <= 0)
+        {
+            return false;
+        }
+
+        if (minNights.HasValue && nights < minNights.Value)
+        {
+            return false;
+        }
+
+        if (maxNights.HasValue && nights > maxNights.Value)
+        {
+            return false;
+        }
+
+        return true;
+    }
 }

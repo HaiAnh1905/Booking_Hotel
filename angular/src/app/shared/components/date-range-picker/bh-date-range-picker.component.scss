@@ -1,6 +1,55 @@
 .bh-date-range-picker {
   position: relative;
   width: 100%;
+
+  &.is-compact {
+    width: auto;
+
+    .drp-triggers-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 2px 4px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .drp-trigger-box {
+      width: auto;
+      min-height: 30px;
+      padding: 0.25rem 0.55rem;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      font-size: 0.825rem;
+      gap: 0.4rem;
+      background: transparent;
+
+      &:hover:not(:disabled) {
+        background: #f1f5f9;
+        border-color: transparent;
+      }
+
+      &.is-active {
+        background: #eff6ff;
+        border-color: #3b82f6;
+        box-shadow: none;
+      }
+
+      .drp-icon {
+        font-size: 0.82rem;
+      }
+    }
+
+    .drp-connector {
+      min-width: auto;
+      flex-direction: row;
+      gap: 0.3rem;
+      padding: 0 0.15rem;
+      font-size: 0.72rem;
+    }
+  }
 }
 
 .drp-labels-row {
@@ -147,8 +196,14 @@
   border-bottom: 1px solid #f1f5f9;
 }
 
+.drp-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
 .drp-nav-btn {
-  width: 32px;
+  width: 28px;
   height: 32px;
   border-radius: 50%;
   border: 1px solid #e2e8f0;

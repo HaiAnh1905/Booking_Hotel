@@ -145,6 +145,19 @@ public class ManagerHotelProfileAppService : ManagerAppServiceBase, IManagerHote
             }
         }
 
+        if (input.AutoNoShowEnabled.HasValue)
+        {
+            hotel.AutoNoShowEnabled = input.AutoNoShowEnabled.Value;
+        }
+        if (input.NoShowCutoffTime.HasValue)
+        {
+            hotel.NoShowCutoffTime = input.NoShowCutoffTime.Value;
+        }
+        if (input.NoShowCutoffNextDay.HasValue)
+        {
+            hotel.NoShowCutoffNextDay = input.NoShowCutoffNextDay.Value;
+        }
+
         hotel.SetProperty("Description", input.Description);
         hotel.SetProperty("AmenitiesJson", input.AmenitiesJson);
         hotel.SetProperty("HouseRules", input.HouseRules);
@@ -419,6 +432,9 @@ public class ManagerHotelProfileAppService : ManagerAppServiceBase, IManagerHote
                 FeeType = t.FeeType,
                 FeeValue = t.FeeValue
             }).ToList(),
+            AutoNoShowEnabled = hotel.AutoNoShowEnabled,
+            NoShowCutoffTime = hotel.NoShowCutoffTime,
+            NoShowCutoffNextDay = hotel.NoShowCutoffNextDay,
             Description = hotel.GetProperty<string>("Description"),
             AmenitiesJson = hotel.GetProperty<string>("AmenitiesJson"),
             HouseRules = hotel.GetProperty<string>("HouseRules"),

@@ -46,10 +46,18 @@
         font-size: 0.875rem;
         font-weight: 500;
         color: #0f172a;
+        flex: 0 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .selected-sublabel {
         font-size: 0.8125rem;
+        flex: 0 2 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
 
       .placeholder-text {
@@ -236,6 +244,8 @@
           .check-icon {
             color: #991b1b;
             font-size: 0.8125rem;
+            flex-shrink: 0;
+            margin-left: 0.5rem;
           }
         }
 
@@ -247,20 +257,22 @@
 
         .option-label-wrap {
           display: flex;
-          align-items: center;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          white-space: nowrap;
+          align-items: baseline;
+          flex-wrap: wrap;
+          gap: 0.125rem 0.375rem;
+          flex: 1;
+          min-width: 0;
 
           .option-label {
-            overflow: hidden;
-            text-overflow: ellipsis;
+            white-space: normal;
+            word-break: break-word;
+            line-height: 1.35;
           }
 
           .option-sublabel {
             font-size: 0.75rem;
             font-weight: 400;
-            margin-left: 0.5rem;
+            white-space: nowrap;
           }
         }
       }

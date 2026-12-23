@@ -32,6 +32,25 @@
             </div>
           </div>
 
+          @if (countdownText(); as cd) {
+            <div
+              class="alert rounded-3 py-2 px-3 small d-flex align-items-center justify-content-between mb-4"
+              [ngClass]="isExpired() || (remainingSeconds() ?? 999) <= 180 ? 'alert-danger' : 'alert-warning'"
+            >
+              <span class="d-inline-flex align-items-center gap-2 fw-semibold">
+                <i class="bi" [ngClass]="isExpired() ? 'bi-exclamation-octagon-fill' : 'bi-clock-history'"></i>
+                @if (isExpired()) {
+                  {{ '::CustomerBooking:PaymentExpiredLabel' | abpLocalization }}
+                } @else {
+                  {{ '::CustomerBooking:PaymentCountdownDetail' | abpLocalization: cd }}
+                }
+              </span>
+              @if (!isExpired()) {
+                <span class="font-monospace fw-bold fs-6">{{ cd }}</span>
+              }
+            </div>
+          }
+
           <div class="mb-4">
             <div class="fw-semibold text-dark small mb-2">
               {{ '::Payment:SimulatedSelectMethod' | abpLocalization }}
@@ -59,7 +78,7 @@
             <button
               type="button"
               class="btn btn-bh-primary rounded-pill py-2 fw-semibold"
-              [disabled]="isProcessing()"
+              [disabled]="isProcessing() || isExpired()"
               (click)="submitOutcome('Success')"
             >
               <i class="bi bi-check-circle me-2"></i>

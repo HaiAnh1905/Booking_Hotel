@@ -1,0 +1,141 @@
+.bh-notifications-page {
+  max-width: 960px;
+}
+
+.text-bh-primary {
+  color: #990000;
+}
+
+.bh-unread-summary-pill {
+  background: #fee2e2;
+  color: #990000;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+.bh-all-read-pill {
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 0.8rem;
+  font-weight: 500;
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+.bh-notif-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 18px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+
+  &:hover {
+    border-color: #990000;
+    box-shadow: 0 4px 12px rgba(153, 0, 0, 0.08);
+  }
+
+  &.unread {
+    background: #fff8f8;
+    border-left: 4px solid #990000;
+  }
+}
+
+.bh-notif-card-icon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #f3f4f6;
+  color: #111111;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+}
+
+.bh-notif-card.severity-critical .bh-notif-card-icon {
+  background: #fee2e2;
+  color: #990000;
+}
+
+.bh-notif-card.severity-warning .bh-notif-card-icon {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.bh-notif-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.bh-unread-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #990000;
+  display: inline-block;
+}
+
+.bh-notif-card-title {
+  font-weight: 600;
+  font-size: 0.96rem;
+  color: #111111;
+}
+
+.bh-category-tag {
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #374151;
+}
+
+.bh-severity-tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+
+  &.critical {
+    background: #fee2e2;
+    color: #990000;
+  }
+
+  &.warning {
+    background: #fef3c7;
+    color: #b45309;
+  }
+}
+
+.bh-notif-card-message {
+  font-size: 0.88rem;
+  color: #4b5563;
+  line-height: 1.5;
+}
+
+.bh-notif-card-actions {
+  flex-shrink: 0;
+}
+
+.bh-mark-single-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  &:hover {
+    border-color: #990000;
+    color: #990000;
+    background: #fff5f5;
+  }
+}

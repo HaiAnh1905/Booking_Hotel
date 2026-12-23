@@ -57,6 +57,7 @@
             <th class="col-refund">{{ 'Tenant:RatePlans:ColRefund' | abpLocalization }}</th>
             <th class="col-breakfast">{{ 'Tenant:RatePlans:ColBreakfast' | abpLocalization }}</th>
             <th class="col-adjustment">{{ 'Tenant:RatePlans:ColAdjustment' | abpLocalization }}</th>
+            <th class="col-usage">{{ 'Tenant:RatePlans:ColUsage' | abpLocalization }}</th>
             <th class="col-actions text-end">{{ 'Common:Actions' | abpLocalization }}</th>
           </tr>
         </thead>
@@ -101,6 +102,23 @@
                 {{ plan.defaultPriceAdjustmentPercent > 0 ? '+' : '' }}{{ plan.defaultPriceAdjustmentPercent }}%
               </span>
             </td>
+            <td class="col-usage">
+              <ng-container *ngIf="plan.linkedRoomTypesCount > 0; else notLinkedTpl">
+                <div class="d-flex flex-column gap-1">
+                  <span class="small fw-semibold text-dark">
+                    {{ 'Tenant:RatePlans:UsageSummary' | abpLocalization: plan.linkedHotelsCount.toString() : plan.linkedRoomTypesCount.toString() }}
+                  </span>
+                  <span
+                    class="badge align-self-start"
+                    [ngClass]="plan.activeMappingsCount > 0 ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary border border-secondary-subtle'">
+                    {{ 'Tenant:RatePlans:ActiveMappingsCount' | abpLocalization: plan.activeMappingsCount.toString() }}
+                  </span>
+                </div>
+              </ng-container>
+              <ng-template #notLinkedTpl>
+                <span class="badge bg-light text-muted border">{{ 'Tenant:RatePlans:NotLinkedYet' | abpLocalization }}</span>
+              </ng-template>
+            </td>
             <td class="col-actions text-end">
               <div class="action-buttons-wrap d-inline-flex gap-1">
                 <button
@@ -123,7 +141,7 @@
 
           <!-- Empty State -->
           <tr *ngIf="filteredPlans().length === 0">
-            <td colspan="6" class="text-center py-5">
+            <td colspan="7" class="text-center py-5">
               <div class="empty-state-box text-muted">
                 <i class="fa-solid fa-tags fa-3x text-secondary opacity-50 mb-3"></i>
                 <h5 class="fw-bold text-dark mb-1">{{ 'Tenant:RatePlans:EmptyTitle' | abpLocalization }}</h5>

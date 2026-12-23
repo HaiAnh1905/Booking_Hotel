@@ -74,6 +74,9 @@ export interface ManagerHotelProfileDto {
   allowEarlyCheckIn?: boolean;
   earliestAllowedCheckInTime?: string;
   earlyCheckInTiers?: EarlyCheckInFeeTierDto[];
+  autoNoShowEnabled?: boolean;
+  noShowCutoffTime?: string;
+  noShowCutoffNextDay?: boolean;
   description?: string;
   amenitiesJson?: string;
   houseRules?: string;
@@ -93,6 +96,9 @@ export interface UpdateManagerHotelProfileDto {
   allowEarlyCheckIn?: boolean;
   earliestAllowedCheckInTime?: string;
   earlyCheckInTiers?: EarlyCheckInFeeTierDto[];
+  autoNoShowEnabled?: boolean;
+  noShowCutoffTime?: string;
+  noShowCutoffNextDay?: boolean;
   description?: string;
   amenitiesJson?: string;
   houseRules?: string;

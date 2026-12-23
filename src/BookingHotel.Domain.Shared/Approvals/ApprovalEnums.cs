@@ -7,7 +7,10 @@ public enum ApprovalTicketType
     EarlyCheckIn = 3,
     LateCheckOut = 4,
     RoomUpgrade = 5,
-    EarlyCheckOut = 6
+    EarlyCheckOut = 6,
+    FolioLineItemVoid = 7,
+    FolioAdjustment = 8,
+    NoShowReinstate = 9
 }
 
 public enum ApprovalTicketStatus

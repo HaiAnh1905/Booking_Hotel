@@ -58,6 +58,8 @@ public sealed class PublicRatePlanQuoteResult
     public decimal TotalPayableAmount { get; init; }
     public int Nights { get; init; }
     public int RoomsCount { get; init; } = 1;
+    public int? MinNights { get; init; }
+    public int? MaxNights { get; init; }
     public bool IsBlockedByCta { get; init; }
     public bool IsBlockedByCtd { get; init; }
     public bool IsAvailableForSelection { get; init; }
@@ -165,22 +167,45 @@ public class PublicHotelDiscoveryDomainService : DomainService
                 .Select(c => c.RoomId));
 
         // 2. Identify active bookings overlapping [checkIn, checkOut)
+        // RM-020 / RM-013: Khách đang CheckedIn nhưng quá hạn trả phòng (overstay) vẫn chiếm phòng trong ngày hôm nay cho tới khi Check-out thực tế.
+        var effectiveToday = DateTime.UtcNow.Date;
         var overlappingBookings = activeBookingsForHotel
             .Where(b =>
-                IsActiveInventoryBooking(b.BookingStatus) &&
-                b.CheckInDate.Date < checkOut &&
-                b.CheckOutDate.Date > checkIn)
+            {
+                if (!IsActiveInventoryBooking(b.BookingStatus))
+                {
+                    return false;
+                }
+
+                var effectiveCheckOut = b.BookingStatus == BookingStatus.CheckedIn && b.CheckOutDate.Date <= effectiveToday
+                    ? effectiveToday.AddDays(1)
+                    : b.CheckOutDate.Date;
+
+                return b.CheckInDate.Date < checkOut && effectiveCheckOut > checkIn;
+            })
             .ToList();
 
         var overlappingBookingIds = new HashSet<Guid>(overlappingBookings.Select(b => b.Id));
+        var overstayedCheckedInBookingIds = new HashSet<Guid>(
+            overlappingBookings
+                .Where(b => b.BookingStatus == BookingStatus.CheckedIn && b.CheckOutDate.Date <= effectiveToday)
+                .Select(b => b.Id));
 
         // 3. Exclude specific physical rooms held by active overlapping RoomAssignments
         var overlappingAssignments = activeAssignmentsForHotel
             .Where(a =>
-                a.IsActive &&
-                overlappingBookingIds.Contains(a.BookingId) &&
-                a.FromDate.Date < checkOut &&
-                a.ToDate.Date > checkIn)
+            {
+                if (!a.IsActive || !overlappingBookingIds.Contains(a.BookingId))
+                {
+                    return false;
+                }
+
+                var effectiveToDate = overstayedCheckedInBookingIds.Contains(a.BookingId) && a.ToDate.Date <= effectiveToday
+                    ? effectiveToday.AddDays(1)
+                    : a.ToDate.Date;
+
+                return a.FromDate.Date < checkOut && effectiveToDate > checkIn;
+            })
             .ToList();
 
         var assignedBusyRoomIds = new HashSet<Guid>(
@@ -240,14 +265,19 @@ public class PublicHotelDiscoveryDomainService : DomainService
 
         foreach (var master in tenantMasterPlans)
         {
-            hotelPlanLookup.TryGetValue(master.Id, out var branchConfig);
-            var isActive = branchConfig?.IsActive ?? true;
-            if (!isActive)
+            // RM-031 Q1: Chỉ mở bán các gói giá đã được liên kết tường minh (HotelRatePlan) và đang mở bán (IsActive = true).
+            if (!hotelPlanLookup.TryGetValue(master.Id, out var branchConfig) || !branchConfig.IsActive)
             {
                 continue;
             }
 
-            if (roomType.BasePrice <= 0m && (!branchConfig?.CustomBasePrice.HasValue ?? true))
+            // RM-031 Q2: Ẩn gói giá không thỏa điều kiện số đêm tối thiểu/tối đa.
+            if (!_pricingDomainService.IsStayLengthSatisfied(stayWindow.Nights, branchConfig.MinNights, branchConfig.MaxNights))
+            {
+                continue;
+            }
+
+            if (roomType.BasePrice <= 0m && !branchConfig.CustomBasePrice.HasValue)
             {
                 continue;
             }
@@ -255,7 +285,7 @@ public class PublicHotelDiscoveryDomainService : DomainService
             var branchBasePrice = _pricingDomainService.ResolveBranchBasePrice(
                 roomType.BasePrice,
                 master.DefaultPriceAdjustmentPercent,
-                branchConfig?.CustomBasePrice);
+                branchConfig.CustomBasePrice);
 
             var planOverrides = overridesForRoomType
                 .Where(o => o.RoomTypeId == roomType.Id && o.RatePlanId == master.Id)
@@ -313,6 +343,8 @@ public class PublicHotelDiscoveryDomainService : DomainService
                 TotalPayableAmount = totalStayPrice,
                 Nights = stayWindow.Nights,
                 RoomsCount = stayWindow.Rooms,
+                MinNights = branchConfig.MinNights,
+                MaxNights = branchConfig.MaxNights,
                 IsBlockedByCta = restriction.IsBlockedByCta,
                 IsBlockedByCtd = restriction.IsBlockedByCtd,
                 IsAvailableForSelection = unavailableReason == PublicRateUnavailableReason.None,
@@ -320,56 +352,7 @@ public class PublicHotelDiscoveryDomainService : DomainService
             });
         }
 
-        // Clarification Q3 (Option A): Fallback to Standard Base Rate when no active RatePlans exist and BasePrice > 0
-        if (quotes.Count == 0 && roomType.BasePrice > 0m)
-        {
-            var unavailableReason = ResolveUnavailableReason(
-                availability.AvailableRoomCount,
-                stayWindow.Rooms,
-                availability.IsCapacitySufficient,
-                isBlockedByCta: false,
-                isBlockedByCtd: false);
-
-            var dailyPrices = new List<PublicDailyPriceResult>(stayWindow.Nights);
-            for (var d = stayWindow.CheckInDate; d < stayWindow.CheckOutDate; d = d.AddDays(1))
-            {
-                dailyPrices.Add(new PublicDailyPriceResult { Date = d, Price = roomType.BasePrice });
-            }
-
-            var perRoomStayPrice = roomType.BasePrice * stayWindow.Nights;
-            var totalStayPrice = perRoomStayPrice * stayWindow.Rooms;
-
-            quotes.Add(new PublicRatePlanQuoteResult
-            {
-                RatePlanId = null,
-                RatePlanName = string.Empty,
-                RatePlanCode = StandardBaseRateCode,
-                Description = string.Empty,
-                IsStandardBaseRate = true,
-                IsRefundable = true,
-                IncludesBreakfast = false,
-                BreakfastGuestCount = 0,
-                CancellationCutoffHours = 24,
-                PaymentPolicy = PublicRatePaymentPolicy.PayAtHotel,
-                AverageNightlyPrice = roomType.BasePrice,
-                MinNightlyPrice = roomType.BasePrice,
-                MaxNightlyPrice = roomType.BasePrice,
-                HasVaryingNightlyPrices = false,
-                DailyPrices = dailyPrices,
-                PerRoomStayPrice = perRoomStayPrice,
-                TotalStayPrice = totalStayPrice,
-                IsTaxAndFeeIncluded = true,
-                TaxAndFeeAmount = 0m,
-                TotalPayableAmount = totalStayPrice,
-                Nights = stayWindow.Nights,
-                RoomsCount = stayWindow.Rooms,
-                IsBlockedByCta = false,
-                IsBlockedByCtd = false,
-                IsAvailableForSelection = unavailableReason == PublicRateUnavailableReason.None,
-                UnavailableReason = unavailableReason
-            });
-        }
-
+        // RM-031 Q1: Không fallback sang Standard Base Rate khi hạng phòng chưa có gói giá liên kết tường minh.
         return quotes
             .OrderByDescending(q => q.IsAvailableForSelection)
             .ThenBy(q => q.AverageNightlyPrice)
@@ -472,12 +455,7 @@ public class PublicHotelDiscoveryDomainService : DomainService
     }
 
     private static bool IsActiveInventoryBooking(BookingStatus status)
-    {
-        return status == BookingStatus.PendingConfirmation ||
-               status == BookingStatus.PendingPayment ||
-               status == BookingStatus.Confirmed ||
-               status == BookingStatus.CheckedIn;
-    }
+        => status.IsInventoryOccupying();
 
     private static PublicRateUnavailableReason ResolveUnavailableReason(
         int availableRoomCount,

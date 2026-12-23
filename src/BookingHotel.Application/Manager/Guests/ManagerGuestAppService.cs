@@ -6,6 +6,7 @@ using BookingHotel.Bookings;
 using BookingHotel.Guests;
 using BookingHotel.Identity;
 using BookingHotel.Permissions;
+using BookingHotel.Realtime;
 using BookingHotel.Rooms;
 using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
@@ -220,6 +221,7 @@ public class ManagerGuestAppService : ManagerAppServiceBase, IManagerGuestAppSer
         );
 
         await _noteRepository.InsertAsync(note);
+        await PublishHotelRealtimeAsync(input.HotelId, RealtimeEventType.GuestProfileUpdated, RealtimeModules.Guests, note.GuestId, "NoteCreated");
 
         return new InternalGuestNoteDto
         {
@@ -246,5 +248,6 @@ public class ManagerGuestAppService : ManagerAppServiceBase, IManagerGuestAppSer
         }
 
         await _noteRepository.DeleteAsync(note);
+        await PublishHotelRealtimeAsync(hotelId, RealtimeEventType.GuestProfileUpdated, RealtimeModules.Guests, note.GuestId, "NoteDeleted");
     }
 }

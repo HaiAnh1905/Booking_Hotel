@@ -1,0 +1,207 @@
+<div class="manager-services-page">
+  <div class="page-header">
+    <div>
+      <h2 class="page-title">
+        <i class="fa-solid fa-bell-concierge me-2"></i>
+        {{ 'ExtraService:PageTitle' | abpLocalization }}
+      </h2>
+      <p class="page-subtitle">{{ 'ExtraService:PageSubtitle' | abpLocalization }}</p>
+    </div>
+    <button type="button" class="btn-manager-primary" (click)="openCreateModal()">
+      <i class="fa-solid fa-plus me-2"></i>
+      {{ 'ExtraService:CreateBtn' | abpLocalization }}
+    </button>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="filter-card">
+    <div class="filter-grid">
+      <div class="filter-field">
+        <label class="form-label">{{ 'ExtraService:CategoryLabel' | abpLocalization }}</label>
+        <bh-searchable-select
+          [options]="filterCategoryOptions()"
+          [ngModel]="selectedCategory()"
+          (ngModelChange)="onCategoryFilterChange($event)"
+          [searchable]="false"
+          [clearable]="false"
+        ></bh-searchable-select>
+      </div>
+
+      <div class="filter-field">
+        <label class="form-label">{{ 'Folio:ColStatus' | abpLocalization }}</label>
+        <bh-searchable-select
+          [options]="activeFilterOptions()"
+          [ngModel]="selectedActiveFilter()"
+          (ngModelChange)="onActiveFilterChange($event)"
+          [searchable]="false"
+          [clearable]="false"
+        ></bh-searchable-select>
+      </div>
+
+      <div class="filter-field filter-search">
+        <label class="form-label">{{ 'Common:Search' | abpLocalization }}</label>
+        <div class="search-input-wrap">
+          <input
+            type="text"
+            class="form-control"
+            [ngModel]="keyword()"
+            (ngModelChange)="keyword.set($event)"
+            (keyup.enter)="loadServices()"
+            [placeholder]="'Common:Search' | abpLocalization"
+          />
+          <button type="button" class="btn-search" (click)="loadServices()">
+            <i class="fa-solid fa-magnifying-glass"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Content -->
+  @if (isLoading()) {
+    <div class="loading-box">
+      <bh-loading-spinner></bh-loading-spinner>
+    </div>
+  } @else if (services().length === 0) {
+    <bh-empty-state
+      iconClass="fa-solid fa-bell-concierge"
+      titleKey="ExtraService:EmptyTitle"
+      descriptionKey="ExtraService:EmptyDescription"
+    ></bh-empty-state>
+  } @else {
+    <div class="table-card">
+      <div class="table-responsive">
+        <table class="services-table">
+          <thead>
+            <tr>
+              <th>{{ 'ExtraService:NameViLabel' | abpLocalization }}</th>
+              <th>{{ 'ExtraService:NameEnLabel' | abpLocalization }}</th>
+              <th>{{ 'ExtraService:CategoryLabel' | abpLocalization }}</th>
+              <th>{{ 'ExtraService:UnitViLabel' | abpLocalization }}</th>
+              <th class="text-end">{{ 'ExtraService:UnitPriceLabel' | abpLocalization }}</th>
+              <th>{{ 'Folio:ColStatus' | abpLocalization }}</th>
+              <th class="text-end">{{ 'Folio:ColActions' | abpLocalization }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of services(); track item.id) {
+              <tr [class.row-inactive]="!item.isActive">
+                <td>
+                  <div class="fw-semibold">{{ item.nameVi }}</div>
+                  @if (item.description) {
+                    <div class="text-muted small">{{ item.description }}</div>
+                  }
+                </td>
+                <td>{{ item.nameEn }}</td>
+                <td>
+                  <span class="category-chip">
+                    {{ getCategoryLabelKey(item.category) | abpLocalization }}
+                  </span>
+                </td>
+                <td>{{ item.unitVi }} / {{ item.unitEn }}</td>
+                <td class="text-end fw-semibold price-cell">
+                  {{ item.unitPrice | number : '1.0-0' }} ₫
+                </td>
+                <td>
+                  <span class="status-badge" [class.active]="item.isActive" [class.inactive]="!item.isActive">
+                    {{ (item.isActive ? 'ExtraService:StatusActive' : 'ExtraService:StatusInactive') | abpLocalization }}
+                  </span>
+                </td>
+                <td class="text-end">
+                  <div class="action-group">
+                    <button
+                      type="button"
+                      class="btn-action"
+                      (click)="openEditModal(item)"
+                      [title]="'Common:Edit' | abpLocalization"
+                    >
+                      <i class="fa-solid fa-pen-to-square"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-action"
+                      (click)="toggleActive(item)"
+                      [title]="(item.isActive ? 'ExtraService:StatusInactive' : 'ExtraService:StatusActive') | abpLocalization"
+                    >
+                      <i class="fa-solid" [class.fa-toggle-on]="item.isActive" [class.fa-toggle-off]="!item.isActive"></i>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  }
+</div>
+
+<bh-modal
+  [isOpen]="isModalOpen()"
+  [title]="(editingId() ? 'ExtraService:EditModalTitle' : 'ExtraService:CreateModalTitle') | abpLocalization"
+  (closed)="closeModal()"
+  size="md"
+>
+  <div class="modal-form-grid">
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'ExtraService:NameViLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <input type="text" class="form-control" [(ngModel)]="formNameVi" maxlength="160" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'ExtraService:NameEnLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <input type="text" class="form-control" [(ngModel)]="formNameEn" maxlength="160" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'ExtraService:CategoryLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <bh-searchable-select
+        [options]="categoryOptions()"
+        [(ngModel)]="formCategory"
+        [searchable]="false"
+        [clearable]="false"
+      ></bh-searchable-select>
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'ExtraService:UnitPriceLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <input type="number" class="form-control" [(ngModel)]="formUnitPrice" min="0" step="1000" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'ExtraService:UnitViLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <input type="text" class="form-control" [(ngModel)]="formUnitVi" maxlength="40" />
+    </div>
+
+    <div class="form-group">
+      <label class="form-label">
+        {{ 'ExtraService:UnitEnLabel' | abpLocalization }} <span class="text-danger">*</span>
+      </label>
+      <input type="text" class="form-control" [(ngModel)]="formUnitEn" maxlength="40" />
+    </div>
+
+    <div class="form-group full-width">
+      <label class="form-label">{{ 'ExtraService:DescriptionLabel' | abpLocalization }}</label>
+      <textarea class="form-control" rows="2" [(ngModel)]="formDescription" maxlength="500"></textarea>
+    </div>
+  </div>
+
+  <div modal-footer class="modal-footer-actions">
+    <button type="button" class="btn-secondary-outline" (click)="closeModal()">
+      {{ 'Common:Cancel' | abpLocalization }}
+    </button>
+    <button type="button" class="btn-manager-primary" [disabled]="isSaving()" (click)="saveService()">
+      {{ 'Common:Save' | abpLocalization }}
+    </button>
+  </div>
+</bh-modal>

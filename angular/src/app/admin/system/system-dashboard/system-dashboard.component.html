@@ -79,35 +79,60 @@
           </h2>
         </div>
         <div class="panel-body">
-          <div class="infra-list">
-            <div class="infra-item">
-              <div class="infra-meta">
-                <span class="infra-name">{{ 'SystemDashboard:OpenIddictService' | abpLocalization }}</span>
-                <span class="badge badge-success">{{ 'SystemDashboard:StatusNormal' | abpLocalization }}</span>
+          <div class="server-health-list" *ngIf="overview.serverHealth as sh">
+            <!-- 1. OpenIddict Auth Service -->
+            <div class="sh-row">
+              <div class="sh-left">
+                <span class="sh-icon icon-green"><i class="fa-solid fa-shield-halved"></i></span>
+                <div>
+                  <div class="sh-label">{{ 'SystemDashboard:OpenIddictService' | abpLocalization }}</div>
+                  <div class="sh-sub">{{ sh.serverPlatform }}</div>
+                </div>
               </div>
-              <div class="infra-bar-wrap">
-                <div class="infra-bar-fill fill-success" style="width: 100%;"></div>
-              </div>
+              <span class="sh-pill pill-ok">
+                <i class="fa-solid fa-circle-check"></i>
+                {{ sh.openIddictStatus }}
+              </span>
             </div>
 
-            <div class="infra-item">
-              <div class="infra-meta">
-                <span class="infra-name">{{ 'SystemDashboard:SqlServerHost' | abpLocalization }}</span>
-                <span class="badge badge-success">{{ 'SystemDashboard:Latency' | abpLocalization }}: {{ overview.serverHealth?.databaseLatencyMs || overview.sqlLatencyMs || 2.4 }}ms</span>
+            <!-- 2. SQL Server Host + Real Query Latency -->
+            <div class="sh-row">
+              <div class="sh-left">
+                <span class="sh-icon icon-blue"><i class="fa-solid fa-database"></i></span>
+                <div>
+                  <div class="sh-label">{{ 'SystemDashboard:SqlServerHost' | abpLocalization }}</div>
+                  <div class="sh-sub">{{ sh.databaseStatus }}</div>
+                </div>
               </div>
-              <div class="infra-bar-wrap">
-                <div class="infra-bar-fill fill-primary" [style.width]="(overview.serverHealth?.databaseLatencyMs || overview.sqlLatencyMs || 2.4) < 10 ? '98%' : '75%'"></div>
-              </div>
+              <span
+                class="sh-pill"
+                [ngClass]="sh.databaseLatencyMs < 50 ? 'pill-ok' : sh.databaseLatencyMs < 200 ? 'pill-warn' : 'pill-danger'">
+                {{ 'SystemDashboard:Latency' | abpLocalization }}: {{ sh.databaseLatencyMs | number:'1.0-1' }} ms
+              </span>
             </div>
 
-            <div class="infra-item">
-              <div class="infra-meta">
-                <span class="infra-name">{{ 'SystemDashboard:RedisCache' | abpLocalization }}</span>
-                <span class="badge badge-info">{{ 'SystemDashboard:HitRate' | abpLocalization }}: {{ overview.redisHitRatePercent || 94.2 }}%</span>
+            <!-- 3. Real Process Working Set RAM -->
+            <div class="sh-row">
+              <div class="sh-left">
+                <span class="sh-icon icon-indigo"><i class="fa-solid fa-memory"></i></span>
+                <div>
+                  <div class="sh-label">Bộ nhớ tiến trình (RAM)</div>
+                  <div class="sh-sub">Working Set thực tế của tiến trình API</div>
+                </div>
               </div>
-              <div class="infra-bar-wrap">
-                <div class="infra-bar-fill fill-info" [style.width]="(overview.redisHitRatePercent || 94.2) + '%'"></div>
+              <span class="sh-metric">{{ sh.memoryUsageMb | number:'1.0-1' }} MB</span>
+            </div>
+
+            <!-- 4. Real Server Uptime -->
+            <div class="sh-row">
+              <div class="sh-left">
+                <span class="sh-icon icon-slate"><i class="fa-solid fa-clock"></i></span>
+                <div>
+                  <div class="sh-label">Thời gian hoạt động (Uptime)</div>
+                  <div class="sh-sub">Tính từ lần khởi động tiến trình gần nhất</div>
+                </div>
               </div>
+              <span class="sh-metric">{{ sh.uptimeFormatted }}</span>
             </div>
           </div>
         </div>

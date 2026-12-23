@@ -61,7 +61,7 @@
           <strong>{{ item.totalBookingsCount }}</strong>
         </ng-container>
         <ng-container *ngIf="column.field === 'lastCheckInDate'">
-          <span>{{ item.lastCheckInDate ? (item.lastCheckInDate | date:'dd/MM/yyyy') : '—' }}</span>
+          <span>{{ item.lastCheckInDate ? (item.lastCheckInDate | bhDate) : '—' }}</span>
         </ng-container>
         <ng-container *ngIf="column.field === 'actions'">
           <button type="button" class="icon-btn" (click)="openDetail(item.guestKey)">
@@ -122,7 +122,7 @@
           </div>
           <div class="h-meta">
             <span>{{ b.roomTypeName || '—' }} <ng-container *ngIf="b.assignedRoomNumber">• {{ b.assignedRoomNumber }}</ng-container></span>
-            <span>{{ b.checkInDate | date:'dd/MM/yyyy' }} – {{ b.checkOutDate | date:'dd/MM/yyyy' }}</span>
+            <span>{{ b.checkInDate | bhDate }} – {{ b.checkOutDate | bhDate }}</span>
           </div>
         </div>
       </section>

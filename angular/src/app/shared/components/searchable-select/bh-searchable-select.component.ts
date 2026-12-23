@@ -64,7 +64,10 @@ function removeVietnameseTones(str: string): string {
         (keydown.enter)="toggleDropdown($event)"
         (keydown.space)="toggleDropdown($event)"
       >
-        <div class="trigger-content">
+        <div
+          class="trigger-content"
+          [title]="displayLabel ? (displayLabel + (displaySublabel ? ' (' + displaySublabel + ')' : '')) : ''"
+        >
           @if (displayIcon) {
             <i [class]="displayIcon + ' trigger-icon me-2'"></i>
           }
@@ -265,17 +268,33 @@ export class BhSearchableSelectComponent implements ControlValueAccessor, OnChan
       const caseMatch = this.options.find(o => String(o.value).trim().toLowerCase() === strVal);
       if (caseMatch) return caseMatch;
 
-      // 3. Khớp thông minh bỏ tiền tố Tỉnh / Thành phố / Tp / TP. (ví dụ "Tp. Hồ Chí Minh" vs "Thành phố Hồ Chí Minh")
+      // 3. Khớp thông minh bỏ tiền tố Tỉnh / Thành phố / Tp / TP. / Thị xã / Huyện
       const cleanVal = removeVietnameseTones(strVal)
-        .replace(/^(thanh pho|tp\.|tp|tinh)\s*/i, '')
+        .replace(/^(thanh pho|tp\.|tp|tinh|thi xa|tx\.|tx|huyen)\s*/i, '')
         .trim();
 
       if (cleanVal.length >= 2) {
+        const cleanExactValueMatch = this.options.find(o => {
+          const cleanOptVal = removeVietnameseTones(String(o.value || ''))
+            .replace(/^(thanh pho|tp\.|tp|tinh|thi xa|tx\.|tx|huyen)\s*/i, '')
+            .trim();
+          return cleanOptVal === cleanVal;
+        });
+        if (cleanExactValueMatch) return cleanExactValueMatch;
+
+        const cleanExactLabelMatch = this.options.find(o => {
+          const cleanOptLabel = removeVietnameseTones(String(o.label || ''))
+            .replace(/^(thanh pho|tp\.|tp|tinh|thi xa|tx\.|tx|huyen)\s*/i, '')
+            .trim();
+          return cleanOptLabel === cleanVal;
+        });
+        if (cleanExactLabelMatch) return cleanExactLabelMatch;
+
         const fuzzyMatch = this.options.find(o => {
           const cleanOpt = removeVietnameseTones(String(o.value || o.label))
-            .replace(/^(thanh pho|tp\.|tp|tinh)\s*/i, '')
+            .replace(/^(thanh pho|tp\.|tp|tinh|thi xa|tx\.|tx|huyen)\s*/i, '')
             .trim();
-          return cleanOpt === cleanVal || cleanOpt.includes(cleanVal) || cleanVal.includes(cleanOpt);
+          return cleanOpt.includes(cleanVal) || cleanVal.includes(cleanOpt);
         });
         if (fuzzyMatch) return fuzzyMatch;
       }
@@ -453,6 +472,10 @@ export class BhSearchableSelectComponent implements ControlValueAccessor, OnChan
 
     const rawQuery = this.searchText.trim().toLowerCase();
     const cleanQuery = removeVietnameseTones(rawQuery);
+    const queryTokens = cleanQuery
+      .replace(/[,\-()]+/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
 
     this.filteredOptions = this.options.filter(opt => {
       const rawLabel = opt.label.toLowerCase();
@@ -460,12 +483,21 @@ export class BhSearchableSelectComponent implements ControlValueAccessor, OnChan
       const rawSub = (opt.sublabel || '').toLowerCase();
       const cleanSub = removeVietnameseTones(opt.sublabel || '');
 
-      return (
+      if (
         rawLabel.includes(rawQuery) ||
         cleanLabel.includes(cleanQuery) ||
         rawSub.includes(rawQuery) ||
         cleanSub.includes(cleanQuery)
-      );
+      ) {
+        return true;
+      }
+
+      if (queryTokens.length > 1) {
+        const cleanCombined = `${cleanLabel} ${cleanSub}`.trim();
+        return queryTokens.every(token => cleanCombined.includes(token));
+      }
+
+      return false;
     });
   }
 

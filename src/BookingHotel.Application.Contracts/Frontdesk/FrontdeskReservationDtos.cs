@@ -226,6 +226,14 @@ public class CancelFrontdeskReservationDto
     public string Reason { get; set; } = string.Empty;
 }
 
+public class MarkFrontdeskNoShowDto
+{
+    [Required]
+    public Guid HotelId { get; set; }
+    [StringLength(1000)]
+    public string? Reason { get; set; }
+}
+
 public class FrontdeskCheckInDto
 {
     [Required]
@@ -378,4 +386,9 @@ public class MarkFrontdeskBookingPaidDto
 
     [StringLength(1000)]
     public string? Notes { get; set; }
+
+    /// <summary>
+    /// Khi thu tiền bổ sung ngay từ luồng Check-out muộn quá hạn, tự động chốt khoản phụ thu trả phòng muộn vào TotalAmount trước khi ghi nhận thanh toán.
+    /// </summary>
+    public bool IncludePendingLateCheckOutFee { get; set; }
 }

@@ -37,4 +37,7 @@ public class RatePlanDto : FullAuditedEntityDto<Guid>
     public bool IncludesBreakfast { get; set; }
     public int CancellationCutoffHours { get; set; }
     public decimal DefaultPriceAdjustmentPercent { get; set; }
+    public int LinkedHotelsCount { get; set; }
+    public int LinkedRoomTypesCount { get; set; }
+    public int ActiveMappingsCount { get; set; }
 }

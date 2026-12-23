@@ -12,7 +12,7 @@ public class VnPayOptions
 
     public string ReturnUrl { get; set; } = "http://localhost:4200/booking/payment/return";
 
-    public string SimulatedSecret { get; set; } = "BookingHotel_Simulated_HMAC_Secret_2026_DefaultKey";
+    public string SimulatedSecret { get; set; } = string.Empty;
 
     public string Version { get; set; } = "2.1.0";
 
@@ -22,10 +22,24 @@ public class VnPayOptions
 
     public string Locale { get; set; } = "vn";
 
+    public int PendingPaymentExpirationMinutes { get; set; } = 15;
+
     public bool IsVnPayConfigured =>
         !string.IsNullOrWhiteSpace(TmnCode) &&
         !string.IsNullOrWhiteSpace(HashSecret);
 
-    public string EffectiveSigningSecret =>
-        IsVnPayConfigured ? HashSecret.Trim() : SimulatedSecret.Trim();
+    public string? GetEffectiveSigningSecret(bool allowSimulationInDevelopment)
+    {
+        if (IsVnPayConfigured)
+        {
+            return HashSecret.Trim();
+        }
+
+        if (allowSimulationInDevelopment && !string.IsNullOrWhiteSpace(SimulatedSecret))
+        {
+            return SimulatedSecret.Trim();
+        }
+
+        return null;
+    }
 }

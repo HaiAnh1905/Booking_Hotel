@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
+using BookingHotel.Hotels;
 using BookingHotel.Identity;
 using BookingHotel.SystemDashboard.Dtos;
 using Microsoft.AspNetCore.Authorization;
@@ -56,16 +57,32 @@ public class SystemDashboardAppService : ApplicationService, ISystemDashboardApp
         var tenantQuery = await _tenantRepository.GetQueryableAsync();
         dto.NewTenantsThisMonth = await AsyncExecuter.CountAsync(tenantQuery.Where(t => t.CreationTime >= oneMonthAgo));
 
-        // 2. Chỉ số Chi nhánh khách sạn đang vận hành
-        var assignmentQuery = await _assignmentRepository.GetQueryableAsync();
-        var distinctHotels = await AsyncExecuter.ToListAsync(
-            assignmentQuery.Where(a => a.IsActive).Select(a => a.HotelId).Distinct()
-        );
-        dto.OperatingBranchCount = distinctHotels.Count;
-
-        // 3. Chỉ số Tài khoản Host
+        // 2. Chỉ số Chi nhánh khách sạn đang vận hành + Tài khoản Host + Cảnh báo an ninh (cross-tenant)
         using (DataFilter.Disable<IMultiTenant>())
         {
+            var hotelRepo = LazyServiceProvider?.LazyGetService<IRepository<Hotel, Guid>>();
+            if (hotelRepo != null)
+            {
+                var activeTenantIds = new HashSet<Guid>(
+                    await AsyncExecuter.ToListAsync(tenantQuery.Select(t => t.Id)));
+                var hotelQuery = await hotelRepo.GetQueryableAsync();
+                var operatingHotels = await AsyncExecuter.ToListAsync(
+                    hotelQuery
+                        .Where(h => h.Status == HotelStatus.Operating)
+                        .Select(h => new { h.Id, h.TenantId }));
+
+                dto.OperatingBranchCount = operatingHotels.Count(h =>
+                    !h.TenantId.HasValue || activeTenantIds.Contains(h.TenantId.Value));
+            }
+            else
+            {
+                var assignmentQuery = await _assignmentRepository.GetQueryableAsync();
+                var distinctHotels = await AsyncExecuter.ToListAsync(
+                    assignmentQuery.Where(a => a.IsActive).Select(a => a.HotelId).Distinct());
+                dto.OperatingBranchCount = distinctHotels.Count;
+            }
+
+            // 3. Chỉ số Tài khoản Host
             var userQuery = await _userRepository.GetQueryableAsync();
             var hostUsersQuery = userQuery.Where(u => u.TenantId == null);
 
@@ -181,6 +198,18 @@ public class SystemDashboardAppService : ApplicationService, ISystemDashboardApp
                 "PUT" => ("Cập nhật thông tin Tenant", level),
                 "DELETE" => ("Ngừng kích hoạt Tenant", level),
                 _ => ("Truy vấn danh sách Tenant", level)
+            };
+        }
+
+        if (url.Contains("/system/promotions", StringComparison.OrdinalIgnoreCase))
+        {
+            return httpMethod switch
+            {
+                "POST" when url.Contains("/toggle-active", StringComparison.OrdinalIgnoreCase) => ("Bật/tắt ưu đãi toàn nền tảng", level),
+                "POST" => ("Tạo mới ưu đãi toàn nền tảng", level),
+                "PUT" => ("Cập nhật ưu đãi toàn nền tảng", level),
+                "DELETE" => ("Xóa ưu đãi toàn nền tảng", level),
+                _ => ("Truy vấn ưu đãi toàn nền tảng", level)
             };
         }
 

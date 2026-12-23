@@ -3,12 +3,13 @@ import { CommonModule } from '@angular/common';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
+import { BhTimeInputComponent } from '../../../shared/components/time-input/bh-time-input.component';
 import { TenantOrganizationProfileDto, TenantOrgService, UpdateTenantOrganizationDto } from '../../services/tenant-org.service';
 
 @Component({
   selector: 'bh-organization-settings',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, LocalizationPipe, BhTimeInputComponent],
   templateUrl: './organization-settings.component.html',
   styleUrls: ['./organization-settings.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

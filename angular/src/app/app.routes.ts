@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 import { CustomerLayoutComponent } from './layout/customer/customer-layout.component';
 import { roleBasedRedirectGuard } from './admin/guards/role-based-redirect.guard';
 import { firstLoginPasswordChangeGuard } from './auth/guards/first-login-password-change.guard';
-import { customerAuthGuard } from './auth/guards/customer-auth.guard';
+import { customerAuthGuard, customerOnlyBookingGuard } from './auth/guards/customer-auth.guard';
 
 export const APP_ROUTES: Routes = [
   // 1. Phân hệ Khách hàng & Trang công cộng
@@ -29,8 +29,18 @@ export const APP_ROUTES: Routes = [
           import('./public/hotels/hotel-detail/hotel-detail.component').then(c => c.HotelDetailComponent),
       },
       {
+        path: 'deals',
+        loadComponent: () =>
+          import('./public/deals/customer-deals.component').then(c => c.CustomerDealsComponent),
+      },
+      {
+        path: 'wishlist',
+        loadComponent: () =>
+          import('./public/wishlist/customer-wishlist.component').then(c => c.CustomerWishlistComponent),
+      },
+      {
         path: 'booking',
-        canActivate: [customerAuthGuard],
+        canActivate: [customerOnlyBookingGuard],
         loadComponent: () =>
           import('./public/booking/booking-checkout/booking-checkout.component').then(c => c.BookingCheckoutComponent),
       },
@@ -44,7 +54,7 @@ export const APP_ROUTES: Routes = [
       },
       {
         path: 'booking/payment/simulated',
-        canActivate: [customerAuthGuard],
+        canActivate: [customerOnlyBookingGuard],
         loadComponent: () =>
           import('./public/booking/simulated-payment-gateway/simulated-payment-gateway.component').then(
             c => c.SimulatedPaymentGatewayComponent
@@ -62,6 +72,20 @@ export const APP_ROUTES: Routes = [
         canActivate: [customerAuthGuard],
         loadComponent: () =>
           import('./public/booking/my-bookings/my-bookings.component').then(c => c.MyBookingsComponent),
+      },
+      {
+        path: 'notifications',
+        canActivate: [customerAuthGuard],
+        loadComponent: () =>
+          import('./public/notifications/customer-notifications-page/customer-notifications-page.component').then(
+            c => c.CustomerNotificationsPageComponent
+          ),
+      },
+      {
+        path: 'profile',
+        canActivate: [customerAuthGuard],
+        loadComponent: () =>
+          import('./public/profile/customer-profile.component').then(c => c.CustomerProfileComponent),
       },
     ],
   },
@@ -103,17 +127,6 @@ export const APP_ROUTES: Routes = [
     loadChildren: () => import('./admin/frontdesk/frontdesk.routes').then(m => m.FRONTDESK_ROUTES),
   },
 
-  // Tuyến đường tiện ích & tương thích ngược từ các giai đoạn trước
-  {
-    path: 'ui-showcase',
-    canActivate: [firstLoginPasswordChangeGuard],
-    loadComponent: () => import('./admin/ui-showcase/ui-showcase.component').then(c => c.UiShowcaseComponent),
-  },
-  {
-    path: 'room-rack-preview',
-    canActivate: [firstLoginPasswordChangeGuard],
-    loadComponent: () => import('./admin/room-rack-preview/room-rack-preview.component').then(c => c.RoomRackPreviewComponent),
-  },
   // Chuyển hướng tương thích ngược (Redirect legacy paths)
   { path: 'admin/system', redirectTo: 'admin', pathMatch: 'full' },
   { path: 'admin/tenant', redirectTo: 'tenant', pathMatch: 'full' },

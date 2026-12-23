@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Volo.Abp.DependencyInjection;
 
@@ -17,13 +18,16 @@ public class CloudflareTurnstileValidator : ICaptchaValidator, ITransientDepende
     private static readonly HttpClient HttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
     private readonly IConfiguration _configuration;
     private readonly ILogger<CloudflareTurnstileValidator> _logger;
+    private readonly IHostEnvironment? _hostEnvironment;
 
     public CloudflareTurnstileValidator(
         IConfiguration configuration,
-        ILogger<CloudflareTurnstileValidator> logger)
+        ILogger<CloudflareTurnstileValidator> logger,
+        IHostEnvironment? hostEnvironment = null)
     {
         _configuration = configuration;
         _logger = logger;
+        _hostEnvironment = hostEnvironment;
     }
 
     public async Task<bool> ValidateAsync(string captchaToken, string? remoteIp = null)
@@ -34,10 +38,11 @@ public class CloudflareTurnstileValidator : ICaptchaValidator, ITransientDepende
             return false;
         }
 
-        var bypassInDev = _configuration.GetValue<bool>("Turnstile:BypassInDevelopment", false);
+        var isDevelopment = _hostEnvironment?.IsDevelopment() == true;
+        var bypassInDev = isDevelopment && _configuration.GetValue<bool>("Turnstile:BypassInDevelopment", false);
         var secretKey = _configuration["Turnstile:SecretKey"];
 
-        // Hỗ trợ mock / bypass cho môi trường Dev/Testing nếu cấu hình BypassInDevelopment
+        // Chỉ cho phép bypass trong môi trường Development khi cấu hình Turnstile:BypassInDevelopment = true
         if (bypassInDev)
         {
             if (captchaToken == "INVALID_CAPTCHA_TOKEN")

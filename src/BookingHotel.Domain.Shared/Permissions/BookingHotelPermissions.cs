@@ -13,6 +13,14 @@ public static class BookingHotelPermissions
         public const string Suspend = Default + ".Suspend";
     }
 
+    public static class PlatformPromotions
+    {
+        public const string Default = GroupName + ".PlatformPromotions";
+        public const string Create = Default + ".Create";
+        public const string Edit = Default + ".Edit";
+        public const string Delete = Default + ".Delete";
+    }
+
     public static class Hotels
     {
         public const string Default = GroupName + ".Hotels";

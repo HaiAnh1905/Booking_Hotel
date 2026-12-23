@@ -9,22 +9,17 @@
     <!-- Date Filter & Quick Actions -->
     <div class="header-actions">
       <div class="date-filter-group">
-        <div class="input-group input-group-sm">
-          <span class="input-group-text"><i class="fa-solid fa-calendar"></i></span>
-          <input
-            type="date"
-            class="form-control"
-            [(ngModel)]="startDate"
-            (change)="onDateFilterChange()"
-          />
-          <span class="input-group-text">{{ 'Common:To' | abpLocalization }}</span>
-          <input
-            type="date"
-            class="form-control"
-            [(ngModel)]="endDate"
-            (change)="onDateFilterChange()"
-          />
-        </div>
+        <bh-date-range-picker
+          [compact]="true"
+          [disablePast]="false"
+          [allowSameDay]="true"
+          [showQuickPresets]="true"
+          rangePresetsMode="period"
+          [showDurationPill]="true"
+          [startDate]="startDate"
+          [endDate]="endDate"
+          (rangeChange)="onDateRangeChange($event)">
+        </bh-date-range-picker>
       </div>
       <a routerLink="/tenant/hotels" class="btn btn-outline-primary btn-sm">
         <i class="fa-solid fa-hotel me-1"></i> {{ 'TenantHotels:Title' | abpLocalization }}

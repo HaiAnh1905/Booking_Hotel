@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { DynamicLayoutComponent } from '@abp/ng.core';
 import { LoaderBarComponent } from '@abp/ng.theme.shared';
 import { BhToastrContainerComponent } from './shared/components/toastr/bh-toastr-container.component';
 import { BhConfirmModalComponent } from './shared/components/confirm-modal/bh-confirm-modal.component';
+import { RealtimeSessionHandlerService } from './shared/services/realtime/realtime-session-handler.service';
 
 @Component({
   selector: 'app-root',
@@ -15,4 +16,10 @@ import { BhConfirmModalComponent } from './shared/components/confirm-modal/bh-co
   changeDetection: ChangeDetectionStrategy.Eager,
   imports: [LoaderBarComponent, DynamicLayoutComponent, BhToastrContainerComponent, BhConfirmModalComponent],
 })
-export class AppComponent {}
+export class AppComponent {
+  private readonly realtimeSession = inject(RealtimeSessionHandlerService);
+
+  constructor() {
+    this.realtimeSession.initialize();
+  }
+}

@@ -10,11 +10,11 @@
       <div class="detail-grid">
         <div class="detail-row">
           <span class="label">{{ 'Manager:Rates:ColStartDate' | abpLocalization }}</span>
-          <span class="value">{{ overrideItem.startDate | date: 'dd/MM/yyyy' }}</span>
+          <span class="value">{{ overrideItem.startDate | bhDate }}</span>
         </div>
         <div class="detail-row">
           <span class="label">{{ 'Manager:Rates:ColEndDate' | abpLocalization }}</span>
-          <span class="value">{{ overrideItem.endDate | date: 'dd/MM/yyyy' }}</span>
+          <span class="value">{{ overrideItem.endDate | bhDate }}</span>
         </div>
         <div class="detail-row">
           <span class="label">{{ 'Manager:Rates:ColAdjustmentType' | abpLocalization }}</span>
@@ -54,7 +54,7 @@
         </div>
         <div class="detail-row">
           <span class="label">{{ 'Manager:Rates:ColCreatedBy' | abpLocalization }}</span>
-          <span class="value">{{ overrideItem.creatorName }} ({{ overrideItem.creationTime | date: 'dd/MM/yyyy HH:mm' }})</span>
+          <span class="value">{{ overrideItem.creatorName }} ({{ overrideItem.creationTime | bhDate:'datetime' }})</span>
         </div>
       </div>
     } @else {
@@ -71,13 +71,13 @@
             <label class="form-label">
               {{ 'Manager:Rates:ColStartDate' | abpLocalization }} <span class="text-danger">*</span>
             </label>
-            <input type="date" class="form-control form-control-sm" formControlName="startDate" [min]="todayIso" />
+            <bh-date-input size="sm" formControlName="startDate" [min]="todayIso"></bh-date-input>
           </div>
           <div class="col-6">
             <label class="form-label">
               {{ 'Manager:Rates:ColEndDate' | abpLocalization }} <span class="text-danger">*</span>
             </label>
-            <input type="date" class="form-control form-control-sm" formControlName="endDate" [min]="form.value.startDate || todayIso" />
+            <bh-date-input size="sm" formControlName="endDate" [min]="form.value.startDate || todayIso"></bh-date-input>
           </div>
         </div>
 

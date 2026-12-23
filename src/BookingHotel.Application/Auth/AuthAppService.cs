@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -10,6 +11,7 @@ using BookingHotel.Auth.Dtos;
 using BookingHotel.Auth.ErrorCodes;
 using BookingHotel.Identity;
 using BookingHotel.Localization;
+using BookingHotel.Notifications;
 using BookingHotel.Permissions;
 using BookingHotel.Security;
 using Microsoft.AspNetCore.Authorization;
@@ -40,6 +42,9 @@ public class AuthAppService : ApplicationService, IAuthAppService
     private readonly IDistributedCache<UserRegistrationStateCacheItem> _registrationCache;
     private readonly IEmailSender _emailSender;
     private readonly IdentitySecurityLogManager _securityLogManager;
+    private readonly RefreshTokenDomainService _refreshTokenDomainService;
+    private readonly IRefreshTokenCookieService _refreshTokenCookieService;
+    private readonly IStaffNotificationPublisher? _staffNotificationPublisher;
 
     public AuthAppService(
         IdentityUserManager userManager,
@@ -49,7 +54,10 @@ public class AuthAppService : ApplicationService, IAuthAppService
         ITokenGenerator tokenGenerator,
         IDistributedCache<UserRegistrationStateCacheItem> registrationCache,
         IEmailSender emailSender,
-        IdentitySecurityLogManager securityLogManager)
+        IdentitySecurityLogManager securityLogManager,
+        RefreshTokenDomainService refreshTokenDomainService,
+        IRefreshTokenCookieService refreshTokenCookieService,
+        IStaffNotificationPublisher? staffNotificationPublisher = null)
     {
         _userManager = userManager;
         _bruteForceManager = bruteForceManager;
@@ -59,6 +67,9 @@ public class AuthAppService : ApplicationService, IAuthAppService
         _registrationCache = registrationCache;
         _emailSender = emailSender;
         _securityLogManager = securityLogManager;
+        _refreshTokenDomainService = refreshTokenDomainService;
+        _refreshTokenCookieService = refreshTokenCookieService;
+        _staffNotificationPublisher = staffNotificationPublisher;
         LocalizationResource = typeof(BookingHotelResource);
     }
 
@@ -118,6 +129,10 @@ public class AuthAppService : ApplicationService, IAuthAppService
 
             if (!evalResult.IsAllowed)
             {
+                if (evalResult.IsDeactivated || evalResult.IsLockedOut)
+                {
+                    await _refreshTokenDomainService.RevokeAllForUserAsync(user.Id, "AccountLocked");
+                }
                 string message;
                 if (evalResult.IsDeactivated)
                 {
@@ -146,16 +161,7 @@ public class AuthAppService : ApplicationService, IAuthAppService
 
             await _bruteForceManager.ResetCountersAsync(user);
 
-            var (token, expiresIn) = await _tokenGenerator.GenerateTokenAsync(user, input.RememberMe);
-
-            return new LoginResultDto
-            {
-                IsSuccess = true,
-                AccessToken = token,
-                ExpiresIn = expiresIn,
-                TokenType = "Bearer",
-                ShouldChangePassword = user.GetProperty<bool>(BookingHotelIdentityConsts.ShouldChangePasswordOnNextLoginProperty)
-            };
+            return await IssueSessionTokensAsync(user, input.RememberMe);
         }
     }
 
@@ -173,6 +179,19 @@ public class AuthAppService : ApplicationService, IAuthAppService
             using (DataFilter.Disable<IMultiTenant>())
             {
                 user = await _userManager.FindByEmailAsync(googleInfo.Email);
+                if (user == null && !string.IsNullOrWhiteSpace(googleInfo.Subject))
+                {
+                    var userRepo = LazyServiceProvider?.LazyGetService<Volo.Abp.Domain.Repositories.IRepository<IdentityUser, Guid>>();
+                    if (userRepo != null)
+                    {
+                        var candidates = await userRepo.GetListAsync();
+                        user = candidates.FirstOrDefault(u =>
+                            string.Equals(
+                                u.GetProperty<string?>(BookingHotelIdentityConsts.GoogleIdProperty),
+                                googleInfo.Subject,
+                                StringComparison.Ordinal));
+                    }
+                }
             }
         }
 
@@ -189,14 +208,17 @@ public class AuthAppService : ApplicationService, IAuthAppService
                 CreatedAt = DateTime.UtcNow
             };
 
-            await _registrationCache.SetAsync(
-                registrationToken.ToString(),
-                cacheItem,
-                new DistributedCacheEntryOptions
-                {
-                    AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15)
-                }
-            );
+            using (CurrentTenant.Change(null))
+            {
+                await _registrationCache.SetAsync(
+                    registrationToken.ToString(),
+                    cacheItem,
+                    new DistributedCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15)
+                    }
+                );
+            }
 
             return new LoginResultDto
             {
@@ -241,52 +263,54 @@ public class AuthAppService : ApplicationService, IAuthAppService
 
             await _bruteForceManager.ResetCountersAsync(user);
 
-            var (token, expiresIn) = await _tokenGenerator.GenerateTokenAsync(user);
-
-            return new LoginResultDto
-            {
-                IsSuccess = true,
-                AccessToken = token,
-                ExpiresIn = expiresIn,
-                TokenType = "Bearer",
-                ShouldChangePassword = user.GetProperty<bool>(BookingHotelIdentityConsts.ShouldChangePasswordOnNextLoginProperty)
-            };
+            return await IssueSessionTokensAsync(user, rememberMe: false);
         }
     }
 
     public async Task<RegisterStep1ResultDto> RegisterStep1Async(RegisterStep1InputDto input)
     {
-        var existing = await _userManager.FindByEmailAsync(input.Email);
-        if (existing != null)
+        using (CurrentTenant.Change(null))
         {
-            throw new UserFriendlyException(L["Auth:EmailAlreadyExists"], BookingHotelAuthErrorCodes.EmailAlreadyExists);
-        }
-
-        var registrationToken = Guid.NewGuid();
-        var cacheItem = new UserRegistrationStateCacheItem
-        {
-            RegistrationId = registrationToken,
-            Email = input.Email,
-            RawPassword = input.Password,
-            CurrentStep = RegistrationStep.Step1Completed,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        await _registrationCache.SetAsync(
-            registrationToken.ToString(),
-            cacheItem,
-            new DistributedCacheEntryOptions
+            IdentityUser? existing;
+            using (DataFilter.Disable<IMultiTenant>())
             {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15)
+                existing = await _userManager.FindByEmailAsync(input.Email);
             }
-        );
 
-        return new RegisterStep1ResultDto
-        {
-            RegistrationToken = registrationToken,
-            Email = input.Email,
-            NextStep = "Step2"
-        };
+            if (existing != null)
+            {
+                throw new UserFriendlyException(L["Auth:EmailAlreadyExists"], BookingHotelAuthErrorCodes.EmailAlreadyExists);
+            }
+
+            var registrationToken = Guid.NewGuid();
+            var cacheItem = new UserRegistrationStateCacheItem
+            {
+                RegistrationId = registrationToken,
+                Email = input.Email,
+                RawPassword = input.Password,
+                CurrentStep = RegistrationStep.Step1Completed,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            using (CurrentTenant.Change(null))
+            {
+                await _registrationCache.SetAsync(
+                    registrationToken.ToString(),
+                    cacheItem,
+                    new DistributedCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15)
+                    }
+                );
+            }
+
+            return new RegisterStep1ResultDto
+            {
+                RegistrationToken = registrationToken,
+                Email = input.Email,
+                NextStep = "Step2"
+            };
+        }
     }
 
     public async Task<RegisterStep1ResultDto> RegisterGoogleInitAsync(GoogleAuthInputDto input)
@@ -297,93 +321,115 @@ public class AuthAppService : ApplicationService, IAuthAppService
             throw new UserFriendlyException(L["Auth:InvalidCredentialsDefault"]);
         }
 
-        var existing = await _userManager.FindByEmailAsync(googleInfo.Email);
-        if (existing != null)
+        using (CurrentTenant.Change(null))
         {
-            throw new UserFriendlyException(L["Auth:EmailAlreadyExists"], BookingHotelAuthErrorCodes.EmailAlreadyExists);
-        }
-
-        var registrationToken = Guid.NewGuid();
-
-        var cacheItem = new UserRegistrationStateCacheItem
-        {
-            RegistrationId = registrationToken,
-            Email = googleInfo.Email,
-            GoogleId = googleInfo.Subject,
-            FullName = googleInfo.Name,
-            CurrentStep = RegistrationStep.Step1Completed,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        await _registrationCache.SetAsync(
-            registrationToken.ToString(),
-            cacheItem,
-            new DistributedCacheEntryOptions
+            IdentityUser? existing;
+            using (DataFilter.Disable<IMultiTenant>())
             {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15)
+                existing = await _userManager.FindByEmailAsync(googleInfo.Email);
             }
-        );
 
-        return new RegisterStep1ResultDto
-        {
-            RegistrationToken = registrationToken,
-            Email = googleInfo.Email,
-            PrefilledName = googleInfo.Name,
-            NextStep = "Step2"
-        };
+            if (existing != null)
+            {
+                throw new UserFriendlyException(L["Auth:EmailAlreadyExists"], BookingHotelAuthErrorCodes.EmailAlreadyExists);
+            }
+
+            var registrationToken = Guid.NewGuid();
+
+            var cacheItem = new UserRegistrationStateCacheItem
+            {
+                RegistrationId = registrationToken,
+                Email = googleInfo.Email,
+                GoogleId = googleInfo.Subject,
+                FullName = googleInfo.Name,
+                CurrentStep = RegistrationStep.Step1Completed,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            using (CurrentTenant.Change(null))
+            {
+                await _registrationCache.SetAsync(
+                    registrationToken.ToString(),
+                    cacheItem,
+                    new DistributedCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15)
+                    }
+                );
+            }
+
+            return new RegisterStep1ResultDto
+            {
+                RegistrationToken = registrationToken,
+                Email = googleInfo.Email,
+                PrefilledName = googleInfo.Name,
+                NextStep = "Step2"
+            };
+        }
     }
 
     public async Task RegisterStep2Async(RegisterStep2InputDto input)
     {
-        var cacheItem = await _registrationCache.GetAsync(input.RegistrationToken.ToString());
-        if (cacheItem == null || cacheItem.CurrentStep < RegistrationStep.Step1Completed)
+        using (CurrentTenant.Change(null))
         {
-            throw new UserFriendlyException(L["Auth:InvalidOnboardingToken"], BookingHotelAuthErrorCodes.InvalidOnboardingToken);
-        }
-
-        cacheItem.FullName = input.FullName;
-        cacheItem.UserName = !string.IsNullOrWhiteSpace(input.UserName)
-            ? GenerateUserNameFromFullName(input.UserName, cacheItem.Email)
-            : GenerateUserNameFromFullName(input.FullName, cacheItem.Email);
-        cacheItem.CurrentStep = RegistrationStep.Step2Completed;
-
-        await _registrationCache.SetAsync(
-            input.RegistrationToken.ToString(),
-            cacheItem,
-            new DistributedCacheEntryOptions
+            var cacheItem = await _registrationCache.GetAsync(input.RegistrationToken.ToString());
+            if (cacheItem == null || cacheItem.CurrentStep < RegistrationStep.Step1Completed)
             {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15)
+                throw new UserFriendlyException(L["Auth:InvalidOnboardingToken"], BookingHotelAuthErrorCodes.InvalidOnboardingToken);
             }
-        );
+
+            cacheItem.FullName = input.FullName;
+            cacheItem.UserName = !string.IsNullOrWhiteSpace(input.UserName)
+                ? GenerateUserNameFromFullName(input.UserName, cacheItem.Email)
+                : GenerateUserNameFromFullName(input.FullName, cacheItem.Email);
+            cacheItem.CurrentStep = RegistrationStep.Step2Completed;
+
+            await _registrationCache.SetAsync(
+                input.RegistrationToken.ToString(),
+                cacheItem,
+                new DistributedCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15)
+                }
+            );
+        }
     }
 
     public async Task<LoginResultDto> RegisterStep3Async(RegisterStep3InputDto input)
     {
-        var cacheItem = await _registrationCache.GetAsync(input.RegistrationToken.ToString());
-        if (cacheItem == null || cacheItem.CurrentStep != RegistrationStep.Step2Completed)
+        // Tài khoản khách hàng tự đăng ký (Email hoặc Google) luôn thuộc Host (TenantId = null)
+        using (CurrentTenant.Change(null))
         {
-            throw new UserFriendlyException(L["Auth:InvalidOnboardingToken"], BookingHotelAuthErrorCodes.InvalidOnboardingToken);
-        }
+            var cacheItem = await _registrationCache.GetAsync(input.RegistrationToken.ToString());
+            if (cacheItem == null || cacheItem.CurrentStep != RegistrationStep.Step2Completed)
+            {
+                throw new UserFriendlyException(L["Auth:InvalidOnboardingToken"], BookingHotelAuthErrorCodes.InvalidOnboardingToken);
+            }
 
-        var existing = await _userManager.FindByEmailAsync(cacheItem.Email);
-        if (existing != null)
-        {
-            throw new UserFriendlyException(L["Auth:EmailAlreadyExists"], BookingHotelAuthErrorCodes.EmailAlreadyExists);
-        }
+            IdentityUser? existing;
+            using (DataFilter.Disable<IMultiTenant>())
+            {
+                existing = await _userManager.FindByEmailAsync(cacheItem.Email);
+            }
 
-        // Tự động chuyển đổi Họ và tên thành Tên đăng nhập (UserName) duy nhất
-        var baseUserName = !string.IsNullOrWhiteSpace(cacheItem.UserName)
-            ? GenerateUserNameFromFullName(cacheItem.UserName, cacheItem.Email)
-            : GenerateUserNameFromFullName(cacheItem.FullName ?? "", cacheItem.Email);
+            if (existing != null)
+            {
+                throw new UserFriendlyException(L["Auth:EmailAlreadyExists"], BookingHotelAuthErrorCodes.EmailAlreadyExists);
+            }
 
-        var uniqueUserName = await GenerateUniqueUserNameAsync(baseUserName);
+            // Tự động chuyển đổi Họ và tên thành Tên đăng nhập (UserName) duy nhất
+            var baseUserName = !string.IsNullOrWhiteSpace(cacheItem.UserName)
+                ? GenerateUserNameFromFullName(cacheItem.UserName, cacheItem.Email)
+                : GenerateUserNameFromFullName(cacheItem.FullName ?? "", cacheItem.Email);
 
-        var user = new IdentityUser(
-            GuidGenerator.Create(),
-            uniqueUserName,
-            cacheItem.Email,
-            CurrentTenant.Id
-        );
+            var uniqueUserName = await GenerateUniqueUserNameAsync(baseUserName);
+
+            var user = new IdentityUser(
+                GuidGenerator.Create(),
+                uniqueUserName,
+                cacheItem.Email,
+                tenantId: null
+            );
 
         if (!string.IsNullOrWhiteSpace(cacheItem.FullName))
         {
@@ -443,16 +489,14 @@ public class AuthAppService : ApplicationService, IAuthAppService
             UserName = user.UserName
         });
 
-        var (token, expiresIn) = await _tokenGenerator.GenerateTokenAsync(user);
-
+        // 002 FR-014: Hoàn tất đăng ký không tự động cấp Access Token hay Refresh Cookie;
+        // người dùng chủ động đăng nhập từ màn hình Bước 4.
         return new LoginResultDto
         {
             IsSuccess = true,
-            AccessToken = token,
-            ExpiresIn = expiresIn,
-            TokenType = "Bearer",
-            ShouldChangePassword = user.GetProperty<bool>(BookingHotelIdentityConsts.ShouldChangePasswordOnNextLoginProperty)
+            ShouldChangePassword = false
         };
+        }
     }
 
     /// <summary>
@@ -720,14 +764,22 @@ public class AuthAppService : ApplicationService, IAuthAppService
 
         using (CurrentTenant.Change(user.TenantId))
         {
+            // 001 FR-005: Tài khoản đã bị vô hiệu hóa (IsActive = false) do brute-force hoặc Admin khóa
+            // không thể tự kích hoạt lại qua Đặt lại mật khẩu — bắt buộc Admin mở khóa (UnlockUser).
+            if (!user.IsActive)
+            {
+                throw new UserFriendlyException(L["Auth:AccountDeactivated"]);
+            }
+
             var result = await _userManager.ResetPasswordAsync(user, input.ResetToken, input.NewPassword);
             if (!result.Succeeded)
             {
                 throw new UserFriendlyException(L["Auth:InvalidResetToken"], BookingHotelAuthErrorCodes.InvalidResetToken);
             }
 
-            user.SetIsActive(true);
             await _bruteForceManager.ResetCountersAsync(user);
+            await _refreshTokenDomainService.RevokeAllForUserAsync(user.Id, "PasswordChanged");
+            _refreshTokenCookieService.ClearRefreshToken();
         }
     }
 
@@ -774,9 +826,10 @@ public class AuthAppService : ApplicationService, IAuthAppService
             throw new EntityNotFoundException(typeof(IdentityUser), userId);
         }
 
+        var isHostEmergencyTenantAdminUnlock = false;
         if (CurrentTenant.Id.HasValue)
         {
-            // Tenant Admin: only allow unlocking internal staff belonging to this Tenant
+            // Tenant Admin: only allow unlocking internal staff / co-admins belonging to this Tenant
             if (user.TenantId != CurrentTenant.Id)
             {
                 throw new AbpAuthorizationException("Quản trị viên Tenant chỉ có quyền mở khóa cho tài khoản nhân sự nội bộ trong cùng Tenant.");
@@ -784,19 +837,37 @@ public class AuthAppService : ApplicationService, IAuthAppService
         }
         else
         {
-            // Host Admin: only unlock Host accounts (prevent unlocking Tenant staff without switching context)
+            // Host Admin: unlock Host accounts OR emergency break-glass unlock for TenantAdmin when locked out
             if (user.TenantId != null)
             {
-                throw new AbpAuthorizationException("Quản trị viên hệ thống Host chỉ mở khóa các tài khoản thuộc cấp độ Host.");
+                IList<string> targetRoles;
+                using (CurrentTenant.Change(user.TenantId))
+                {
+                    targetRoles = await _userManager.GetRolesAsync(user);
+                }
+
+                var isTenantAdminAccount = targetRoles.Any(r =>
+                    string.Equals(r, BookingHotelRoleConsts.TenantAdmin, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(r, "admin", StringComparison.OrdinalIgnoreCase));
+
+                if (!isTenantAdminAccount)
+                {
+                    throw new AbpAuthorizationException("Quản trị viên hệ thống Host chỉ mở khóa các tài khoản cấp Host hoặc mở khóa khẩn cấp tài khoản TenantAdmin.");
+                }
+
+                isHostEmergencyTenantAdminUnlock = true;
             }
         }
 
-        await _bruteForceManager.UnlockAccountAsync(user);
+        using (CurrentTenant.Change(user.TenantId))
+        {
+            await _bruteForceManager.UnlockAccountAsync(user);
+        }
 
         await _securityLogManager.SaveAsync(new IdentitySecurityLogContext
         {
             Identity = "Identity",
-            Action = "AdminUnlockedUser",
+            Action = isHostEmergencyTenantAdminUnlock ? "HostEmergencyUnlockedTenantAdmin" : "AdminUnlockedUser",
             UserName = user.UserName
         });
     }
@@ -828,14 +899,137 @@ public class AuthAppService : ApplicationService, IAuthAppService
             UserName = user.UserName
         });
 
-        var (token, expiresIn) = await _tokenGenerator.GenerateTokenAsync(user);
+        await _refreshTokenDomainService.RevokeAllForUserAsync(user.Id, "PasswordChanged");
+
+        var result = await IssueSessionTokensAsync(user, rememberMe: false);
+        result.ShouldChangePassword = false;
+        return result;
+    }
+
+    [AllowAnonymous]
+    public async Task<LoginResultDto> RefreshAsync()
+    {
+        var rawToken = _refreshTokenCookieService.GetRefreshToken();
+        if (string.IsNullOrWhiteSpace(rawToken))
+        {
+            _refreshTokenCookieService.ClearRefreshToken();
+            throw new AbpAuthorizationException(L["Auth:RefreshTokenInvalid"]);
+        }
+
+        var rotationResult = await _refreshTokenDomainService.RotateAsync(
+            rawToken,
+            _refreshTokenCookieService.GetClientIpAddress(),
+            _refreshTokenCookieService.GetUserAgent());
+
+        if (rotationResult.Status != RefreshTokenRotationStatus.Success ||
+            rotationResult.NewEntity == null ||
+            string.IsNullOrWhiteSpace(rotationResult.NewRawToken) ||
+            !rotationResult.UserId.HasValue)
+        {
+            _refreshTokenCookieService.ClearRefreshToken();
+            var errorKey = rotationResult.Status switch
+            {
+                RefreshTokenRotationStatus.ReuseDetected => "Auth:RefreshTokenReuseDetected",
+                RefreshTokenRotationStatus.Expired => "Auth:RefreshTokenExpired",
+                _ => "Auth:RefreshTokenInvalid"
+            };
+            if (rotationResult.Status == RefreshTokenRotationStatus.ReuseDetected && _staffNotificationPublisher != null)
+            {
+                await _staffNotificationPublisher.PublishAsync(new StaffNotificationPublishRequest
+                {
+                    TargetRole = StaffNotificationTargetRole.SystemAdmin,
+                    Category = StaffNotificationCategory.StaffAndSecurity,
+                    EventType = StaffNotificationEventType.RefreshTokenReuseDetected,
+                    Severity = StaffNotificationSeverity.Urgent,
+                    Parameters = new Dictionary<string, string?>
+                    {
+                        ["ipAddress"] = _refreshTokenCookieService.GetClientIpAddress() ?? "unknown"
+                    },
+                    ActionUrl = "/admin/users",
+                    RelatedEntityId = rotationResult.UserId
+                });
+            }
+
+            throw new AbpAuthorizationException(L[errorKey]);
+        }
+
+        IdentityUser? user;
+        using (DataFilter.Disable<IMultiTenant>())
+        {
+            user = await _userManager.FindByIdAsync(rotationResult.UserId.Value.ToString());
+        }
+
+        if (user == null ||
+            !user.IsActive ||
+            (user.LockoutEnd.HasValue && user.LockoutEnd.Value > DateTimeOffset.UtcNow))
+        {
+            await _refreshTokenDomainService.RevokeAllForUserAsync(rotationResult.UserId.Value, "AccountLocked");
+            _refreshTokenCookieService.ClearRefreshToken();
+            throw new AbpAuthorizationException(L["Auth:AccountDeactivated"]);
+        }
+
+        using (CurrentTenant.Change(user.TenantId))
+        {
+            var (accessToken, expiresIn) = await _tokenGenerator.GenerateTokenAsync(user, rotationResult.IsRememberMe);
+            _refreshTokenCookieService.SetRefreshToken(
+                rotationResult.NewRawToken,
+                rotationResult.NewEntity.ExpiresAt,
+                rotationResult.IsRememberMe);
+
+            return new LoginResultDto
+            {
+                IsSuccess = true,
+                AccessToken = accessToken,
+                ExpiresIn = expiresIn,
+                TokenType = "Bearer",
+                ShouldChangePassword = user.GetProperty<bool>(BookingHotelIdentityConsts.ShouldChangePasswordOnNextLoginProperty)
+            };
+        }
+    }
+
+    [AllowAnonymous]
+    public async Task LogoutAsync(LogoutInputDto? input = null)
+    {
+        var rawToken = _refreshTokenCookieService.GetRefreshToken();
+        var revokeAll = input?.RevokeAllSessions == true;
+
+        if (!string.IsNullOrWhiteSpace(rawToken))
+        {
+            await _refreshTokenDomainService.RevokeByRawTokenAsync(
+                rawToken,
+                reason: "UserLogout",
+                revokeAllUserSessions: revokeAll);
+        }
+        else if (revokeAll && CurrentUser.Id.HasValue)
+        {
+            await _refreshTokenDomainService.RevokeAllForUserAsync(CurrentUser.Id.Value, "LogoutAll");
+        }
+
+        _refreshTokenCookieService.ClearRefreshToken();
+    }
+
+    private async Task<LoginResultDto> IssueSessionTokensAsync(IdentityUser user, bool rememberMe)
+    {
+        var (token, expiresIn) = await _tokenGenerator.GenerateTokenAsync(user, rememberMe);
+        var issuedRefresh = await _refreshTokenDomainService.IssueAsync(
+            userId: user.Id,
+            tenantId: user.TenantId,
+            rememberMe: rememberMe,
+            ipAddress: _refreshTokenCookieService.GetClientIpAddress(),
+            userAgent: _refreshTokenCookieService.GetUserAgent());
+
+        _refreshTokenCookieService.SetRefreshToken(
+            issuedRefresh.RawToken,
+            issuedRefresh.Entity.ExpiresAt,
+            rememberMe);
+
         return new LoginResultDto
         {
             IsSuccess = true,
             AccessToken = token,
             ExpiresIn = expiresIn,
             TokenType = "Bearer",
-            ShouldChangePassword = false
+            ShouldChangePassword = user.GetProperty<bool>(BookingHotelIdentityConsts.ShouldChangePasswordOnNextLoginProperty)
         };
     }
 }

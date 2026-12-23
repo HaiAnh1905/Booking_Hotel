@@ -30,6 +30,7 @@ public class ManagerBookingDto
     public BookingStatus BookingStatus { get; set; }
     public PaymentStatus PaymentStatus { get; set; }
     public RoomAssignmentStatus RoomAssignmentStatus { get; set; }
+    public bool CanMarkNoShow { get; set; }
     public bool IsDirectBooking { get; set; }
     public string? ContractNotes { get; set; }
     public string? SpecialRequests { get; set; }
@@ -175,4 +176,37 @@ public class NoShowResultDto
     public decimal RefundAmountInitiated { get; set; }
     public List<string> ReleasedRoomNumbers { get; set; } = new();
     public string? AuditMessage { get; set; }
+}
+
+public class DirectBookingAvailabilityDto
+{
+    public Guid RoomTypeId { get; set; }
+    public int TotalActiveRooms { get; set; }
+    public int AvailableRooms { get; set; }
+}
+
+public class ManagerAvailableRoomDto
+{
+    public Guid RoomId { get; set; }
+    public string RoomNumber { get; set; } = string.Empty;
+    public int Floor { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public string RoomTypeName { get; set; } = string.Empty;
+    public decimal BasePrice { get; set; }
+    public bool IsSameRoomType { get; set; }
+    public bool IsUpgrade { get; set; }
+}
+
+public class ManagerReassignRoomDto
+{
+    [Required]
+    public Guid HotelId { get; set; }
+
+    [Required]
+    public Guid NewRoomId { get; set; }
+
+    public Guid? CurrentRoomId { get; set; }
+
+    [StringLength(500)]
+    public string? Reason { get; set; }
 }

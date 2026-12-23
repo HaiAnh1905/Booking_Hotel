@@ -60,6 +60,12 @@ public class Hotel : FullAuditedAggregateRoot<Guid>, IMultiTenant
 
     public virtual decimal EarlyCheckOutPenaltyValue { get; set; }
 
+    public virtual bool AutoNoShowEnabled { get; set; } = true;
+
+    public virtual TimeSpan NoShowCutoffTime { get; set; } = new(23, 59, 0);
+
+    public virtual bool NoShowCutoffNextDay { get; set; }
+
     public virtual ICollection<HotelSuspensionRecord> SuspensionRecords { get; set; } = new List<HotelSuspensionRecord>();
 
     public virtual ICollection<HotelImage> Images { get; set; } = new List<HotelImage>();

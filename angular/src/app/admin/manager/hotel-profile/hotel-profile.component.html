@@ -61,15 +61,22 @@
             </div>
 
             <!-- Địa chỉ chi nhánh (Editable) -->
-            <div class="col-md-8">
+            <div class="col-md-7">
               <label class="form-label">{{ 'Manager:HotelProfile:Address' | abpLocalization }} <span class="text-danger">*</span></label>
               <input type="text" class="form-control" formControlName="address" />
             </div>
 
-            <!-- Thành phố (Editable) -->
-            <div class="col-md-4">
+            <!-- Tỉnh / Thành phố (Editable) -->
+            <div class="col-md-5">
               <label class="form-label">{{ 'Manager:HotelProfile:City' | abpLocalization }} <span class="text-danger">*</span></label>
-              <input type="text" class="form-control" formControlName="city" />
+              <bh-searchable-select
+                formControlName="city"
+                [options]="provinceOptions()"
+                [placeholder]="'TenantHotels:SelectCity' | abpLocalization"
+                [searchPlaceholder]="'TenantHotels:SearchProvincePlaceholder' | abpLocalization"
+                [emptyText]="'TenantHotels:NoMatchingResults' | abpLocalization"
+                [clearable]="false"
+              ></bh-searchable-select>
             </div>
 
             <!-- Hotline liên hệ (Editable) -->
@@ -348,6 +355,58 @@
             <span>{{ 'Manager:HotelProfile:TierTimelinePreview' | abpLocalization: getEarlyCheckInTimelineSummary() }}</span>
           </div>
         </ng-container>
+
+        <!-- CHÍNH SÁCH NO-SHOW CUT-OFF (RM-025) -->
+        <div class="mt-4 pt-4 border-top">
+          <div class="early-policy-header mb-3">
+            <div>
+              <h3 class="early-tiers-title mb-1">
+                <i class="fa-solid fa-user-clock me-2 text-info"></i>
+                {{ 'NoShow:PolicySectionTitle' | abpLocalization }}
+              </h3>
+              <p class="early-policy-subtitle mb-0">
+                {{ 'NoShow:PolicySectionSubtitle' | abpLocalization }}
+              </p>
+            </div>
+            <label class="early-toggle-wrap">
+              <input
+                type="checkbox"
+                class="form-check-input mt-0"
+                [ngModel]="autoNoShowEnabled()"
+                (ngModelChange)="autoNoShowEnabled.set($event)"
+                [ngModelOptions]="{ standalone: true }" />
+              <span>{{ 'NoShow:AutoEnabledLabel' | abpLocalization }}</span>
+            </label>
+          </div>
+
+          <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+              <label class="form-label">
+                {{ 'NoShow:CutoffTimeLabel' | abpLocalization }} <span class="text-danger">*</span>
+              </label>
+              <bh-searchable-select
+                [options]="noShowCutoffTimeOptions()"
+                [clearable]="false"
+                [ngModel]="noShowCutoffTime()"
+                (ngModelChange)="noShowCutoffTime.set($event)"
+                [ngModelOptions]="{ standalone: true }">
+              </bh-searchable-select>
+            </div>
+            <div class="col-md-8">
+              <label class="form-label">
+                {{ 'NoShow:CutoffDayModeLabel' | abpLocalization }} <span class="text-danger">*</span>
+              </label>
+              <bh-searchable-select
+                [options]="noShowCutoffDayOptions()"
+                [clearable]="false"
+                [searchable]="false"
+                [ngModel]="noShowCutoffNextDay()"
+                (ngModelChange)="noShowCutoffNextDay.set($event)"
+                [ngModelOptions]="{ standalone: true }">
+              </bh-searchable-select>
+            </div>
+          </div>
+        </div>
 
         <div class="d-flex justify-content-end mt-3">
           <button type="submit" class="btn btn-primary px-4 fw-bold" [disabled]="form.invalid || hasEarlyCheckInValidationError() || isSaving()">

@@ -2,10 +2,11 @@
   class="bh-date-range-picker"
   [class.is-open]="isOpen()"
   [class.drop-up]="isDropUp()"
+  [class.is-compact]="compact"
   [class.is-disabled]="disabled">
 
   <!-- Labels Row -->
-  <div class="drp-labels-row">
+  <div *ngIf="!compact" class="drp-labels-row">
     <label class="form-label mb-1">
       {{ startLabelKey | abpLocalization }}
       <span *ngIf="startRequired" class="text-danger">*</span>
@@ -32,7 +33,7 @@
 
     <div class="drp-connector">
       <i class="fa-solid fa-arrow-right"></i>
-      <span *ngIf="durationDays() as days" class="drp-days-pill">
+      <span *ngIf="showDurationPill && durationDays() as days" class="drp-days-pill">
         {{ (days === 1 ? 'DateRangePicker:DaySingle' : 'DateRangePicker:DaysCount') | abpLocalization: (days + '') }}
       </span>
     </div>
@@ -64,15 +65,24 @@
     [style.top.px]="popoverTop()"
     [style.left.px]="popoverLeft()"
     (click)="$event.stopPropagation()">
-    <!-- Stage Indicator & Month Nav -->
+    <!-- Stage Indicator & Month/Year Nav -->
     <div class="drp-pop-header">
-      <button
-        type="button"
-        class="drp-nav-btn"
-        [disabled]="!canGoPrevMonth()"
-        (click)="prevMonth()">
-        <i class="fa-solid fa-chevron-left"></i>
-      </button>
+      <div class="drp-nav-group">
+        <button
+          type="button"
+          class="drp-nav-btn"
+          [disabled]="!canGoPrevYear()"
+          (click)="prevYear()">
+          <i class="fa-solid fa-angles-left"></i>
+        </button>
+        <button
+          type="button"
+          class="drp-nav-btn"
+          [disabled]="!canGoPrevMonth()"
+          (click)="prevMonth()">
+          <i class="fa-solid fa-chevron-left"></i>
+        </button>
+      </div>
 
       <div class="drp-month-center">
         <div class="drp-month-title">{{ monthLabel() }}</div>
@@ -86,9 +96,14 @@
         </div>
       </div>
 
-      <button type="button" class="drp-nav-btn" (click)="nextMonth()">
-        <i class="fa-solid fa-chevron-right"></i>
-      </button>
+      <div class="drp-nav-group">
+        <button type="button" class="drp-nav-btn" (click)="nextMonth()">
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+        <button type="button" class="drp-nav-btn" (click)="nextYear()">
+          <i class="fa-solid fa-angles-right"></i>
+        </button>
+      </div>
     </div>
 
     <!-- Weekday Headers -->
@@ -117,16 +132,25 @@
       </ng-container>
     </div>
 
-    <!-- Quick Duration Presets -->
+    <!-- Quick Presets -->
     <div *ngIf="showQuickPresets" class="drp-presets-bar">
       <span class="drp-presets-lbl">{{ 'DateRangePicker:QuickDurationLabel' | abpLocalization }}</span>
-      <div class="drp-presets-list">
+      <div class="drp-presets-list" *ngIf="rangePresetsMode === 'duration'">
         <button
           *ngFor="let d of quickPresets"
           type="button"
           class="drp-preset-chip"
           (click)="applyQuickPreset(d)">
           {{ (d === 1 ? 'DateRangePicker:DaySingle' : 'DateRangePicker:DaysCount') | abpLocalization: (d + '') }}
+        </button>
+      </div>
+      <div class="drp-presets-list" *ngIf="rangePresetsMode === 'period'">
+        <button
+          *ngFor="let p of periodPresets"
+          type="button"
+          class="drp-preset-chip"
+          (click)="applyPeriodPreset(p.id)">
+          {{ p.labelKey | abpLocalization }}
         </button>
       </div>
     </div>

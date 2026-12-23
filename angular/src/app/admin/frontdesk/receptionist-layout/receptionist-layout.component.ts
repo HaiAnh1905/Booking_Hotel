@@ -8,10 +8,14 @@ import { AuthService, ConfigStateService, LocalizationPipe, RestService } from '
 import { OAuthStorage } from 'angular-oauth2-oidc';
 import { BhLanguageSwitcherComponent } from '../../../shared/components/language-switcher/bh-language-switcher.component';
 import { BhPortalSwitcherComponent } from '../../../shared/components/portal-switcher/bh-portal-switcher.component';
+import { BhRoleNotificationBellComponent } from '../../../shared/components/role-notifications/bh-role-notification-bell.component';
+import { BhRealtimeStatusDotComponent } from '../../../shared/components/realtime-status-dot/bh-realtime-status-dot.component';
+import { StaffNotificationTargetRole } from '../../services/notifications/staff-notification.service';
 import { FrontdeskStayAlertsBellComponent } from '../components/frontdesk-stay-alerts-bell/frontdesk-stay-alerts-bell.component';
 import { HotelItemDto, PropertyContextService } from '../../services/property-context.service';
 import { HotelService } from '../../services/hotel.service';
 import { ManagerHotelProfileService } from '../../services/manager/manager-hotel-profile.service';
+import { FrontdeskProfileService } from '../../services/frontdesk/frontdesk-profile.service';
 import { NavigationItem } from '../../../shared/models/ui-models';
 
 @Component({
@@ -23,6 +27,8 @@ import { NavigationItem } from '../../../shared/models/ui-models';
     LocalizationPipe,
     BhLanguageSwitcherComponent,
     BhPortalSwitcherComponent,
+    BhRoleNotificationBellComponent,
+    BhRealtimeStatusDotComponent,
     FrontdeskStayAlertsBellComponent,
   ],
   templateUrl: './receptionist-layout.component.html',
@@ -37,7 +43,10 @@ export class ReceptionistLayoutComponent implements OnInit {
   private hotelService = inject(HotelService);
   private hotelProfileService = inject(ManagerHotelProfileService);
   private router = inject(Router);
+  private readonly frontdeskProfileService = inject(FrontdeskProfileService);
   readonly propertyService = inject(PropertyContextService);
+
+  readonly StaffNotificationTargetRole = StaffNotificationTargetRole;
 
   isCollapsed = signal<boolean>(false);
   isUserMenuOpen = signal<boolean>(false);
@@ -48,11 +57,16 @@ export class ReceptionistLayoutComponent implements OnInit {
     initialValue: this.configState.getOne('currentUser'),
   });
   currentUserName = computed(() => {
+    const profileName = this.frontdeskProfileService.profile()?.fullName;
+    if (profileName) return profileName;
     const user = this.currentUser();
     if (!user) return '';
     return user.name ? `${user.surName || ''} ${user.name}`.trim() : (user.userName || '');
   });
-  currentUserEmail = computed(() => this.currentUser()?.email || '');
+  currentUserEmail = computed(() => this.frontdeskProfileService.profile()?.email || this.currentUser()?.email || '');
+  currentUserAvatarUrl = computed(() =>
+    this.frontdeskProfileService.resolveAvatarUrl(this.frontdeskProfileService.profile()?.avatarUrl)
+  );
 
   readonly menuItems: NavigationItem[] = [
     {
@@ -85,9 +99,21 @@ export class ReceptionistLayoutComponent implements OnInit {
       labelKey: 'Menu:FrontdeskCheckInOut',
       icon: 'fa-solid fa-door-open',
     },
+    {
+      route: '/frontdesk/folios',
+      labelKey: 'Menu:FrontdeskFolios',
+      icon: 'fa-solid fa-file-invoice-dollar',
+    },
+    {
+      route: '/frontdesk/notifications',
+      labelKey: 'StaffNotif:MenuTitle',
+      icon: 'fa-solid fa-bell',
+    },
   ];
 
   ngOnInit(): void {
+    this.frontdeskProfileService.loadProfile();
+
     if (this.propertyService.assignedHotels().length > 0) {
       return;
     }
@@ -100,10 +126,10 @@ export class ReceptionistLayoutComponent implements OnInit {
       this.configState
         .getOne$('currentUser')
         .pipe(
-          filter((u: any) => !!u?.id),
+          filter((u: { id?: string } | null | undefined): u is { id: string } => !!u?.id),
           take(1)
         )
-        .subscribe((u: any) => {
+        .subscribe(u => {
           this.loadAssignedHotels(u.id);
         });
     }
@@ -268,6 +294,8 @@ export class ReceptionistLayoutComponent implements OnInit {
   }
 
   logout(): void {
+    this.frontdeskProfileService.clear();
+    this.propertyService.clear();
     this.authService.logout().subscribe();
   }
 

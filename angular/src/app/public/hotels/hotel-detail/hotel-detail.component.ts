@@ -2,17 +2,33 @@ import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
-import { AuthService, LocalizationPipe, LocalizationService } from '@abp/ng.core';
+import { AuthService, ConfigStateService, LocalizationPipe, LocalizationService, SessionStateService } from '@abp/ng.core';
+import { OAuthStorage } from 'angular-oauth2-oidc';
+import { isCustomerOnlyRole } from '../../../admin/guards/role-based-redirect.guard';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { Subject, combineLatest, takeUntil } from 'rxjs';
 import { BhLoadingSpinnerComponent } from '../../../shared/components/loading-spinner/bh-loading-spinner.component';
 import { BhEmptyStateComponent } from '../../../shared/components/empty-state/bh-empty-state.component';
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
+import {
+  BhSearchableSelectComponent,
+  SelectOption,
+} from '../../../shared/components/searchable-select/bh-searchable-select.component';
+import { BhDatePipe } from '../../../shared/pipes/bh-date.pipe';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
 import { BhModalConfig } from '../../../shared/models/ui-models';
 import { BhHotelSearchBarComponent } from '../../components/hotel-search-bar/bh-hotel-search-bar.component';
 import { PublicHotelService } from '../../services/public-hotel.service';
+import { CustomerWishlistService } from '../../services/customer-wishlist.service';
 import { ListingSearchSessionService } from '../../services/listing-search-session.service';
 import { BookingCheckoutSessionService } from '../../services/booking-checkout-session.service';
+import { CustomerBreadcrumbService } from '../../services/customer-breadcrumb.service';
+import {
+  PublicHotelReviewItemDto,
+  PublicHotelReviewsResultDto,
+  PublicReviewSortBy,
+  ReviewService,
+} from '../../services/review.service';
 import {
   PublicHotelDetailDto,
   PublicRatePaymentPolicy,
@@ -24,9 +40,32 @@ import {
 } from '../../models/public-hotel.models';
 
 const AMENITY_LOCALIZATION_MAP: Record<string, string> = {
+  infinitypool: '::Manager:Amenity:InfinityPool',
+  spamassage: '::Manager:Amenity:SpaMassage',
+  fitnessgym: '::Manager:Amenity:FitnessGym',
+  restaurant: '::Manager:Amenity:Restaurant',
+  airportshuttle: '::Manager:Amenity:AirportShuttle',
+  rooftopbar: '::Manager:Amenity:RooftopBar',
+  freeparking: '::Manager:Amenity:FreeParking',
+  conferenceroom: '::Manager:Amenity:ConferenceRoom',
+  frontdesk247: '::Manager:Amenity:FrontDesk247',
+  expresslaundry: '::Manager:Amenity:ExpressLaundry',
   highspeedwifi: '::PublicDiscovery:Amenity:HighSpeedWifi',
   wifi: '::PublicDiscovery:Amenity:HighSpeedWifi',
-  freewifi: '::PublicDiscovery:Amenity:HighSpeedWifi',
+  freewifi: '::Manager:RoomAmenity:FreeWifi',
+  standingshower: '::Manager:RoomAmenity:StandingShower',
+  seatingarea: '::Manager:RoomAmenity:SeatingArea',
+  hotwater: '::Manager:RoomAmenity:HotWater',
+  kitchenette: '::Manager:RoomAmenity:Kitchenette',
+  privatepool: '::Manager:RoomAmenity:PrivatePool',
+  balconyterrace: '::Manager:RoomAmenity:BalconyTerrace',
+  separatediningarea: '::Manager:RoomAmenity:SeparateDiningArea',
+  refrigerator: '::Manager:RoomAmenity:Refrigerator',
+  smarttv55: '::Manager:RoomAmenity:SmartTv55',
+  lakebalcony: '::Manager:RoomAmenity:LakeBalcony',
+  electronicsafe: '::Manager:RoomAmenity:ElectronicSafe',
+  jacuzzi: '::Manager:RoomAmenity:Jacuzzi',
+  privatelivingroom: '::Manager:RoomAmenity:PrivateLivingRoom',
   minifridge: '::PublicDiscovery:Amenity:MiniFridge',
   workdesk: '::PublicDiscovery:Amenity:WorkDesk',
   desk: '::PublicDiscovery:Amenity:WorkDesk',
@@ -56,9 +95,11 @@ const AMENITY_LOCALIZATION_MAP: Record<string, string> = {
     FormsModule,
     RouterModule,
     LocalizationPipe,
+    BhDatePipe,
     BhLoadingSpinnerComponent,
     BhEmptyStateComponent,
     BhModalComponent,
+    BhSearchableSelectComponent,
     BhHotelSearchBarComponent,
   ],
   templateUrl: './hotel-detail.component.html',
@@ -69,11 +110,18 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly authService = inject(AuthService);
+  private readonly oAuthStorage = inject(OAuthStorage);
+  private readonly configState = inject(ConfigStateService);
   private readonly localization = inject(LocalizationService);
   private readonly toastr = inject(BhToastrService);
   private readonly publicHotelService = inject(PublicHotelService);
+  readonly wishlist = inject(CustomerWishlistService);
+  private readonly reviewService = inject(ReviewService);
+  private readonly sessionState = inject(SessionStateService);
+  private readonly currentLang = toSignal(this.sessionState.getLanguage$(), { initialValue: 'vi' });
   private readonly listingSearchSession = inject(ListingSearchSessionService);
   private readonly checkoutSession = inject(BookingCheckoutSessionService);
+  private readonly breadcrumbService = inject(CustomerBreadcrumbService);
   private readonly destroy$ = new Subject<void>();
 
   readonly todayStr = this.formatDate(new Date());
@@ -91,6 +139,48 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
     hideCancelButton: false,
     size: 'lg',
   };
+
+  // Public Reviews (RM-033)
+  private lastLoadedReviewsHotelId = '';
+  readonly starBuckets = [5, 4, 3, 2, 1];
+  readonly reviewPageSize = 6;
+  readonly reviewsResult = signal<PublicHotelReviewsResultDto | null>(null);
+  readonly isLoadingReviews = signal<boolean>(false);
+  readonly selectedRatingBucket = signal<number | null>(null);
+  readonly reviewSortBy = signal<PublicReviewSortBy>(PublicReviewSortBy.Newest);
+  readonly reviewPageIndex = signal<number>(0);
+
+  // Report Review Modal (RM-033)
+  readonly reportModalOpen = signal<boolean>(false);
+  readonly reportTargetReview = signal<PublicHotelReviewItemDto | null>(null);
+  readonly reportReason = signal<string>('');
+  readonly isReportingReview = signal<boolean>(false);
+  readonly reportModalConfig: BhModalConfig = {
+    titleKey: '::Reviews:ReportModalTitle',
+    iconClass: 'bi bi-flag-fill text-danger',
+    confirmTextKey: '::Reviews:ReportConfirmBtn',
+    cancelTextKey: '::Common:Cancel',
+    confirmVariant: 'danger',
+    size: 'md',
+  };
+  readonly reportPresetKeys = [
+    '::Reviews:ReportPresetSpam',
+    '::Reviews:ReportPresetOffensive',
+    '::Reviews:ReportPresetFake',
+  ];
+
+  readonly reviewSortOptions = computed<SelectOption[]>(() => {
+    void this.currentLang();
+    return [
+      { value: PublicReviewSortBy.Newest, label: this.localization.instant('::Reviews:SortNewest') },
+      { value: PublicReviewSortBy.HighestScore, label: this.localization.instant('::Reviews:SortHighest') },
+      { value: PublicReviewSortBy.LowestScore, label: this.localization.instant('::Reviews:SortLowest') },
+    ];
+  });
+
+  readonly reviewTotalPages = computed<number>(() =>
+    Math.max(1, Math.ceil((this.reviewsResult()?.totalCount ?? 0) / this.reviewPageSize))
+  );
 
   hotelId = '';
   searchDestination = '';
@@ -113,6 +203,12 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
   isSummaryModalOpen = signal<boolean>(false);
   selectedSummary = signal<StaySelectionSummary | null>(null);
   selectedGalleryIndex = signal<number>(0);
+  isDescriptionExpanded = signal<boolean>(false);
+
+  readonly isDescriptionLong = computed<boolean>(() => {
+    const desc = (this.hotel()?.description || '').trim();
+    return desc.length > 380 || desc.split(/\r?\n/).length > 4;
+  });
   isGalleryLightboxOpen = signal<boolean>(false);
 
   /**
@@ -135,6 +231,10 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
     return this.authService.isAuthenticated;
   }
 
+  get isNonCustomerAuthenticated(): boolean {
+    return this.isAuthenticated && !isCustomerOnlyRole(this.oAuthStorage, this.configState);
+  }
+
   get minCheckOutDate(): string {
     const checkIn = this.parseDate(this.checkInDate) ?? new Date();
     return this.formatDate(this.addDays(checkIn, 1));
@@ -145,6 +245,7 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.wishlist.ensureLoaded();
     this.publicHotelService.getCities().subscribe({
       next: cities => this.availableCities.set(cities ?? []),
       error: () => this.availableCities.set([]),
@@ -165,10 +266,18 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
         }
 
         this.fetchHotelDetail();
+        if (this.lastLoadedReviewsHotelId !== id) {
+          this.lastLoadedReviewsHotelId = id;
+          this.selectedRatingBucket.set(null);
+          this.reviewSortBy.set(PublicReviewSortBy.Newest);
+          this.reviewPageIndex.set(0);
+          this.fetchHotelReviews();
+        }
       });
   }
 
   ngOnDestroy(): void {
+    this.breadcrumbService.clear();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -252,6 +361,11 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
   }
 
   selectRatePlan(roomType: PublicRoomTypeDetailDto, quote: PublicRatePlanQuoteDto): void {
+    if (this.isNonCustomerAuthenticated) {
+      this.toastr.warning('::Guard:CustomerOnlyBookingDenied', '::Common:AccessDenied');
+      return;
+    }
+
     const currentHotel = this.hotel();
     if (!currentHotel || !quote.isAvailableForSelection || this.verifyingQuoteKey()) {
       return;
@@ -311,6 +425,12 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
   }
 
   proceedToBooking(): void {
+    if (this.isNonCustomerAuthenticated) {
+      this.closeSelectionSummary();
+      this.toastr.warning('::Guard:CustomerOnlyBookingDenied', '::Common:AccessDenied');
+      return;
+    }
+
     const s = this.selectedSummary();
     if (!s) {
       this.closeSelectionSummary();
@@ -539,12 +659,15 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
       .subscribe({
         next: res => {
           this.hotel.set(res);
+          this.isDescriptionExpanded.set(false);
+          this.breadcrumbService.setDynamicTitle(res?.name);
           this.selectedGalleryIndex.set(0);
           this.syncTopSearchCriteria(this.searchDestination || res.city || '');
           this.isLoading.set(false);
         },
         error: err => {
           this.hotel.set(null);
+          this.breadcrumbService.clear();
           if (err?.status === 404) {
             this.notFound.set(true);
           } else {
@@ -553,6 +676,168 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
           this.isLoading.set(false);
         },
       });
+  }
+
+  // Public Hotel Reviews Helpers (RM-033)
+  fetchHotelReviews(): void {
+    if (!this.hotelId || !this.isValidGuid(this.hotelId)) return;
+    this.isLoadingReviews.set(true);
+
+    this.reviewService
+      .getPublicHotelReviews(this.hotelId, {
+        ratingBucket: this.selectedRatingBucket(),
+        sortBy: this.reviewSortBy(),
+        skipCount: this.reviewPageIndex() * this.reviewPageSize,
+        maxResultCount: this.reviewPageSize,
+      })
+      .subscribe({
+        next: res => {
+          this.reviewsResult.set(res);
+          this.isLoadingReviews.set(false);
+        },
+        error: () => {
+          this.isLoadingReviews.set(false);
+        },
+      });
+  }
+
+  selectRatingBucket(bucket: number | null): void {
+    const next = this.selectedRatingBucket() === bucket ? null : bucket;
+    this.selectedRatingBucket.set(next);
+    this.reviewPageIndex.set(0);
+    this.fetchHotelReviews();
+  }
+
+  onReviewSortChange(value: PublicReviewSortBy | null): void {
+    this.reviewSortBy.set(value ?? PublicReviewSortBy.Newest);
+    this.reviewPageIndex.set(0);
+    this.fetchHotelReviews();
+  }
+
+  goToReviewPage(pageIndex: number): void {
+    if (pageIndex < 0 || pageIndex >= this.reviewTotalPages() || pageIndex === this.reviewPageIndex()) {
+      return;
+    }
+    this.reviewPageIndex.set(pageIndex);
+    this.fetchHotelReviews();
+  }
+
+  scrollToReviews(): void {
+    const el = document.getElementById('hotel-reviews-section');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  getReviewRatingLabelKey(score?: number | null): string {
+    const val = score ?? 0;
+    if (val >= 4.5) return '::Reviews:LabelExcellent';
+    if (val >= 4.0) return '::Reviews:LabelVeryGood';
+    if (val >= 3.5) return '::Reviews:LabelGood';
+    if (val >= 3.0) return '::Reviews:LabelFair';
+    return '::Reviews:LabelAverage';
+  }
+
+  getDistributionCount(star: number): number {
+    const dist = this.reviewsResult()?.summary?.starDistribution;
+    if (!dist) return 0;
+    return Number(dist[star] ?? (dist as Record<string, number>)[String(star)] ?? 0);
+  }
+
+  getDistributionPercent(star: number): number {
+    const total = this.reviewsResult()?.summary?.totalCount ?? 0;
+    if (total <= 0) return 0;
+    return Math.round((this.getDistributionCount(star) / total) * 100);
+  }
+
+  getCriterionPercent(score?: number | null): number {
+    if (!score || score <= 0) return 0;
+    return Math.min(100, Math.round((score / 5) * 100));
+  }
+
+  resolveReviewAvatarUrl(avatarUrl?: string | null): string | null {
+    return this.reviewService.resolveAvatarUrl(avatarUrl);
+  }
+
+  resolveReviewPhotoUrl(photoUrl?: string | null): string {
+    return this.reviewService.resolveAssetUrl(photoUrl) || '';
+  }
+
+  openReportModal(review: PublicHotelReviewItemDto): void {
+    if (!this.isAuthenticated) {
+      this.toastr.warning(this.localization.instant('::Reviews:ReportLoginRequired'));
+      return;
+    }
+    if (review.isCurrentUserAuthor || review.hasCurrentUserReported) return;
+    this.reportTargetReview.set(review);
+    this.reportReason.set('');
+    this.reportModalOpen.set(true);
+  }
+
+  closeReportModal(): void {
+    if (this.isReportingReview()) return;
+    this.reportModalOpen.set(false);
+    this.reportTargetReview.set(null);
+    this.reportReason.set('');
+  }
+
+  selectReportPreset(key: string): void {
+    this.reportReason.set(this.localization.instant(key));
+  }
+
+  submitReviewReport(): void {
+    const target = this.reportTargetReview();
+    if (!target || this.isReportingReview()) return;
+
+    const reason = this.reportReason().trim();
+    if (reason.length < 5) {
+      this.toastr.warning(this.localization.instant('::Reviews:ReportReasonPlaceholder'));
+      return;
+    }
+
+    this.isReportingReview.set(true);
+    this.reviewService.reportReview(target.id, { reason }).subscribe({
+      next: () => {
+        this.isReportingReview.set(false);
+        this.reportModalOpen.set(false);
+        this.reportTargetReview.set(null);
+        this.reportReason.set('');
+        this.reviewsResult.update(res => {
+          if (!res) return res;
+          return {
+            ...res,
+            items: res.items.map(it =>
+              it.id === target.id ? { ...it, hasCurrentUserReported: true } : it
+            ),
+          };
+        });
+        this.toastr.success(this.localization.instant('::Reviews:ReportSuccess'));
+      },
+      error: err => {
+        this.isReportingReview.set(false);
+        this.toastr.error(
+          err?.error?.error?.message || this.localization.instant('::Common:Error')
+        );
+      },
+    });
+  }
+
+  getGuestInitials(name: string): string {
+    const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'G';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  onToggleHotelWishlist(): void {
+    const h = this.hotel();
+    if (!h) return;
+    const added = this.wishlist.toggle(h.id);
+    this.toastr.success(
+      this.localization.instant(
+        added ? '::PublicDiscovery:WishlistAddedToast' : '::PublicDiscovery:WishlistRemovedToast'
+      )
+    );
   }
 
   private isValidGuid(value: string): boolean {

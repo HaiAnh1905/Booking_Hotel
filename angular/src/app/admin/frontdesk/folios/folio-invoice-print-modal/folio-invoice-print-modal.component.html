@@ -1,0 +1,157 @@
+@if (isOpen() && folio(); as f) {
+  <div class="invoice-backdrop" (click)="onClose()">
+    <div class="invoice-dialog" (click)="$event.stopPropagation()">
+      <div class="invoice-toolbar no-print">
+        <span class="toolbar-title">
+          <i class="fa-solid fa-file-invoice me-2"></i>
+          {{ f.folioNumber }}
+        </span>
+        <div class="toolbar-actions">
+          <button type="button" class="btn-print" (click)="onPrint()">
+            <i class="fa-solid fa-print me-2"></i>
+            {{ 'Folio:InvoicePrintAction' | abpLocalization }}
+          </button>
+          <button type="button" class="btn-close-modal" (click)="onClose()">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="invoice-sheet" id="bh-folio-invoice-print-area">
+        <div class="invoice-header">
+          <div class="brand-block">
+            <div class="brand-name">Booking Hotel</div>
+            <div class="hotel-name">{{ f.hotelName }}</div>
+            @if (f.hotelAddress) {
+              <div class="hotel-meta">{{ f.hotelAddress }}</div>
+            }
+            <div class="hotel-meta">
+              @if (f.hotelPhone) {
+                <span>{{ f.hotelPhone }}</span>
+              }
+              @if (f.hotelPhone && f.hotelEmail) {
+                <span> · </span>
+              }
+              @if (f.hotelEmail) {
+                <span>{{ f.hotelEmail }}</span>
+              }
+            </div>
+          </div>
+
+          <div class="invoice-title-block">
+            <h1 class="invoice-heading">{{ 'Folio:InvoiceTitle' | abpLocalization }}</h1>
+            <div class="meta-row">
+              <span>{{ 'Folio:ColFolioNumber' | abpLocalization }}:</span>
+              <strong>{{ f.folioNumber }}</strong>
+            </div>
+            <div class="meta-row">
+              <span>{{ 'Folio:ColBooking' | abpLocalization }}:</span>
+              <strong>{{ f.bookingCode }}</strong>
+            </div>
+            <div class="meta-row">
+              <span>{{ 'Folio:InvoiceIssuedDate' | abpLocalization }}:</span>
+              <strong>{{ issuedDate | bhDate : 'datetime' }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="guest-info-grid">
+          <div class="info-box">
+            <div class="info-label">{{ 'Folio:ColGuest' | abpLocalization }}</div>
+            <div class="info-value fw-bold">{{ f.guestFullName }}</div>
+            @if (f.guestPhone) {
+              <div class="info-sub">{{ f.guestPhone }}</div>
+            }
+            @if (f.guestEmail) {
+              <div class="info-sub">{{ f.guestEmail }}</div>
+            }
+          </div>
+          <div class="info-box">
+            <div class="info-label">{{ 'Folio:ColStayDates' | abpLocalization }}</div>
+            <div class="info-value">
+              {{ f.checkInDate | bhDate }} → {{ f.checkOutDate | bhDate }}
+            </div>
+            <div class="info-sub">
+              {{ f.roomTypeName }}
+              @if (f.assignedRoomNumbers) {
+                <span> · {{ f.assignedRoomNumbers }}</span>
+              }
+            </div>
+          </div>
+        </div>
+
+        <table class="invoice-table">
+          <thead>
+            <tr>
+              <th>{{ 'Folio:ColServiceDate' | abpLocalization }}</th>
+              <th>{{ 'Folio:ColDescription' | abpLocalization }}</th>
+              <th class="text-center">{{ 'Folio:ColQuantity' | abpLocalization }}</th>
+              <th class="text-end">{{ 'Folio:ColUnitPrice' | abpLocalization }}</th>
+              <th class="text-end">{{ 'Folio:ColAmount' | abpLocalization }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of activeLineItems(); track item.id) {
+              <tr>
+                <td>{{ item.serviceDate | bhDate }}</td>
+                <td>{{ getLineDescription(item) }}</td>
+                <td class="text-center">{{ item.quantity }}</td>
+                <td class="text-end">{{ item.unitPrice | number : '1.0-0' }} ₫</td>
+                <td class="text-end fw-semibold">{{ item.amount | number : '1.0-0' }} ₫</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+
+        <div class="invoice-totals">
+          <div class="totals-card">
+            <div class="total-row">
+              <span>{{ 'Folio:RoomChargesLabel' | abpLocalization }}</span>
+              <span>{{ f.roomChargesTotal | number : '1.0-0' }} ₫</span>
+            </div>
+            @if (f.serviceChargesTotal > 0) {
+              <div class="total-row">
+                <span>{{ 'Folio:ServiceChargesLabel' | abpLocalization }}</span>
+                <span>{{ f.serviceChargesTotal | number : '1.0-0' }} ₫</span>
+              </div>
+            }
+            @if (f.feeChargesTotal > 0) {
+              <div class="total-row">
+                <span>{{ 'Folio:FeeChargesLabel' | abpLocalization }}</span>
+                <span>{{ f.feeChargesTotal | number : '1.0-0' }} ₫</span>
+              </div>
+            }
+            @if (f.adjustmentTotal !== 0) {
+              <div class="total-row">
+                <span>{{ 'Folio:AdjustmentLabel' | abpLocalization }}</span>
+                <span>{{ f.adjustmentTotal | number : '1.0-0' }} ₫</span>
+              </div>
+            }
+            <div class="total-row grand">
+              <span>{{ 'Folio:ColGrandTotal' | abpLocalization }}</span>
+              <span>{{ f.grandTotal | number : '1.0-0' }} ₫</span>
+            </div>
+            <div class="total-row">
+              <span>{{ 'Folio:ColPaidTotal' | abpLocalization }}</span>
+              <span>{{ f.paidTotal | number : '1.0-0' }} ₫</span>
+            </div>
+            <div class="total-row balance">
+              <span>{{ 'Folio:ColBalanceDue' | abpLocalization }}</span>
+              <span>{{ f.balanceDue | number : '1.0-0' }} ₫</span>
+            </div>
+            @if (f.overpaidAmount > 0) {
+              <div class="total-row overpaid">
+                <span>{{ 'Folio:OverpaidLabel' | abpLocalization }}</span>
+                <span>{{ f.overpaidAmount | number : '1.0-0' }} ₫</span>
+              </div>
+            }
+          </div>
+        </div>
+
+        <div class="invoice-footer">
+          <p>{{ 'Folio:InvoiceThankYou' | abpLocalization }}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+}

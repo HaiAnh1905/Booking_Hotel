@@ -317,8 +317,8 @@ public class FrontdeskRoomTimelineAppService : FrontdeskAppServiceBase, IFrontde
         var totalClosures = 0;
 
         foreach (var room in filteredRooms
-            .OrderBy(r => roomTypeDict.TryGetValue(r.RoomTypeId, out var rt) ? rt.Name : string.Empty, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(r => r.Floor)
+            .OrderBy(r => r.Floor)
+            .ThenBy(r => r.RoomNumber.Length)
             .ThenBy(r => r.RoomNumber, StringComparer.OrdinalIgnoreCase))
         {
             barsByRoom.TryGetValue(room.Id, out var rBars);

@@ -1,10 +1,11 @@
-# Đặc Tả Tính Năng: Thông Tin Đặt Phòng, Kiểm Tra, Tạo Đơn & Xác Nhận Đặt Phòng Cho Khách Hàng (RM-014)
+# Đặc Tả Tính Năng: Thông Tin Đặt Phòng, Kiểm Tra, Tạo Đơn & Xác Nhận Đặt Phòng Cho Khách Hàng (RM-015)
 
 **Nhánh tính năng (Feature Branch)**: `015-customer-booking-checkout`  
 **Ngày tạo**: 2026-11-26  
-**Trạng thái**: Bản nháp (Draft)  
-**Tham chiếu Roadmap**: RM-014  
-**Đầu vào**: Mô tả từ người dùng: "RM-014 Khách hàng nhập thông tin cần thiết để khách sạn biết ai là người đặt phòng và ai sẽ trực tiếp lưu trú: Booking Information (Booker, Guest theo từng phòng, Special Requests), Booking Review, Booking Creation (kiểm tra lại phòng trống, giá, chống đặt trùng), xử lý Payment Policy (Pay Online, Pay at Hotel, Pay Deposit, Pay Full Amount), Booking Confirmation (hiển thị chi tiết, gửi email, lưu vào My Bookings) trong tổng thể quy trình 9 bước Customer Booking."
+**Cập nhật chuẩn hóa**: 2026-12-09  
+**Trạng thái**: Hoàn tất & Chuẩn hóa (Synchronized)  
+**Tham chiếu Roadmap**: RM-015  
+**Đầu vào**: Mô tả từ người dùng: "RM-015 Khách hàng nhập thông tin cần thiết để khách sạn biết ai là người đặt phòng và ai sẽ trực tiếp lưu trú: Booking Information (Booker, Guest theo từng phòng, Special Requests), Booking Review, Booking Creation (kiểm tra lại phòng trống, giá, chống đặt trùng bằng `IdempotencyKey` và đối chiếu `ExpectedTotalAmount`), xử lý Payment Policy (`PayAtHotel`, `PayOnline`), Booking Confirmation (hiển thị chi tiết, gửi email, lưu vào My Bookings) trong tổng thể quy trình 9 bước Customer Booking."
 
 ---
 
@@ -12,7 +13,7 @@
 
 Đặc tả này bao phủ **Bước 5 đến Bước 8** trong tổng thể quy trình 9 bước đặt phòng dành cho khách hàng trên nền tảng **Booking Hotel**, đồng thời kết nối liền mạch sang **Bước 9 (Đơn đặt phòng của tôi – My Bookings)**:
 
-1. **Tìm kiếm khách sạn (Hotel Search)** *(đã hoàn thành ở RM-013)* — Tìm kiếm khách sạn và điều kiện lưu trú.
+1. **Tìm kiếm khách sạn (Hotel Search)** *(đã hoàn thành ở RM-013 & RM-014)* — Tìm kiếm khách sạn và điều kiện lưu trú.
 2. **Chi tiết khách sạn (Hotel Details)** *(đã hoàn thành ở RM-013)* — Xem hồ sơ, hình ảnh và quy định của khách sạn.
 3. **Chọn hạng phòng & gói giá (Room & Rate Plan Selection)** *(đã hoàn thành ở RM-013)* — Chọn hạng phòng và gói giá phù hợp.
 4. **Tóm tắt lựa chọn lưu trú (Stay Selection Summary)** *(đã hoàn thành ở RM-013)* — Kiểm tra phòng trống, sức chứa, giá và chính sách.
@@ -31,11 +32,11 @@
 ### Phiên 2026-11-26
 
 - Q: Khách vãng lai (chưa đăng nhập) có được phép hoàn tất đặt phòng trực tiếp không, hay bắt buộc phải đăng nhập trước khi vào trang Thông tin đặt phòng? → A: Bắt buộc đăng nhập trước khi đặt phòng; hệ thống tự động giữ nguyên phòng/gói giá đã chọn sau khi đăng nhập và gắn mọi đơn vào **My Bookings**.
-- Q: Đối với các gói giá yêu cầu thanh toán trước (`Pay Online`, `Pay Deposit`, `Pay Full Amount`), hệ thống nên xử lý bước thanh toán như thế nào trong phạm vi RM-014? → A: Ghi nhận đầy đủ `Payment Policy`, số tiền cần thanh toán và trạng thái `Pending Payment` / `Unpaid`, hiển thị hướng dẫn thanh toán trên trang Confirmation; tách tích hợp cổng thanh toán bên thứ ba (VNPay/MoMo/Stripe) sang một hạng mục riêng sau.
+- Q: Đối với các gói giá yêu cầu thanh toán trước (`Pay Online`), hệ thống nên xử lý bước thanh toán như thế nào trong phạm vi RM-015? → A: Ghi nhận đầy đủ `Payment Policy = PayOnline`, tổng số tiền cần thanh toán (`ExpectedPaymentAmount = TotalAmount`) và trạng thái `Pending Payment` / `Unpaid` với thời hạn giữ phòng mặc định **15 phút** (tự động hủy quá hạn qua `PendingPaymentExpirationWorker`), hiển thị hướng dẫn thanh toán trên trang Confirmation; tích hợp cổng thanh toán trực tuyến được thực hiện liền mạch ở `RM-016`.
 - Q: Khi khách xác nhận một đơn đặt phòng theo chính sách **Pay at Hotel**, trạng thái ban đầu (`Booking Status`) của đơn nên là gì? → A: **Pending Confirmation** (Chờ khách sạn xác nhận), giữ chỗ phòng ngay lập tức để chống đặt trùng và đồng bộ sang danh sách chờ Lễ tân xác nhận.
-- Q: Trong phạm vi RM-014, mục **My Bookings** cần hỗ trợ đến mức chức năng nào cho khách hàng? → A: Trang danh sách **My Bookings** (lọc theo trạng thái) và **Xem chi tiết đơn đặt phòng** (chỉ đọc); tách tính năng khách tự chỉnh sửa/hủy đơn (tính phạt hủy/hoàn tiền) sang hạng mục tiếp theo.
+- Q: Trong phạm vi RM-015, mục **My Bookings** cần hỗ trợ đến mức chức năng nào cho khách hàng? → A: Trang danh sách **My Bookings** (lọc theo trạng thái) và **Xem chi tiết đơn đặt phòng** (chỉ đọc); tách tính năng khách tự chỉnh sửa/hủy đơn (tính phạt hủy/hoàn tiền) sang hạng mục tiếp theo.
 - Q: Khi khách hàng đặt từ 2 phòng trở lên và chính người đặt cũng lưu trú (không chọn "Đặt cho người khác"), việc nhập tên khách lưu trú cho các phòng còn lại (Phòng 2..N) nên áp dụng quy tắc nào? → A: Phòng 1 tự động lấy thông tin người đặt (cho phép sửa); Phòng 2..N tùy chọn nhập tên khách riêng (nếu để trống hệ thống tự mặc định theo tên người đặt phòng).
-- Q: Khi một gói giá áp dụng chính sách **Pay Deposit** (Thanh toán tiền đặt cọc), hệ thống nên tính số tiền đặt cọc theo quy tắc mặc định nào nếu gói giá chưa cấu hình tỷ lệ cọc riêng? → A: Mặc định **30% tổng tiền đơn đặt phòng** (làm tròn đến 1.000 VNĐ).
+- Q: Các chính sách thanh toán hiện hành trên gói giá gồm những loại nào? → A: Hệ thống vận hành chuẩn hóa 2 chính sách thanh toán gắn với `RatePlan`: **`PayAtHotel`** (gói linh hoạt `IsRefundable = true`) và **`PayOnline`** (gói không hoàn hủy `IsRefundable = false`, thanh toán toàn bộ trực tuyến). Chính sách đặt cọc một phần sẽ chỉ mở rộng khi `RatePlan` bổ sung cấu hình tỷ lệ cọc.
 
 ---
 
@@ -87,7 +88,7 @@ Khi khách nhấn **Xác nhận đặt phòng** ở bước Review, hệ thống
 **Kịch bản chấp nhận (Acceptance Scenarios)**:
 
 1. **Given** khách hàng xác nhận một đơn hợp lệ theo chính sách `Pay at Hotel`, **When** hệ thống xử lý xác nhận, **Then** hệ thống kiểm tra lại phòng trống thực tế, tính lại tổng tiền từ quy tắc bảng giá hiện hành, kiểm tra tính hợp lệ của thông tin khách, tạo đơn với Mã đặt phòng duy nhất, giữ chỗ phòng trống ngay lập tức, ghi nhận Trạng thái thanh toán là **Chưa thanh toán (Unpaid)** (không cần thanh toán trực tuyến lúc đặt) và đặt Trạng thái đơn ban đầu là **Chờ xác nhận (Pending Confirmation)**.
-2. **Given** khách hàng xác nhận một đơn có gói giá yêu cầu thanh toán trực tuyến trước (`Pay Online`, `Pay Deposit`, hoặc `Pay Full Amount`), **When** hệ thống xử lý xác nhận, **Then** hệ thống tạo đơn với Trạng thái thanh toán **Chưa thanh toán (Unpaid)**, ghi nhận đúng chính sách thanh toán & số tiền cần trả (tiền cọc hoặc toàn bộ), đặt Trạng thái đơn là **Chờ thanh toán (Pending Payment)** và hiển thị hướng dẫn thanh toán rõ ràng trên màn hình Xác nhận đặt phòng (sẵn sàng cắm cổng thanh toán bên thứ ba ở giai đoạn riêng).
+2. **Given** khách hàng xác nhận một đơn có gói giá yêu cầu thanh toán trực tuyến trước (`Pay Online`), **When** hệ thống xử lý xác nhận, **Then** hệ thống tạo đơn với Trạng thái thanh toán **Chưa thanh toán (Unpaid)**, ghi nhận `ExpectedPaymentAmount = TotalAmount`, đặt Trạng thái đơn là **Chờ thanh toán (Pending Payment)** với thời hạn giữ phòng **15 phút** và hiển thị nút/hướng dẫn thanh toán trực tuyến trên màn hình Xác nhận đặt phòng.
 3. **Given** chỉ còn đúng 1 phòng trống cho hạng phòng và khoảng ngày đã chọn, **When** hai khách hàng nhấn Xác nhận đặt phòng cùng một thời điểm, **Then** hệ thống tuần tự hóa kiểm tra tồn kho để chỉ đúng 1 đơn được tạo thành công, còn khách thứ hai nhận thông báo phòng đã hết và không phát sinh overbooking.
 4. **Given** giá phòng, phòng trống hoặc hạn chế CTA/CTD thay đổi trong khoảng thời gian khách đang điền biểu mẫu, **When** hệ thống kiểm tra lại lúc xác nhận, **Then** hệ thống từ chối dữ liệu cũ, thông báo rõ cho khách về thay đổi (ví dụ hết phòng hoặc giá đã cập nhật) và không tạo đơn theo mức giá cũ.
 
@@ -145,20 +146,24 @@ Ngay sau khi đơn đặt phòng được tạo thành công, khách hàng thấ
 - **FR-011**: Khi khách nhấn xác nhận đặt phòng, hệ thống PHẢI thực hiện lần lượt 6 bước xác thực tại máy chủ: (1) kiểm tra lại phòng trống thực tế, (2) kiểm tra lại gói giá, điều kiện CTA/CTD và tính lại giá chuẩn xác, (3) kiểm tra hợp lệ thông tin người đặt & khách lưu trú, (4) tạo đơn đặt phòng, (5) ghi nhận thông tin & trạng thái thanh toán, và (6) cập nhật trạng thái đơn phù hợp.
 - **FR-012**: Hệ thống PHẢI bỏ qua mọi tổng tiền hay đơn giá gửi từ trình duyệt; mọi con số tài chính lưu trên đơn PHẢI do hệ thống tự tính lại từ bảng giá hiện hành của khách sạn.
 - **FR-013**: Hệ thống PHẢI ngăn chặn overbooking khi nhiều khách cùng đặt phòng trống cuối cùng trong các khoảng thời gian giao nhau.
-- **FR-014**: Hệ thống PHẢI ngăn chặn việc tạo trùng đơn khi khách nhấn đúp nút xác nhận hoặc gửi lại yêu cầu giống nhau.
+- **FR-014 (Chống tạo đơn trùng & Phát hiện đổi giá bắt buộc)**: Yêu cầu tạo đơn đặt phòng PHẢI bắt buộc cung cấp đầy đủ hai trường **`IdempotencyKey`** (khóa định danh duy nhất cho mỗi lượt xác nhận nhằm chống tạo trùng đơn khi khách nhấn đúp hoặc gửi lại yêu cầu) và **`ExpectedTotalAmount`** (tổng tiền hiển thị ở bước Booking Review để máy chủ đối chiếu và từ chối nếu bảng giá vừa thay đổi trước lúc xác nhận). Máy chủ PHẢI từ chối yêu cầu nếu thiếu hoặc không hợp lệ bất kỳ trường nào trong hai trường này.
 
 #### Xử Lý Chính Sách Thanh Toán (Bước 7)
-- **FR-015**: Hệ thống PHẢI hỗ trợ đầy đủ 4 chính sách thanh toán của gói giá:
-  - **Pay Online**: tạo đơn ở trạng thái **Chờ thanh toán (Pending Payment)**, Trạng thái thanh toán **Chưa thanh toán (Unpaid)**, ghi nhận số tiền cần trả trực tuyến và hiển thị hướng dẫn thanh toán (sẵn sàng tích hợp cổng thanh toán ở giai đoạn riêng).
-  - **Pay at Hotel**: hoàn tất đặt phòng không cần thanh toán trực tuyến tại thời điểm đặt, đồng thời ghi nhận rõ Trạng thái thanh toán là **Chưa thanh toán (Unpaid)**.
-  - **Pay Deposit**: tạo đơn ở trạng thái **Chờ thanh toán (Pending Payment)**, Trạng thái thanh toán **Chưa thanh toán (Unpaid)**, ghi nhận số tiền đặt cọc (mặc định **30% tổng tiền đơn đặt phòng**, làm tròn đến 1.000 VNĐ khi gói giá chưa cấu hình tỷ lệ riêng) và hiển thị hướng dẫn thanh toán cọc.
-  - **Pay Full Amount**: tạo đơn ở trạng thái **Chờ thanh toán (Pending Payment)**, Trạng thái thanh toán **Chưa thanh toán (Unpaid)**, ghi nhận toàn bộ số tiền cần trả trước và hiển thị hướng dẫn thanh toán.
-- **FR-016**: Hệ thống PHẢI gán trạng thái ban đầu của đơn một cách nhất quán theo chính sách thanh toán: **Chờ xác nhận (Pending Confirmation)** cho đơn `Pay at Hotel` (giữ chỗ phòng ngay và xuất hiện ở hàng đợi chờ xác nhận của Lễ tân), và **Chờ thanh toán (Pending Payment)** cho các đơn thanh toán trước (`Pay Online`, `Pay Deposit`, `Pay Full Amount`).
+- **FR-015**: Hệ thống PHẢI hỗ trợ đầy đủ 2 chính sách thanh toán hiện hành gắn với gói giá (`RatePlan`):
+  - **Pay at Hotel (Thanh toán tại khách sạn)**: áp dụng cho các gói giá linh hoạt (`IsRefundable = true`); hoàn tất đặt phòng không cần thanh toán trực tuyến tại thời điểm đặt, đồng thời ghi nhận rõ Trạng thái thanh toán là **Chưa thanh toán (Unpaid)**.
+  - **Pay Online (Thanh toán trực tuyến toàn bộ)**: áp dụng cho các gói giá không hoàn hủy (`IsRefundable = false`); tạo đơn ở trạng thái **Chờ thanh toán (Pending Payment)**, Trạng thái thanh toán **Chưa thanh toán (Unpaid)**, ghi nhận toàn bộ số tiền cần thanh toán trước (`ExpectedPaymentAmount = TotalAmount`) và hiển thị hướng dẫn thanh toán trực tuyến. *(Chính sách đặt cọc một phần theo tỷ lệ riêng của từng gói giá nằm ngoài phạm vi hiện tại và sẽ mở rộng khi `RatePlan` bổ sung cấu hình tỷ lệ cọc.)*
+- **FR-016**: Hệ thống PHẢI gán trạng thái ban đầu của đơn một cách nhất quán theo chính sách thanh toán: **Chờ xác nhận (Pending Confirmation)** cho đơn `Pay at Hotel` (giữ chỗ phòng ngay và xuất hiện ở hàng đợi chờ xác nhận của Lễ tân; Lễ tân có SLA xác nhận trước `StandardCheckInTime` của ngày nhận phòng — nếu quá ngày nhận phòng mà chưa xác nhận sẽ bị cảnh báo/xử lý hủy để tránh giữ tồn kho vô thời hạn), và **Chờ thanh toán (Pending Payment)** cho đơn thanh toán trước `Pay Online` với **thời hạn giữ phòng mặc định 15 phút** (`VnPay:PendingPaymentExpirationMinutes`, đồng bộ với `016 FR-014`); nếu hết thời hạn mà chưa có giao dịch thanh toán thành công, tiến trình nền `PendingPaymentExpirationWorker` tự động hủy đơn để giải phóng tồn kho phòng.
 
 #### Xác Nhận Đặt Phòng, Email & My Bookings (Bước 8 & Chuyển Tiếp Bước 9)
 - **FR-017**: Ngay sau khi tạo đơn thành công, hệ thống PHẢI hiển thị màn hình Xác nhận đặt phòng gồm đầy đủ: Mã đặt phòng duy nhất (`Booking Code`), Tên khách sạn, Thông tin phòng & Gói giá, Ngày Check-in / Check-out, Thông tin người đặt (và khách từng phòng), Yêu cầu đặc biệt, Tổng tiền, Trạng thái thanh toán, Trạng thái đặt phòng và Chính sách nhận phòng / trả phòng.
 - **FR-018**: Hệ thống PHẢI gửi email xác nhận đặt phòng tới email người đặt sau khi tạo đơn mà không làm hỏng giao dịch đặt phòng nếu máy chủ email gặp lỗi tạm thời.
-- **FR-019**: Hệ thống PHẢI gắn đơn đặt phòng với tài khoản khách hàng đang đăng nhập để hiển thị ngay trong **My Bookings** (có lọc theo trạng thái) và cung cấp màn hình xem chi tiết đơn (chỉ đọc) đầy đủ thông tin. Các tính năng khách tự chỉnh sửa/hủy đơn (kèm tính phạt hủy/hoàn tiền) được tách sang hạng mục tiếp theo.
+- **FR-019**: Hệ thống PHẢI gắn đơn đặt phòng với tài khoản khách hàng đang đăng nhập để hiển thị ngay trong **My Bookings** (có lọc theo trạng thái) và cung cấp màn hình xem chi tiết đơn đầy đủ thông tin.
+- **FR-019a (Khách tự hủy đơn & Hạn hoàn tiền — B3)**: Trên **My Bookings**, khách hàng ĐƯỢC PHÉP tự hủy đơn do chính mình sở hữu khi đơn đang ở trạng thái `PendingPayment`, `PendingConfirmation` hoặc `Confirmed` và chưa qua ngày nhận phòng (`CanCustomerCancel`):
+  - **Chính sách hoàn tiền theo Snapshot (`PricingSnapshotJson`)**:
+    - Nếu gói giá `IsRefundable == true` và thời điểm hủy (theo `Hotel.TimeZoneId`) **trước mốc `CheckInDate + StandardCheckInTime − CancellationCutoffHours`**: miễn phí hủy, hoàn **100%** số tiền đã thanh toán (`TotalPaidAmount`).
+    - Nếu hủy **sau mốc cắt (`CancellationCutoffHours`)** hoặc gói giá `IsRefundable == false` (Không hoàn hủy): không hoàn tiền (`RefundDueAmount = 0`).
+  - Nếu `RefundDueAmount > 0`, đơn chuyển `BookingStatus = Cancelled` kèm `CancellationRefundStatus = PendingRefund` để Lễ tân/Quản lý xác nhận hoàn tiền và ghi giao dịch `PaymentTransaction(Refunded)` (`020 FR-005`).
+  - Giải phóng ngay toàn bộ phân phòng (`RoomAssignment.IsActive = false`) & tồn kho, gửi thông báo In-App (`RM-022`) + Email (`RM-023`). Chặn tuyệt đối IDOR (khách không xem/hủy được đơn của người khác).
 - **FR-020**: Đơn đặt phòng mới tạo PHẢI lập tức hiển thị trong phân hệ vận hành của đúng khách sạn (Lễ tân & Quản lý khách sạn) theo đúng phạm vi Tenant và cơ sở.
 
 #### Đa Ngôn Ngữ, Thương Hiệu & Quy Chuẩn Giao Diện
@@ -169,7 +174,7 @@ Ngay sau khi đơn đặt phòng được tạo thành công, khách hàng thấ
 
 - **Booking (Đơn đặt phòng)**: Đại diện cho một đơn đặt phòng chính thức gắn với một khách sạn và một Tenant. Thuộc tính chính: Mã đặt phòng duy nhất (`BookingCode`), Khách sạn, Hạng phòng, Gói giá, Ngày nhận–trả phòng, Số phòng, Số khách, Thông tin người đặt (họ tên, email, SĐT, quốc gia/quốc tịch), Yêu cầu đặc biệt (các tùy chọn + giờ đến dự kiến + ghi chú), Tổng tiền chuẩn xác, Chính sách thanh toán, Trạng thái thanh toán (`Unpaid`, `PartiallyPaid`, `Paid`, `Refunded`), Trạng thái đơn (`PendingPayment`, `PendingConfirmation`, `Confirmed`, ...), và tài khoản Khách hàng sở hữu đơn.
 - **Booking Room Guest (Khách lưu trú theo từng phòng)**: Đại diện cho khách lưu trú tại từng phòng cụ thể (`RoomIndex`: 1..N) trong đơn nhiều phòng hoặc đặt hộ. Thuộc tính chính: Số thứ tự phòng, Họ tên khách lưu trú, Quốc tịch khách (tùy chọn), Thông tin liên hệ khách (tùy chọn), cờ xác định có trùng với người đặt hay không.
-- **Booking Payment Record (Thông tin thanh toán đơn)**: Theo dõi chính sách thanh toán (`PayAtHotel`, `PayOnline`, `PayDeposit`, `PayFullAmount`), số tiền cần thanh toán, số tiền đã thanh toán và trạng thái thanh toán gắn với đơn đặt phòng.
+- **Booking Payment Record (Thông tin thanh toán đơn)**: Theo dõi chính sách thanh toán (`PayAtHotel`, `PayOnline`), số tiền cần thanh toán, số tiền đã thanh toán và trạng thái thanh toán gắn với đơn đặt phòng.
 - **Stay Selection Quote (Bản ghi giá & chính sách lưu trú)**: Ảnh chụp bất biến về phòng trống, đơn giá theo từng đêm, tổng tiền, thuế/phí, quyền lợi bữa sáng, thời hạn hủy miễn phí và chính sách thanh toán được xác thực trước và tại thời điểm tạo đơn.
 
 ---
@@ -190,7 +195,7 @@ Ngay sau khi đơn đặt phòng được tạo thành công, khách hàng thấ
 ## Giả Định & Phạm Vi (Assumptions)
 
 - **Đăng nhập & My Bookings**: Khách hàng bắt buộc đăng nhập trước khi vào trang Thông tin đặt phòng hoặc tạo đơn. Lựa chọn lưu trú (khách sạn, hạng phòng, gói giá, ngày, số khách, số phòng) được bảo toàn xuyên suốt quá trình đăng nhập, và mọi đơn đặt phòng đều gắn trực tiếp vào tài khoản khách để theo dõi trong **My Bookings**.
-- **Phạm vi cổng thanh toán trực tuyến**: Trong RM-014, hệ thống ghi nhận đầy đủ cả 4 chính sách thanh toán (`PayAtHotel`, `PayOnline`, `PayDeposit`, `PayFullAmount`), theo dõi số tiền cần trả và Trạng thái thanh toán (`Unpaid`), đưa các đơn thanh toán trước sang `PendingPayment` kèm hướng dẫn thanh toán trên trang Xác nhận, và vận hành trọn vẹn `PayAtHotel` ngay lập tức. Việc tích hợp cổng thanh toán bên thứ ba (VNPay/MoMo/Stripe) được tách sang một giai đoạn riêng.
+- **Phạm vi chính sách thanh toán**: Hệ thống vận hành 2 chính sách thanh toán gắn trực tiếp với gói giá: `PayAtHotel` (gói linh hoạt — tạo đơn `PendingConfirmation` và thanh toán tại khách sạn) và `PayOnline` (gói không hoàn hủy — tạo đơn `PendingPayment` và thanh toán toàn bộ trực tuyến qua cổng thanh toán RM-016). Chính sách đặt cọc theo tỷ lệ sẽ chỉ mở rộng khi `RatePlan` bổ sung cấu hình tỷ lệ cọc.
 - **Một hạng phòng cho mỗi đơn đặt**: Thống nhất với RM-013, mỗi luồng đặt phòng áp dụng cho 1 Hạng phòng + 1 Gói giá với số lượng `rooms >= 1` phòng; phần khai báo khách theo từng phòng bao phủ từ Phòng 1 đến Phòng N trong đơn đó.
-- **Phạm vi My Bookings**: Trong RM-014, **My Bookings** bao gồm danh sách đơn đặt phòng của khách (có lọc theo trạng thái) và màn hình xem chi tiết đơn (chỉ đọc) để kết nối liền mạch từ Bước 8 sang Bước 9. Các chức năng khách tự sửa đơn, tự hủy đơn và hoàn tiền tự động nằm ngoài phạm vi RM-014 và sẽ triển khai ở hạng mục kế tiếp.
-- **Tái sử dụng hạ tầng sẵn có**: Kế thừa toàn bộ thực thể `Hotel`, `RoomType`, `Room`, `RatePlan`, `HotelRatePlan`, `RoomPriceOverride`, `RoomClosure`, `Booking`, cấu hình SMTP và `CustomerLayoutComponent` đã xây dựng từ RM-001 đến RM-013.
+- **Phạm vi My Bookings**: Trong RM-015, **My Bookings** bao gồm danh sách đơn đặt phòng của khách (có lọc theo trạng thái), xem chi tiết đơn và tự hủy đơn theo chính sách snapshot (`FR-019a`). Luồng thanh toán trực tuyến được kết nối liền mạch tại `RM-016`.
+- **Tái sử dụng hạ tầng sẵn có**: Kế thừa toàn bộ thực thể `Hotel`, `RoomType`, `Room`, `RatePlan`, `HotelRatePlan`, `RoomPriceOverride`, `RoomClosure`, `Booking`, cấu hình SMTP và `CustomerLayoutComponent` đã xây dựng từ RM-001 đến RM-014.
