@@ -5,7 +5,7 @@
     class="bh-customer-header"
     [class.has-open-menu]="isUserMenuOpen() || isMobileMenuOpen() || isLangMenuOpen() || isNotifMenuOpen()"
   >
-    <div class="container-fluid px-lg-5 d-flex align-items-center justify-content-between h-100">
+    <div class="container-fluid px-2 px-sm-3 px-lg-5 d-flex align-items-center justify-content-between h-100 bh-header-inner">
       <!-- Brand Logo -->
       <a class="bh-brand-logo" routerLink="/">
         <span class="logo-red">Booking</span>
@@ -27,7 +27,7 @@
       </nav>
 
       <!-- Right Action Controls -->
-      <div class="d-flex align-items-center gap-3">
+      <div class="d-flex align-items-center gap-1 gap-sm-2 gap-md-3 bh-header-actions">
         <!-- Wishlist Quick Icon (RM-037) -->
         <a
           routerLink="/wishlist"
@@ -67,16 +67,18 @@
           <div #userMenuContainer class="dropdown position-relative">
             <button
               type="button"
-              class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-2 user-avatar-btn"
+              class="btn btn-sm d-flex align-items-center gap-2 user-avatar-btn"
+              [class.is-open]="isUserMenuOpen()"
               (click)="toggleUserMenu()"
+              [attr.aria-expanded]="isUserMenuOpen()"
             >
               @if (userAvatarUrl) {
                 <img [src]="userAvatarUrl" [alt]="userDisplayName" class="header-avatar-img" />
               } @else {
-                <i class="fa-solid fa-circle-user fa-lg text-secondary"></i>
+                <i class="fa-solid fa-circle-user user-avatar-icon"></i>
               }
               <span class="d-none d-sm-inline fw-semibold">{{ userDisplayName || ('::Menu:Profile' | abpLocalization) }}</span>
-              <i class="fa-solid fa-chevron-down small"></i>
+              <i class="fa-solid fa-chevron-down small d-none d-sm-inline user-chevron-icon"></i>
             </button>
 
             @if (isUserMenuOpen()) {
@@ -140,66 +142,62 @@
         <!-- Mobile Menu Toggle Button -->
         <button
           type="button"
-          class="btn btn-sm btn-light d-md-none border"
+          class="btn btn-sm btn-light d-md-none border bh-mobile-toggle-btn"
+          [class.is-open]="isMobileMenuOpen()"
           (click)="toggleMobileMenu()"
+          [attr.aria-expanded]="isMobileMenuOpen()"
           aria-label="Toggle navigation"
         >
-          <i class="fa-solid fa-bars"></i>
+          <i class="fa-solid" [ngClass]="isMobileMenuOpen() ? 'fa-xmark' : 'fa-bars'"></i>
         </button>
       </div>
     </div>
 
-    <!-- Mobile Drawer Menu -->
+    <!-- Mobile Navigation Menu (Primary nav links only; account/wishlist/notifications live in header controls) -->
     @if (isMobileMenuOpen()) {
-      <div class="bh-mobile-menu d-md-none border-top p-3 bg-white shadow-sm">
-        <div class="d-flex flex-column gap-2">
-          <a routerLink="/" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
-            <i class="fa-solid fa-house me-2"></i> {{ '::Menu:Home' | abpLocalization }}
+      <div class="bh-mobile-menu d-md-none border-top bg-white shadow-sm">
+        <nav class="d-flex flex-column gap-1">
+          <a
+            routerLink="/"
+            routerLinkActive="active"
+            [routerLinkActiveOptions]="{ exact: true }"
+            class="bh-mobile-nav-link"
+            (click)="isMobileMenuOpen.set(false)"
+          >
+            <i class="fa-solid fa-house"></i>
+            <span>{{ '::Menu:Home' | abpLocalization }}</span>
           </a>
-          <a routerLink="/hotels" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
-            <i class="fa-solid fa-hotel me-2"></i> {{ '::Menu:Hotels' | abpLocalization }}
+          <a
+            routerLink="/hotels"
+            routerLinkActive="active"
+            class="bh-mobile-nav-link"
+            (click)="isMobileMenuOpen.set(false)"
+          >
+            <i class="fa-solid fa-hotel"></i>
+            <span>{{ '::Menu:Hotels' | abpLocalization }}</span>
           </a>
-          <a routerLink="/deals" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
-            <i class="bi bi-ticket-perforated-fill me-2 text-danger"></i> {{ '::Customer:NavDeals' | abpLocalization }}
+          <a
+            routerLink="/deals"
+            routerLinkActive="active"
+            class="bh-mobile-nav-link"
+            (click)="isMobileMenuOpen.set(false)"
+          >
+            <i class="bi bi-ticket-perforated-fill"></i>
+            <span>{{ '::Customer:NavDeals' | abpLocalization }}</span>
           </a>
-          <a routerLink="/wishlist" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
-            <i class="bi bi-heart-fill me-2 text-danger"></i> {{ '::Menu:Wishlist' | abpLocalization }}
-          </a>
-          @if (isAuthenticated) {
-            <a routerLink="/profile" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
-              <i class="fa-regular fa-id-badge me-2 text-danger"></i> {{ 'Profile:MenuLink' | abpLocalization }}
-            </a>
-            @if (isCustomerRoleOnly) {
-              <a routerLink="/my-bookings" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
-                <i class="fa-solid fa-suitcase-rolling me-2 text-danger"></i> {{ '::Menu:MyBookings' | abpLocalization }}
-              </a>
-              <a
-                routerLink="/deals"
-                [queryParams]="{ tab: 'wallet' }"
-                class="nav-link py-2"
-                (click)="isMobileMenuOpen.set(false)"
-              >
-                <i class="bi bi-ticket-perforated-fill me-2 text-danger"></i> {{ '::Customer:MenuMyVouchers' | abpLocalization }}
-              </a>
-            }
-          }
-          @if (isCustomerRoleOnly) {
-            <a routerLink="/notifications" class="nav-link py-2" (click)="isMobileMenuOpen.set(false)">
-              <i class="fa-regular fa-bell me-2 text-danger"></i> {{ '::Menu:Notifications' | abpLocalization }}
-            </a>
-          }
-          @if (isAuthenticated && hasManagementRole) {
-            <a [routerLink]="managementPortalUrl" class="nav-link py-2 text-primary fw-semibold" (click)="isMobileMenuOpen.set(false)">
-              <i class="fa-solid fa-gauge-high me-2"></i> {{ '::Menu:Management' | abpLocalization }}
-            </a>
-          }
           @if (!isAuthenticated) {
-            <hr class="my-2" />
-            <button type="button" class="btn btn-outline-dark btn-sm text-start" (click)="login(); isMobileMenuOpen.set(false)">
-              <i class="fa-solid fa-right-to-bracket me-2"></i> {{ '::Auth:Login' | abpLocalization }}
-            </button>
+            <div class="d-sm-none pt-2 mt-1 border-top">
+              <button
+                type="button"
+                class="btn btn-outline-dark btn-sm w-100 text-start"
+                (click)="login(); isMobileMenuOpen.set(false)"
+              >
+                <i class="fa-solid fa-right-to-bracket me-2"></i>
+                {{ '::Auth:Login' | abpLocalization }}
+              </button>
+            </div>
           }
-        </div>
+        </nav>
       </div>
     }
   </header>
@@ -254,55 +252,80 @@
 
   <!-- Customer Portal Footer -->
   <footer class="bh-customer-footer">
-    <div class="container-fluid px-lg-5 py-5">
-      <div class="row g-4 justify-content-between">
+    <div class="container-fluid px-3 px-md-4 px-lg-5 py-4 py-md-5 bh-footer-inner">
+      <div class="row g-3 g-md-4 justify-content-between">
         <!-- Col 1: Brand Info -->
-        <div class="col-lg-4 col-md-6">
-          <div class="mb-3">
+        <div class="col-lg-4 col-md-6 bh-footer-brand-col">
+          <div class="bh-footer-brand-top">
             <a class="bh-brand-logo on-dark" routerLink="/">
               <span class="logo-red">Booking</span>
               <span class="logo-black">Hotel</span>
             </a>
+
+            <div class="social-icons d-flex d-md-none gap-2">
+              <a href="#" class="bh-social-btn" aria-label="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
+              <a href="#" class="bh-social-btn" aria-label="Instagram"><i class="fa-brands fa-instagram"></i></a>
+              <a href="#" class="bh-social-btn" aria-label="YouTube"><i class="fa-brands fa-youtube"></i></a>
+            </div>
           </div>
-          <p class="text-secondary small mb-3">
+
+          <p class="bh-footer-about mb-0 mb-md-3">
             {{ '::Footer:AboutText' | abpLocalization }}
           </p>
-          <div class="d-flex gap-3 social-icons text-secondary">
-            <a href="#" class="text-secondary"><i class="fa-brands fa-facebook fa-lg"></i></a>
-            <a href="#" class="text-secondary"><i class="fa-brands fa-instagram fa-lg"></i></a>
-            <a href="#" class="text-secondary"><i class="fa-brands fa-youtube fa-lg"></i></a>
+
+          <div class="social-icons d-none d-md-flex gap-2">
+            <a href="#" class="bh-social-btn" aria-label="Facebook"><i class="fa-brands fa-facebook-f"></i></a>
+            <a href="#" class="bh-social-btn" aria-label="Instagram"><i class="fa-brands fa-instagram"></i></a>
+            <a href="#" class="bh-social-btn" aria-label="YouTube"><i class="fa-brands fa-youtube"></i></a>
           </div>
         </div>
 
         <!-- Col 2: Quick Links -->
-        <div class="col-lg-2 col-md-3 col-6">
-          <h6 class="text-white fw-bold mb-3">{{ '::Footer:QuickLinks' | abpLocalization }}</h6>
-          <ul class="list-unstyled small footer-links">
-            <li class="mb-2"><a routerLink="/" class="text-secondary text-decoration-none">{{ '::Menu:Home' | abpLocalization }}</a></li>
-            <li class="mb-2"><a routerLink="/hotels" class="text-secondary text-decoration-none">{{ '::Menu:Hotels' | abpLocalization }}</a></li>
-            <li class="mb-2"><a routerLink="/auth/login" class="text-secondary text-decoration-none">{{ '::Auth:Login' | abpLocalization }}</a></li>
+        <div class="col-lg-2 col-md-3 col-6 bh-footer-links-col">
+          <h6 class="bh-footer-heading">{{ '::Footer:QuickLinks' | abpLocalization }}</h6>
+          <ul class="list-unstyled footer-links mb-0">
+            <li><a routerLink="/">{{ '::Menu:Home' | abpLocalization }}</a></li>
+            <li><a routerLink="/hotels">{{ '::Menu:Hotels' | abpLocalization }}</a></li>
+            @if (!isAuthenticated) {
+              <li><a routerLink="/auth/login">{{ '::Auth:Login' | abpLocalization }}</a></li>
+            } @else {
+              <li><a routerLink="/deals">{{ '::Customer:NavDeals' | abpLocalization }}</a></li>
+            }
           </ul>
         </div>
 
         <!-- Col 3: Policies -->
-        <div class="col-lg-2 col-md-3 col-6">
-          <h6 class="text-white fw-bold mb-3">{{ '::Footer:PrivacyPolicy' | abpLocalization }}</h6>
-          <ul class="list-unstyled small footer-links">
-            <li class="mb-2"><a href="#" class="text-secondary text-decoration-none">{{ '::Footer:PrivacyPolicy' | abpLocalization }}</a></li>
-            <li class="mb-2"><a href="#" class="text-secondary text-decoration-none">{{ '::Footer:TermsOfService' | abpLocalization }}</a></li>
+        <div class="col-lg-2 col-md-3 col-6 bh-footer-links-col">
+          <h6 class="bh-footer-heading">{{ '::Footer:PrivacyPolicy' | abpLocalization }}</h6>
+          <ul class="list-unstyled footer-links mb-0">
+            <li><a href="#">{{ '::Footer:PrivacyPolicy' | abpLocalization }}</a></li>
+            <li><a href="#">{{ '::Footer:TermsOfService' | abpLocalization }}</a></li>
           </ul>
         </div>
 
         <!-- Col 4: Contact -->
         <div class="col-lg-3 col-md-6">
-          <h6 class="text-white fw-bold mb-3">{{ '::Footer:ContactUs' | abpLocalization }}</h6>
-          <p class="text-secondary small mb-1"><i class="fa-solid fa-location-dot me-2 text-danger"></i> Booking Hotel Plaza, Ha Noi, Vietnam</p>
-          <p class="text-secondary small mb-1"><i class="fa-solid fa-phone me-2 text-danger"></i> +84 (0) 24 3999 8888</p>
-          <p class="text-secondary small mb-1"><i class="fa-solid fa-envelope me-2 text-danger"></i> contact&#64;bookinghotel.com</p>
+          <div class="bh-footer-contact-box">
+            <h6 class="bh-footer-heading">{{ '::Footer:ContactUs' | abpLocalization }}</h6>
+            <ul class="list-unstyled bh-footer-contact-list mb-0">
+              <li>
+                <i class="fa-solid fa-location-dot"></i>
+                <span>Booking Hotel Plaza, Ha Noi, Vietnam</span>
+              </li>
+              <li>
+                <i class="fa-solid fa-phone"></i>
+                <a href="tel:+842439998888">+84 (0) 24 3999 8888</a>
+              </li>
+              <li>
+                <i class="fa-solid fa-envelope"></i>
+                <a href="mailto:contact&#64;bookinghotel.com">contact&#64;bookinghotel.com</a>
+              </li>
+            </ul>
+          </div>
         </div>
       </div>
 
-      <div class="border-top border-secondary border-opacity-25 mt-4 pt-4 text-center text-secondary small">
+      <div class="bh-footer-bottom text-center">
         <span>{{ currentYear }}© </span>
         <span class="text-white fw-bold">Booking Hotel</span>.
         <span> {{ '::Footer:AllRightsReserved' | abpLocalization }}</span>

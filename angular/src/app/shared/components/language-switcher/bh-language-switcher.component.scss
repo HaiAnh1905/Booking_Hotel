@@ -28,6 +28,17 @@
       font-family: var(--bh-font-sans);
       letter-spacing: 0.05em;
     }
+
+    @media (max-width: 575.98px) {
+      height: 32px;
+      padding: 0.15rem 0.42rem;
+      font-size: 0.74rem;
+      gap: 2px;
+
+      .flag-icon {
+        display: none;
+      }
+    }
   }
 
   .bh-lang-menu {

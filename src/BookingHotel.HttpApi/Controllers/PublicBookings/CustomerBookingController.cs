@@ -29,6 +29,18 @@ public class CustomerBookingController : BookingHotelController, ICustomerBookin
         return _customerBookingAppService.PrepareAsync(input);
     }
 
+    [HttpPost("holds/reacquire")]
+    public Task<CustomerBookingCheckoutContextDto> ReacquireHoldAsync([FromBody] PrepareCustomerBookingInput input)
+    {
+        return _customerBookingAppService.ReacquireHoldAsync(input);
+    }
+
+    [HttpPost("holds/release")]
+    public Task ReleaseHoldAsync([FromBody] ReleaseRoomHoldInput input)
+    {
+        return _customerBookingAppService.ReleaseHoldAsync(input);
+    }
+
     [HttpPost("preview-promotion")]
     public Task<CustomerPromotionPreviewDto> PreviewPromotionAsync([FromBody] PreviewCustomerPromotionInput input)
     {

@@ -18,8 +18,54 @@
     </div>
   }
 
+  <!-- Mobile Collapsible Controls (Compact Variant on < 992px) -->
+  @if (variant === 'compact') {
+    @if (!mobileExpanded()) {
+      <button
+        type="button"
+        class="bh-mobile-search-summary d-lg-none"
+        (click)="openMobileSearch()"
+      >
+        <span class="bh-mobile-summary-icon">
+          <i class="bi bi-search"></i>
+        </span>
+        <span class="bh-mobile-summary-body">
+          <span class="bh-mobile-summary-dest">
+            {{ destination().trim() || ('::PublicDiscovery:SearchDestinationPlaceholder' | abpLocalization) }}
+          </span>
+          <span class="bh-mobile-summary-meta">
+            {{ dateRangeSummary() }} · {{ guestsRoomsSummary() }}
+          </span>
+        </span>
+        <span class="bh-mobile-summary-chevron">
+          <i class="bi bi-chevron-down"></i>
+        </span>
+      </button>
+    } @else {
+      <div class="bh-mobile-search-header d-lg-none">
+        <span class="bh-mobile-header-title">
+          <i class="bi bi-search"></i>
+          <span>{{ '::PublicDiscovery:SearchHotelsButton' | abpLocalization }}</span>
+        </span>
+        <button
+          type="button"
+          class="bh-mobile-close-btn"
+          (click)="closeMobileSearch()"
+          [attr.aria-label]="'::Common:Close' | abpLocalization"
+        >
+          <i class="bi bi-x-lg"></i>
+          <span>{{ '::Common:Close' | abpLocalization }}</span>
+        </button>
+      </div>
+    }
+  }
+
   <!-- Unified 3-Box Bar + Search CTA -->
-  <form (ngSubmit)="onSubmit()" class="bh-search-bar-shell">
+  <form
+    (ngSubmit)="onSubmit()"
+    class="bh-search-bar-shell"
+    [class.is-mobile-collapsed]="variant === 'compact' && !mobileExpanded()"
+  >
     <!-- BOX 1: Destination / City / Country / Hotel -->
     <div
       class="bh-segment bh-segment-destination position-relative"

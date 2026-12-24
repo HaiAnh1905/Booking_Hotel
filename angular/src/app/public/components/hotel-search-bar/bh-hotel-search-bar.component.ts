@@ -75,6 +75,7 @@ export class BhHotelSearchBarComponent implements OnInit, OnChanges, OnDestroy {
 
   // Active popover state
   openPopover = signal<'none' | 'destination' | 'calendar' | 'guests'>('none');
+  mobileExpanded = signal<boolean>(false);
   selectingStage = signal<'checkIn' | 'checkOut'>('checkIn');
   hoveredDateStr = signal<string | null>(null);
   calendarBaseMonth = signal<{ year: number; monthIndex: number }>({
@@ -394,6 +395,7 @@ export class BhHotelSearchBarComponent implements OnInit, OnChanges, OnDestroy {
 
     this.destinationInvalid.set(false);
     this.closePopovers();
+    this.mobileExpanded.set(false);
 
     this.searchSubmit.emit({
       destination: trimmedDest,
@@ -403,6 +405,15 @@ export class BhHotelSearchBarComponent implements OnInit, OnChanges, OnDestroy {
       children: this.children(),
       rooms: this.rooms(),
     });
+  }
+
+  openMobileSearch(): void {
+    this.mobileExpanded.set(true);
+  }
+
+  closeMobileSearch(): void {
+    this.closePopovers();
+    this.mobileExpanded.set(false);
   }
 
   private syncFromCriteria(c: UnifiedHotelSearchCriteria): void {

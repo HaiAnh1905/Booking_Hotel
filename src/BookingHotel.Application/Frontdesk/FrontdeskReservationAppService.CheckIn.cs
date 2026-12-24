@@ -284,8 +284,14 @@ public partial class FrontdeskReservationAppService
         var lockRoomTypeId = await ResolveBookingRoomTypeIdAsync(preBooking)
             ?? (await _roomRepository.GetAsync(requestedRoomIds[0])).RoomTypeId;
 
-        using var _ = await _lockProvider.AcquireRoomTypeAndBookingLockAsync(input.HotelId, lockRoomTypeId, id);
+        using var _ = await _lockProvider.AcquireRoomTypePhysicalRoomsAndBookingLockAsync(
+            input.HotelId,
+            lockRoomTypeId,
+            requestedRoomIds,
+            id);
 
+        try
+        {
         using (var uow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: true))
         {
             var booking = await GetVerifiedBookingAsync(id, input.HotelId);
@@ -512,6 +518,11 @@ public partial class FrontdeskReservationAppService
 
             await uow.SaveChangesAsync();
             await uow.CompleteAsync();
+        }
+        }
+        catch (Volo.Abp.Data.AbpDbConcurrencyException)
+        {
+            throw new BusinessException("BookingHotel:PhysicalRoomConcurrencyConflict");
         }
 
         var refreshedBooking = await GetVerifiedBookingAsync(id, input.HotelId);

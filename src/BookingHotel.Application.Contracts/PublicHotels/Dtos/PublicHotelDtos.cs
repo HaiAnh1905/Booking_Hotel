@@ -51,9 +51,18 @@ public class PublicHotelSummaryDto
     public List<PublicHotelRoomPreviewDto> RoomPreviews { get; set; } = new();
 }
 
+public class PublicPopularDestinationDto
+{
+    public string City { get; set; } = string.Empty;
+    public int HotelCount { get; set; }
+    public decimal? StartingNightlyPrice { get; set; }
+    public string? ThumbnailUrl { get; set; }
+}
+
 public class PublicFeaturedHotelsDto
 {
     public List<PublicHotelSummaryDto> Hotels { get; set; } = new();
+    public List<PublicPopularDestinationDto> PopularDestinations { get; set; } = new();
     public int TotalActiveHotelsCount { get; set; }
     public int TotalCitiesCount { get; set; }
     public DateTime CheckInDate { get; set; }

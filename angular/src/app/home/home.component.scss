@@ -1,234 +1,1165 @@
-.bh-landing-page {
-  .bh-hero-section {
-    background: linear-gradient(135deg, #0d0d0d 0%, #1a0505 50%, #4d0000 100%);
-    padding: 4rem 1rem 5.5rem;
-    overflow: visible;
+.bh-home-page {
+  background: #f8fafc;
+  color: #0f172a;
+  overflow-x: clip;
+
+  .bh-home-container {
+    width: 100%;
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 0 24px;
+
+    @media (max-width: 767.98px) {
+      padding: 0 14px;
+    }
+  }
+
+  /* ==================== SECTION 1: COMPACT CONVERSION-FIRST HERO (Q1: B) ==================== */
+  .bh-hero-compact {
     position: relative;
-    z-index: 20;
+    background:
+      radial-gradient(circle at 88% 18%, rgba(153, 0, 0, 0.45) 0%, rgba(153, 0, 0, 0) 48%),
+      linear-gradient(135deg, #0d0d0d 0%, #260606 54%, #6e0000 100%);
+    color: #ffffff;
+    padding: 28px 0 36px;
+    border-bottom: 3px solid #990000;
 
-    &::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(circle at 80% 20%, rgba(153, 0, 0, 0.3) 0%, transparent 60%);
-      pointer-events: none;
+    @media (max-width: 991.98px) {
+      padding: 18px 0 22px;
     }
 
-    .hero-content-wrapper {
-      max-width: 1240px;
+    .bh-hero-inner {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+
+      @media (max-width: 991.98px) {
+        gap: 14px;
+      }
     }
 
-    .hero-title {
-      letter-spacing: -0.02em;
-      line-height: 1.15;
+    .bh-hero-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
 
-    .hero-subtitle {
-      max-width: 720px;
-      font-size: 1.12rem;
+    .bh-hero-eyebrow-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
     }
 
-    .hero-stat-pill {
+    .bh-hero-badge {
       display: inline-flex;
       align-items: center;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      padding: 0.35rem 0.9rem;
+      gap: 6px;
+      padding: 4px 12px;
       border-radius: 999px;
-      font-size: 0.875rem;
-      color: #f8f9fa;
+      background: rgba(153, 0, 0, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #ffffff;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
     }
 
-    .bh-search-card {
-      max-width: 1120px;
-      transform: translateY(2rem);
-      border: 1px solid rgba(255, 255, 255, 0.2);
+    .bh-hero-stats {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .bh-hero-stat-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      font-size: 0.76rem;
+      font-weight: 600;
+
+      i {
+        color: #fca5a5;
+        font-size: 0.76rem;
+      }
+    }
+
+    .bh-hero-title {
+      margin: 0;
+      font-size: 2rem;
+      font-weight: 800;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+
+      @media (max-width: 991.98px) {
+        font-size: 1.42rem;
+        line-height: 1.24;
+      }
+
+      @media (max-width: 575.98px) {
+        font-size: 1.26rem;
+      }
+    }
+
+    .bh-hero-subtitle {
+      margin: 0;
+      max-width: 680px;
+      font-size: 0.92rem;
+      line-height: 1.45;
+      color: rgba(241, 245, 249, 0.86);
+
+      @media (max-width: 767.98px) {
+        font-size: 0.82rem;
+      }
+    }
+
+    .bh-hero-search-shell {
+      background: #ffffff;
+      color: #0f172a;
+      border-radius: 16px;
+      padding: 14px 16px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.24);
       position: relative;
-      z-index: 30;
+      z-index: 25;
+
+      @media (max-width: 767.98px) {
+        padding: 10px 12px;
+        border-radius: 14px;
+      }
     }
   }
 
-  .section-title {
-    color: #111111;
-    letter-spacing: -0.01em;
+  /* ==================== SHARED SECTION CHROME ==================== */
+  .bh-home-section {
+    padding: 36px 0;
+
+    @media (max-width: 767.98px) {
+      padding: 22px 0;
+    }
   }
 
-  .title-divider {
-    width: 60px;
-    height: 3px;
-    background-color: var(--bh-brand-red, #990000);
+  .bh-section-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 16px;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+
+    @media (max-width: 767.98px) {
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+  }
+
+  .bh-section-heading-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .bh-section-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    padding: 3px 10px;
     border-radius: 999px;
-    margin-top: 0.75rem;
+    background: #fff1f2;
+    border: 1px solid #fecdd3;
+    color: #990000;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
   }
 
-  .bh-featured-hotels-section {
-    padding-top: 4.5rem !important;
-    position: relative;
-    z-index: 1;
+  .bh-section-title {
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: -0.015em;
+    line-height: 1.25;
+
+    @media (max-width: 767.98px) {
+      font-size: 1.12rem;
+    }
   }
 
-  .bh-hotel-card {
-    cursor: pointer;
-    transition: transform 0.25s ease, box-shadow 0.25s ease;
+  .bh-section-subtitle {
+    margin: 0;
+    font-size: 0.88rem;
+    color: #64748b;
+    line-height: 1.45;
+
+    @media (max-width: 767.98px) {
+      font-size: 0.8rem;
+    }
+  }
+
+  .bh-section-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid #fecaca;
+    background: #fff5f5;
+    color: #990000;
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 
     &:hover {
-      transform: translateY(-6px);
-      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.12) !important;
-    }
-
-    .bh-hotel-visual {
-      height: 185px;
-      overflow: hidden;
-      background:
-        radial-gradient(circle at 85% 20%, rgba(153, 0, 0, 0.45) 0%, transparent 55%),
-        linear-gradient(135deg, #111111 0%, #2b0707 60%, #5c0000 100%);
+      background: #990000;
+      border-color: #990000;
       color: #ffffff;
     }
 
-    .bh-visual-top-row {
-      min-width: 0;
+    &.is-dark {
+      border-color: #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+
+      &:hover {
+        background: #111111;
+        border-color: #111111;
+        color: #ffffff;
+      }
     }
 
-    .bh-city-badge {
-      display: inline-flex;
-      align-items: center;
-      min-width: 0;
-      max-width: 100%;
-      overflow: hidden;
+    @media (max-width: 767.98px) {
+      padding: 5px 11px;
+      font-size: 0.76rem;
+    }
+  }
+
+  /* ==================== SECTION 2: PLATFORM DEALS (RM-041) ==================== */
+  .bh-deals-section {
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .bh-deals-rail {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+
+    @media (max-width: 1199.98px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
-    .bh-star-badge {
-      background: rgba(0, 0, 0, 0.65);
-      font-size: 0.75rem;
+    @media (max-width: 767.98px) {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      gap: 10px;
+      padding-bottom: 4px;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+  }
+
+  .bh-deal-ticket {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #990000;
+    border-radius: 14px;
+    padding: 14px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+
+    &:hover {
+      transform: translateY(-2px);
+      border-color: #cbd5e1;
+      border-left-color: #990000;
+      box-shadow: 0 10px 22px rgba(15, 23, 42, 0.07);
+    }
+
+    @media (max-width: 767.98px) {
+      flex: 0 0 80%;
+      max-width: 288px;
+      scroll-snap-align: start;
+      padding: 12px 13px;
+    }
+
+    .bh-deal-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bh-deal-discount {
       display: inline-flex;
       align-items: center;
-      gap: 2px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #990000;
+      color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 800;
       white-space: nowrap;
     }
 
-    .hotel-code-chip {
-      font-size: 0.72rem;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: rgba(255, 255, 255, 0.78);
-      background: rgba(255, 255, 255, 0.1);
-      padding: 0.2rem 0.6rem;
+    .bh-deal-code {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
       border-radius: 6px;
+      background: #111111;
+      color: #ffffff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
     }
 
-    .hotel-desc-clamp {
+    .bh-deal-name {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: #0f172a;
+      line-height: 1.35;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }
-  }
 
-  /* Amenities Cards */
-  .amenity-card {
-    background-color: #ffffff;
-    transition: all 0.25s ease;
+    .bh-deal-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.76rem;
+      color: #64748b;
 
-    &:hover {
-      transform: translateY(-5px);
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
-      border-color: rgba(153, 0, 0, 0.35) !important;
+      .bh-deal-meta-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+
+        i {
+          color: #990000;
+          flex-shrink: 0;
+        }
+      }
     }
 
-    .amenity-icon-circle {
-      width: 64px;
-      height: 64px;
-      border-radius: 50%;
-      background-color: rgba(153, 0, 0, 0.08);
-      color: var(--bh-brand-red, #990000);
-      display: flex;
+    .bh-deal-footer {
+      margin-top: auto;
+      padding-top: 8px;
+    }
+
+    .bh-deal-claimed-pill {
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      font-size: 1.5rem;
-      transition: all 0.25s ease;
+      gap: 6px;
+      width: 100%;
+      padding: 7px 12px;
+      border-radius: 9px;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #047857;
+      font-size: 0.8rem;
+      font-weight: 700;
     }
 
-    &:hover .amenity-icon-circle {
-      background-color: var(--bh-brand-red, #990000);
+    .bh-deal-claim-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      width: 100%;
+      padding: 7px 12px;
+      border-radius: 9px;
+      border: 1px solid #990000;
+      background: #990000;
       color: #ffffff;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.16s ease;
+
+      &:hover:not(:disabled) {
+        background: #7a0000;
+        border-color: #7a0000;
+      }
+
+      &:disabled {
+        opacity: 0.65;
+        cursor: not-allowed;
+      }
     }
   }
 
-  .bh-home-amenity-chip {
+  /* ==================== SECTION 3: POPULAR DESTINATIONS ==================== */
+  .bh-destinations-section {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .bh-dest-rail {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+
+    @media (max-width: 991.98px) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    @media (max-width: 767.98px) {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      gap: 10px;
+      padding-bottom: 4px;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+  }
+
+  .bh-dest-card {
+    border: none;
+    padding: 0;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+
+    &:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 24px rgba(15, 23, 42, 0.14);
+
+      .bh-dest-media {
+        transform: scale(1.04);
+      }
+    }
+
+    @media (max-width: 767.98px) {
+      flex: 0 0 168px;
+      scroll-snap-align: start;
+    }
+
+    .bh-dest-media {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      width: 100%;
+      background: linear-gradient(135deg, #1e1e1e 0%, #5c0b0b 65%, #990000 100%);
+      background-size: cover;
+      background-position: center;
+      display: flex;
+      align-items: flex-end;
+      transition: transform 0.35s ease;
+
+      @media (max-width: 767.98px) {
+        aspect-ratio: 4 / 3;
+      }
+    }
+
+    .bh-dest-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(15, 23, 42, 0.08) 0%,
+        rgba(15, 23, 42, 0.28) 45%,
+        rgba(15, 23, 42, 0.84) 100%
+      );
+    }
+
+    .bh-dest-content {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      padding: 12px 14px;
+      color: #ffffff;
+
+      @media (max-width: 767.98px) {
+        padding: 10px 11px;
+      }
+    }
+
+    .bh-dest-city {
+      margin: 0 0 3px;
+      font-size: 1rem;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.25;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+
+      @media (max-width: 767.98px) {
+        font-size: 0.9rem;
+      }
+    }
+
+    .bh-dest-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 8px;
+      font-size: 0.74rem;
+      color: rgba(248, 250, 252, 0.92);
+    }
+
+    .bh-dest-count {
+      font-weight: 600;
+    }
+
+    .bh-dest-price {
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(153, 0, 0, 0.88);
+      color: #ffffff;
+      font-size: 0.69rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+  }
+
+  /* ==================== SECTION 4: FEATURED HOTELS + CITY TABS (Q3: A) ==================== */
+  .bh-featured-section {
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .bh-city-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    margin-bottom: 18px;
+    padding-bottom: 2px;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+
+    @media (max-width: 767.98px) {
+      margin-bottom: 14px;
+      gap: 6px;
+    }
+  }
+
+  .bh-city-tab {
     display: inline-flex;
     align-items: center;
-    padding: 0.22rem 0.6rem;
+    gap: 6px;
+    flex-shrink: 0;
+    padding: 7px 14px;
     border-radius: 999px;
-    background: #f8fafc;
     border: 1px solid #e2e8f0;
+    background: #f8fafc;
     color: #334155;
-    font-size: 0.74rem;
-    font-weight: 500;
-    line-height: 1.3;
+    font-size: 0.82rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+
+    &:hover {
+      border-color: #990000;
+      color: #990000;
+      background: #fff5f5;
+    }
+
+    &.is-active {
+      background: #990000;
+      border-color: #990000;
+      color: #ffffff;
+
+      .bh-city-tab-count {
+        background: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+      }
+    }
+
+    .bh-city-tab-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #e2e8f0;
+      color: #475569;
+      font-size: 0.7rem;
+      font-weight: 700;
+    }
+
+    @media (max-width: 767.98px) {
+      padding: 6px 12px;
+      font-size: 0.78rem;
+    }
+  }
+
+  .bh-featured-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+
+    @media (max-width: 991.98px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    @media (max-width: 767.98px) {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      gap: 12px;
+      padding-bottom: 6px;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+  }
+
+  .bh-ota-hotel-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+
+    &:hover {
+      transform: translateY(-3px);
+      border-color: #cbd5e1;
+      box-shadow: 0 14px 28px rgba(15, 23, 42, 0.09);
+    }
+
+    @media (max-width: 767.98px) {
+      flex: 0 0 84%;
+      max-width: 312px;
+      scroll-snap-align: start;
+      border-radius: 14px;
+    }
+
+    .bh-ota-media {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      width: 100%;
+      background: linear-gradient(135deg, #171717 0%, #4d0909 65%, #990000 100%);
+      background-size: cover;
+      background-position: center;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .bh-ota-media-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(15, 23, 42, 0.42) 0%,
+        rgba(15, 23, 42, 0.06) 46%,
+        rgba(15, 23, 42, 0.62) 100%
+      );
+      pointer-events: none;
+    }
+
+    .bh-ota-media-top,
+    .bh-ota-media-bottom {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bh-ota-city-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      max-width: 75%;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.78);
+      color: #ffffff;
+      font-size: 0.73rem;
+      font-weight: 600;
+      backdrop-filter: blur(4px);
+
+      i {
+        color: #f87171;
+        flex-shrink: 0;
+      }
+
+      span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+
+    .bh-ota-wishlist-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.92);
+      color: #334155;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.95rem;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+      transition: transform 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+
+      &:hover {
+        transform: scale(1.06);
+        color: #990000;
+      }
+
+      &.is-favorite {
+        background: #990000;
+        color: #ffffff;
+      }
+    }
+
+    .bh-ota-review-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.84);
+      color: #ffffff;
+      font-size: 0.72rem;
+      backdrop-filter: blur(4px);
+
+      .bh-review-num {
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: #990000;
+        color: #ffffff;
+        font-weight: 800;
+      }
+
+      .bh-review-label {
+        font-weight: 600;
+      }
+
+      .bh-review-count {
+        color: #cbd5e1;
+      }
+    }
+
+    .bh-ota-avail-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      white-space: nowrap;
+
+      &.is-ok {
+        background: #16a34a;
+        color: #ffffff;
+      }
+
+      &.is-low {
+        background: #d97706;
+        color: #ffffff;
+      }
+
+      &.is-sold {
+        background: rgba(71, 85, 105, 0.9);
+        color: #ffffff;
+      }
+    }
+
+    .bh-ota-body {
+      padding: 14px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      gap: 6px;
+
+      @media (max-width: 767.98px) {
+        padding: 12px 13px 13px;
+      }
+    }
+
+    .bh-ota-stars-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      color: #f59e0b;
+      font-size: 0.74rem;
+    }
+
+    .bh-ota-name {
+      margin: 0;
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+
+      @media (max-width: 767.98px) {
+        font-size: 0.95rem;
+      }
+    }
+
+    .bh-ota-address {
+      margin: 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 5px;
+      font-size: 0.78rem;
+      color: #64748b;
+      line-height: 1.35;
+
+      i {
+        color: #990000;
+        margin-top: 2px;
+        flex-shrink: 0;
+      }
+
+      span {
+        display: -webkit-box;
+        -webkit-line-clamp: 1;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+    }
+
+    .bh-ota-policies {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+
+      .bh-policy-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 6px;
+        background: #f1f5f9;
+        color: #334155;
+        font-size: 0.71rem;
+        font-weight: 600;
+
+        &.is-positive {
+          background: #ecfdf5;
+          color: #047857;
+        }
+      }
+    }
+
+    .bh-ota-amenities {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 2px;
+
+      .bh-amenity-tag {
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        color: #475569;
+        font-size: 0.7rem;
+        font-weight: 500;
+      }
+    }
+
+    .bh-ota-footer {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid #f1f5f9;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .bh-ota-price-group {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .bh-price-from {
+      font-size: 0.7rem;
+      color: #64748b;
+      line-height: 1.2;
+    }
+
+    .bh-price-row {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 3px;
+      white-space: nowrap;
+    }
+
+    .bh-price-val {
+      font-size: 1.12rem;
+      font-weight: 800;
+      color: #990000;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bh-price-unit {
+      font-size: 0.74rem;
+      color: #64748b;
+    }
+
+    .bh-price-updating {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 0.74rem;
+      font-weight: 600;
+    }
+
+    .bh-ota-cta-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      border: 1px solid #111111;
+      background: #111111;
+      color: #ffffff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color 0.16s ease, border-color 0.16s ease;
+
+      &:hover {
+        background: #990000;
+        border-color: #990000;
+      }
+    }
+  }
+
+  /* ==================== SKELETON & STATE CARDS ==================== */
+  .bh-skeleton-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    overflow: hidden;
+
+    @media (max-width: 767.98px) {
+      flex: 0 0 84%;
+      max-width: 312px;
+      scroll-snap-align: start;
+    }
+
+    .bh-skel-media {
+      aspect-ratio: 16 / 10;
+      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+      background-size: 200% 100%;
+      animation: bhSkeletonShimmer 1.35s infinite linear;
+    }
+
+    .bh-skel-body {
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .bh-skel-line {
+      height: 14px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+      background-size: 200% 100%;
+      animation: bhSkeletonShimmer 1.35s infinite linear;
+
+      &.is-title {
+        width: 76%;
+        height: 18px;
+      }
+
+      &.is-sub {
+        width: 58%;
+      }
+
+      &.is-price {
+        width: 110px;
+        height: 20px;
+      }
+    }
+
+    .bh-skel-chips {
+      display: flex;
+      gap: 8px;
+
+      .bh-skel-chip {
+        width: 74px;
+        height: 22px;
+        border-radius: 999px;
+        background: #f1f5f9;
+      }
+    }
+
+    .bh-skel-footer {
+      padding-top: 10px;
+      border-top: 1px solid #f1f5f9;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .bh-skel-btn {
+      width: 92px;
+      height: 32px;
+      border-radius: 999px;
+      background: #e2e8f0;
+    }
+  }
+
+  .bh-state-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    padding: 36px 20px;
+  }
+
+  /* ==================== SECTION 5: SERVICE COMMITMENT BAND (Q2: A) ==================== */
+  .bh-trust-section {
+    background: #f8fafc;
+  }
+
+  .bh-trust-header {
+    margin-bottom: 18px;
+
+    @media (max-width: 767.98px) {
+      margin-bottom: 12px;
+    }
+  }
+
+  .bh-trust-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+
+    @media (max-width: 991.98px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+  }
+
+  .bh-trust-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+
+    &:hover {
+      border-color: #fecaca;
+      box-shadow: 0 8px 20px rgba(153, 0, 0, 0.06);
+    }
+
+    @media (max-width: 767.98px) {
+      padding: 13px 12px;
+      gap: 6px;
+    }
+
+    .bh-trust-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      color: #990000;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+
+      @media (max-width: 767.98px) {
+        width: 34px;
+        height: 34px;
+        font-size: 0.95rem;
+      }
+    }
+
+    .bh-trust-title {
+      margin: 0;
+      font-size: 0.94rem;
+      font-weight: 800;
+      color: #0f172a;
+      line-height: 1.3;
+
+      @media (max-width: 767.98px) {
+        font-size: 0.84rem;
+      }
+    }
+
+    .bh-trust-desc {
+      margin: 0;
+      font-size: 0.8rem;
+      color: #64748b;
+      line-height: 1.48;
+
+      @media (max-width: 767.98px) {
+        font-size: 0.74rem;
+        line-height: 1.4;
+      }
+    }
   }
 }
 
-/* Platform Deals Highlight Section (RM-041) */
-.bh-home-deal-card {
-  display: flex;
-  flex-direction: column;
-  padding: 1.1rem;
-  border-radius: 16px;
-  border: 1px solid #e2e8f0;
-  background: linear-gradient(180deg, #ffffff 0%, #fffbfb 100%);
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
-  transition: transform 0.16s ease, box-shadow 0.16s ease;
-
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 20px rgba(153, 0, 0, 0.1);
+@keyframes bhSkeletonShimmer {
+  0% {
+    background-position: 200% 0;
   }
-
-  .deal-card-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.65rem;
-  }
-
-  .deal-discount-badge {
-    display: inline-block;
-    padding: 0.25rem 0.65rem;
-    border-radius: 999px;
-    background: #990000;
-    color: #ffffff;
-    font-weight: 800;
-    font-size: 0.88rem;
-  }
-
-  .deal-code-tag {
-    font-family: var(--bh-font-sans, 'Be Vietnam Pro', system-ui, -apple-system, sans-serif);
-    font-variant-numeric: tabular-nums;
-    font-size: 0.8rem;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    color: #0f172a;
-    background: #f1f5f9;
-    border: 1px solid #cbd5e1;
-    padding: 0.24rem 0.6rem;
-    border-radius: 6px;
-    line-height: 1.25;
-  }
-
-  .deal-title {
-    font-size: 0.96rem;
-    font-weight: 800;
-    color: #0f172a;
-    margin: 0 0 0.5rem;
-    line-height: 1.35;
-  }
-
-  .deal-meta {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    font-size: 0.78rem;
+  100% {
+    background-position: -200% 0;
   }
 }

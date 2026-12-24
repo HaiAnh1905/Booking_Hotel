@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Authorization;
 using Volo.Abp;
 using Volo.Abp.Application.Dtos;
 using Volo.Abp.Authorization;
+using Volo.Abp.Data;
 using Volo.Abp.Domain.Repositories;
 using Volo.Abp.Uow;
 
@@ -59,6 +60,7 @@ public partial class FrontdeskReservationAppService : FrontdeskAppServiceBase, I
     private readonly NoShowProcessingService? _noShowProcessingService;
     private readonly IRepository<Promotion, Guid>? _promotionRepository;
     private readonly IRepository<PlatformPromotion, Guid>? _platformPromotionRepository;
+    private readonly IRepository<RoomInventoryHold, Guid>? _roomInventoryHoldRepository;
 
     public FrontdeskReservationAppService(
         IRepository<UserHotelAssignment, Guid> userHotelAssignmentRepository,
@@ -88,7 +90,8 @@ public partial class FrontdeskReservationAppService : FrontdeskAppServiceBase, I
         ICustomerNotificationPublisher? notificationPublisher = null,
         NoShowProcessingService? noShowProcessingService = null,
         IRepository<Promotion, Guid>? promotionRepository = null,
-        IRepository<PlatformPromotion, Guid>? platformPromotionRepository = null)
+        IRepository<PlatformPromotion, Guid>? platformPromotionRepository = null,
+        IRepository<RoomInventoryHold, Guid>? roomInventoryHoldRepository = null)
         : base(userHotelAssignmentRepository)
     {
         _hotelRepository = hotelRepository;
@@ -118,6 +121,7 @@ public partial class FrontdeskReservationAppService : FrontdeskAppServiceBase, I
         _noShowProcessingService = noShowProcessingService;
         _promotionRepository = promotionRepository;
         _platformPromotionRepository = platformPromotionRepository;
+        _roomInventoryHoldRepository = roomInventoryHoldRepository;
     }
 
     private async Task NotifyCustomerAsync(
@@ -622,26 +626,36 @@ public partial class FrontdeskReservationAppService : FrontdeskAppServiceBase, I
             ?? (requestedRoomIds.Count > 0 ? (await _roomRepository.GetAsync(requestedRoomIds[0])).RoomTypeId : Guid.Empty);
 
         using var _ = lockRoomTypeId != Guid.Empty
-            ? await _lockProvider.AcquireRoomTypeAndBookingLockAsync(input.HotelId, lockRoomTypeId, id)
-            : await _lockProvider.AcquireBookingLockAsync(id);
+            ? await _lockProvider.AcquireRoomTypePhysicalRoomsAndBookingLockAsync(input.HotelId, lockRoomTypeId, requestedRoomIds, id)
+            : await _lockProvider.AcquirePhysicalRoomsLockAsync(input.HotelId, requestedRoomIds);
 
-        var booking = await GetVerifiedBookingAsync(id, input.HotelId);
-        if (booking.BookingStatus == BookingStatus.CheckedIn)
+        try
         {
-            throw new BusinessException("BookingHotel:CheckedInBookingMustUseReassign");
+            using var uow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: true);
+            var booking = await GetVerifiedBookingAsync(id, input.HotelId);
+            if (booking.BookingStatus == BookingStatus.CheckedIn)
+            {
+                throw new BusinessException("BookingHotel:CheckedInBookingMustUseReassign");
+            }
+
+            var hotel = await _hotelRepository.GetAsync(input.HotelId);
+            await AssignRoomsInternalAsync(
+                booking,
+                hotel,
+                requestedRoomIds,
+                requireReadyHousekeeping: false,
+                auditReason: input.Reason,
+                recordAudit: true);
+
+            await _bookingRepository.UpdateAsync(booking, autoSave: false);
+            await uow.SaveChangesAsync();
+            await uow.CompleteAsync();
+            return await BuildDetailDtoAsync(booking);
         }
-
-        var hotel = await _hotelRepository.GetAsync(input.HotelId);
-        await AssignRoomsInternalAsync(
-            booking,
-            hotel,
-            requestedRoomIds,
-            requireReadyHousekeeping: false,
-            auditReason: input.Reason,
-            recordAudit: true);
-
-        await _bookingRepository.UpdateAsync(booking, autoSave: true);
-        return await BuildDetailDtoAsync(booking);
+        catch (AbpDbConcurrencyException)
+        {
+            throw new BusinessException("BookingHotel:PhysicalRoomConcurrencyConflict");
+        }
     }
 
     public async Task<FrontdeskReservationDetailDto> ReassignRoomAsync(Guid id, ReassignFrontdeskRoomDto input)
@@ -665,90 +679,109 @@ public partial class FrontdeskReservationAppService : FrontdeskAppServiceBase, I
         var targetRoomPre = await _roomRepository.GetAsync(input.ToRoomId);
         var lockRoomTypeId = await ResolveBookingRoomTypeIdAsync(preBooking) ?? targetRoomPre.RoomTypeId;
 
-        using var _ = await _lockProvider.AcquireRoomTypeAndBookingLockAsync(input.HotelId, lockRoomTypeId, id);
+        using var _ = await _lockProvider.AcquireRoomTypePhysicalRoomsAndBookingLockAsync(
+            input.HotelId,
+            lockRoomTypeId,
+            new[] { input.FromRoomId, input.ToRoomId },
+            id);
 
-        var booking = await GetVerifiedBookingAsync(id, input.HotelId);
-        var hotel = await _hotelRepository.GetAsync(input.HotelId);
-        var existingAssignments = await _roomAssignmentRepository.GetListAsync(a => a.BookingId == booking.Id && a.IsActive);
-        var sourceAssign = existingAssignments.FirstOrDefault(a => a.RoomId == input.FromRoomId);
-        if (sourceAssign == null)
+        Booking booking;
+        Room sourceRoom;
+        Room targetRoom;
+        bool isCheckedIn;
+
+        try
         {
-            throw new BusinessException("BookingHotel:ReassignSourceRoomNotAssigned");
-        }
+            using var uow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: true);
+            booking = await GetVerifiedBookingAsync(id, input.HotelId);
+            var hotel = await _hotelRepository.GetAsync(input.HotelId);
+            var existingAssignments = await _roomAssignmentRepository.GetListAsync(a => a.BookingId == booking.Id && a.IsActive);
+            var sourceAssign = existingAssignments.FirstOrDefault(a => a.RoomId == input.FromRoomId);
+            if (sourceAssign == null)
+            {
+                throw new BusinessException("BookingHotel:ReassignSourceRoomNotAssigned");
+            }
 
-        if (existingAssignments.Any(a => a.RoomId == input.ToRoomId))
+            if (existingAssignments.Any(a => a.RoomId == input.ToRoomId))
+            {
+                throw new BusinessException("BookingHotel:DuplicateRoomAssignmentRequested");
+            }
+
+            sourceRoom = await _roomRepository.GetAsync(input.FromRoomId);
+            targetRoom = await _roomRepository.GetAsync(input.ToRoomId);
+            if (targetRoom.HotelId != booking.HotelId)
+            {
+                throw new BusinessException("BookingHotel:CrossHotelOperationForbidden");
+            }
+
+            var requiredRoomTypeId = await ResolveBookingRoomTypeIdAsync(booking);
+            isCheckedIn = booking.BookingStatus == BookingStatus.CheckedIn;
+            _stayDomainService.ValidateRoomEligibleForAssignment(
+                targetRoom,
+                requiredRoomTypeId,
+                requireReadyHousekeeping: isCheckedIn,
+                allowOccupied: !isCheckedIn);
+
+            var (plannedIn, plannedOut) = _stayDomainService.GetEffectivePlannedWindow(sourceAssign, hotel);
+            await ValidateRoomScheduleFreeAsync(booking, hotel, targetRoom, plannedIn, plannedOut);
+
+            sourceAssign.IsActive = false;
+            await _roomAssignmentRepository.UpdateAsync(sourceAssign);
+
+            var newAssignment = new RoomAssignment(
+                GuidGenerator.Create(),
+                booking.Id,
+                targetRoom.Id,
+                targetRoom.RoomTypeId,
+                sourceAssign.FromDate,
+                sourceAssign.ToDate,
+                isActive: true,
+                tenantId: CurrentTenant.Id,
+                plannedCheckInDateTime: plannedIn,
+                plannedCheckOutDateTime: plannedOut);
+            await _roomAssignmentRepository.InsertAsync(newAssignment);
+
+            if (!booking.RoomTypeId.HasValue)
+            {
+                booking.RoomTypeId = targetRoom.RoomTypeId;
+            }
+            booking.RoomAssignmentStatus = _stayDomainService.ResolveRoomAssignmentStatus(booking.RoomsCount, existingAssignments.Count);
+
+            if (isCheckedIn)
+            {
+                targetRoom.OccupancyStatus = RoomOccupancyStatus.Occupied;
+                await _roomRepository.UpdateAsync(targetRoom);
+            }
+            else if (targetRoom.OccupancyStatus == RoomOccupancyStatus.Vacant)
+            {
+                targetRoom.OccupancyStatus = RoomOccupancyStatus.Reserved;
+                await _roomRepository.UpdateAsync(targetRoom);
+            }
+
+            var auditLog = new StayOperationAuditLog(
+                id: GuidGenerator.Create(),
+                tenantId: booking.TenantId,
+                hotelId: booking.HotelId,
+                bookingId: booking.Id,
+                bookingCode: booking.BookingCode,
+                actionType: StayOperationAuditActionType.ReassignRoom,
+                actorUserId: CurrentUser.Id ?? Guid.Empty,
+                actorUserName: ResolveCurrentActorName(),
+                actionTime: Clock.Now,
+                beforeValueJson: JsonSerializer.Serialize(new { roomId = sourceRoom.Id, roomNumber = sourceRoom.RoomNumber }, JsonOptions),
+                afterValueJson: JsonSerializer.Serialize(new { roomId = targetRoom.Id, roomNumber = targetRoom.RoomNumber }, JsonOptions),
+                reason: input.Reason?.Trim());
+            await _stayAuditLogRepository.InsertAsync(auditLog);
+
+            await _bookingRepository.UpdateAsync(booking, autoSave: false);
+            await RecalculateRoomOccupancyStatusAsync(sourceRoom.Id);
+            await uow.SaveChangesAsync();
+            await uow.CompleteAsync();
+        }
+        catch (AbpDbConcurrencyException)
         {
-            throw new BusinessException("BookingHotel:DuplicateRoomAssignmentRequested");
+            throw new BusinessException("BookingHotel:PhysicalRoomConcurrencyConflict");
         }
-
-        var sourceRoom = await _roomRepository.GetAsync(input.FromRoomId);
-        var targetRoom = await _roomRepository.GetAsync(input.ToRoomId);
-        if (targetRoom.HotelId != booking.HotelId)
-        {
-            throw new BusinessException("BookingHotel:CrossHotelOperationForbidden");
-        }
-
-        var requiredRoomTypeId = await ResolveBookingRoomTypeIdAsync(booking);
-        var isCheckedIn = booking.BookingStatus == BookingStatus.CheckedIn;
-        _stayDomainService.ValidateRoomEligibleForAssignment(
-            targetRoom,
-            requiredRoomTypeId,
-            requireReadyHousekeeping: isCheckedIn,
-            allowOccupied: !isCheckedIn);
-
-        var (plannedIn, plannedOut) = _stayDomainService.GetEffectivePlannedWindow(sourceAssign, hotel);
-        await ValidateRoomScheduleFreeAsync(booking, hotel, targetRoom, plannedIn, plannedOut);
-
-        sourceAssign.IsActive = false;
-        await _roomAssignmentRepository.UpdateAsync(sourceAssign);
-
-        var newAssignment = new RoomAssignment(
-            GuidGenerator.Create(),
-            booking.Id,
-            targetRoom.Id,
-            targetRoom.RoomTypeId,
-            sourceAssign.FromDate,
-            sourceAssign.ToDate,
-            isActive: true,
-            tenantId: CurrentTenant.Id,
-            plannedCheckInDateTime: plannedIn,
-            plannedCheckOutDateTime: plannedOut);
-        await _roomAssignmentRepository.InsertAsync(newAssignment);
-
-        if (!booking.RoomTypeId.HasValue)
-        {
-            booking.RoomTypeId = targetRoom.RoomTypeId;
-        }
-        booking.RoomAssignmentStatus = _stayDomainService.ResolveRoomAssignmentStatus(booking.RoomsCount, existingAssignments.Count);
-
-        if (isCheckedIn)
-        {
-            targetRoom.OccupancyStatus = RoomOccupancyStatus.Occupied;
-            await _roomRepository.UpdateAsync(targetRoom);
-        }
-        else if (targetRoom.OccupancyStatus == RoomOccupancyStatus.Vacant)
-        {
-            targetRoom.OccupancyStatus = RoomOccupancyStatus.Reserved;
-            await _roomRepository.UpdateAsync(targetRoom);
-        }
-
-        var auditLog = new StayOperationAuditLog(
-            id: GuidGenerator.Create(),
-            tenantId: booking.TenantId,
-            hotelId: booking.HotelId,
-            bookingId: booking.Id,
-            bookingCode: booking.BookingCode,
-            actionType: StayOperationAuditActionType.ReassignRoom,
-            actorUserId: CurrentUser.Id ?? Guid.Empty,
-            actorUserName: ResolveCurrentActorName(),
-            actionTime: Clock.Now,
-            beforeValueJson: JsonSerializer.Serialize(new { roomId = sourceRoom.Id, roomNumber = sourceRoom.RoomNumber }, JsonOptions),
-            afterValueJson: JsonSerializer.Serialize(new { roomId = targetRoom.Id, roomNumber = targetRoom.RoomNumber }, JsonOptions),
-            reason: input.Reason?.Trim());
-        await _stayAuditLogRepository.InsertAsync(auditLog);
-
-        await _bookingRepository.UpdateAsync(booking, autoSave: true);
-        await RecalculateRoomOccupancyStatusAsync(sourceRoom.Id);
 
         if (isCheckedIn)
         {

@@ -23,6 +23,7 @@ public enum RealtimeEventType
     // 2. Rooms
     RoomStatusChanged = 201,
     RoomClosureChanged = 202,
+    RoomInventoryHoldChanged = 203,
 
     // 3. Stay Operations (Check-in / Check-out)
     BookingCheckedIn = 301,

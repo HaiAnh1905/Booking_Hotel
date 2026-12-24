@@ -89,6 +89,27 @@ export interface PrepareCustomerBookingInput {
   adults: number;
   children: number;
   rooms: number;
+  existingHoldId?: string | null;
+  preserveExistingHoldOnFailure?: boolean;
+  skipHoldMutation?: boolean;
+}
+
+export interface RoomInventoryHoldDto {
+  holdId: string;
+  hotelId: string;
+  roomTypeId: string;
+  ratePlanId?: string | null;
+  checkInDate: string;
+  checkOutDate: string;
+  roomsCount: number;
+  expiresAtUtc: string;
+  remainingSeconds: number;
+  holdDurationMinutes: number;
+}
+
+export interface ReleaseRoomHoldInput {
+  holdId: string;
+  reason?: string | null;
 }
 
 export interface PrefillBookerDto {
@@ -203,6 +224,8 @@ export interface CustomerBookingCheckoutContextDto {
   prefillBooker: PrefillBookerDto;
   availablePromotions?: CustomerAvailablePromotionDto[];
   claimedPlatformPromotions?: CustomerClaimedCheckoutPromotionDto[];
+  serverNowUtc?: string;
+  activeHold?: RoomInventoryHoldDto | null;
 }
 
 export interface BookerInfoInput {
@@ -230,6 +253,7 @@ export interface BookingSpecialRequestsInput {
 
 export interface CreateCustomerBookingInput {
   idempotencyKey?: string;
+  holdId?: string | null;
   hotelId: string;
   roomTypeId: string;
   ratePlanId?: string | null;

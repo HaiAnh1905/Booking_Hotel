@@ -16,6 +16,7 @@ import { LocalizationPipe, LocalizationService } from '@abp/ng.core';
 import { PropertyContextService } from '../../../services/property-context.service';
 import { bindRealtimeRefresh } from '../../../../shared/services/realtime/realtime-connection.service';
 import { RealtimeModules } from '../../../../shared/services/realtime/realtime.models';
+import { ScrollRestorationService } from '../../../../shared/services/scroll-restoration.service';
 import {
   ManagerBookingService,
   ManagerBookingDto,
@@ -64,6 +65,7 @@ export class BookingListComponent implements OnInit {
   private localization = inject(LocalizationService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private scrollRestoration = inject(ScrollRestorationService);
   private destroyRef = inject(DestroyRef);
   private pendingDeepLinkBookingId: string | null = null;
 
@@ -312,6 +314,7 @@ export class BookingListComponent implements OnInit {
     if (hotelId) {
       this.loadBookings(hotelId);
     }
+    this.scrollRestoration.scrollToTop();
   }
 
   openDetailModal(b: ManagerBookingDto): void {

@@ -1,7 +1,7 @@
-<div class="bh-booking-checkout-page py-4">
-  <div class="container-fluid px-lg-5">
+<div class="bh-booking-checkout-page py-2 py-md-4">
+  <div class="container-fluid px-3 px-lg-5">
     <!-- Stepper -->
-    <div class="bh-checkout-stepper card border-0 shadow-sm rounded-4 p-3 mb-4">
+    <div class="bh-checkout-stepper card border-0 shadow-sm rounded-4 p-3 mb-3 mb-md-4">
       <div class="stepper-track">
         <div class="step-item" [class.active]="step() === 'info'" [class.completed]="step() === 'review'">
           <span class="step-circle">
@@ -41,6 +41,74 @@
         ></bh-empty-state>
       </div>
     } @else if (context(); as ctx) {
+      <!-- RM-042: Room Soft Hold Countdown & Expired Banner -->
+      @if (isHoldExpired()) {
+        <div class="bh-hold-banner is-expired rounded-4 mb-3">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div class="d-flex align-items-start gap-2 min-w-0">
+              <i class="bi bi-hourglass-bottom bh-hold-icon mt-1"></i>
+              <div>
+                <div class="fw-bold text-dark">
+                  {{ '::CustomerBooking:HoldExpiredTitle' | abpLocalization }}
+                </div>
+                <div class="small text-secondary mt-1">
+                  {{ '::CustomerBooking:HoldExpiredDesc' | abpLocalization }}
+                </div>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2 flex-shrink-0">
+              <button
+                type="button"
+                class="btn btn-bh-primary btn-sm rounded-pill px-3 fw-semibold"
+                [disabled]="isReacquiringHold()"
+                (click)="reacquireRoomHold()"
+              >
+                @if (isReacquiringHold()) {
+                  <span class="spinner-border spinner-border-sm me-1"></span>
+                  {{ '::CustomerBooking:HoldReacquiring' | abpLocalization }}
+                } @else {
+                  <i class="bi bi-arrow-clockwise me-1"></i>
+                  {{ '::CustomerBooking:HoldReacquireBtn' | abpLocalization }}
+                }
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-dark btn-sm rounded-pill px-3 fw-medium"
+                [disabled]="isReacquiringHold()"
+                (click)="backToHotel()"
+              >
+                {{ '::CustomerBooking:HoldBackToHotelBtn' | abpLocalization }}
+              </button>
+            </div>
+          </div>
+        </div>
+      } @else if (activeHold() && (holdRemainingSeconds() ?? 0) > 0) {
+        <div
+          class="bh-hold-banner rounded-4 mb-3"
+          [class.is-warning]="isHoldWarning()"
+        >
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="d-flex align-items-center gap-2">
+              <i
+                class="bi bh-hold-icon"
+                [ngClass]="isHoldWarning() ? 'bi-exclamation-triangle-fill' : 'bi-shield-lock-fill'"
+              ></i>
+              <span class="small fw-semibold">
+                {{
+                  (isHoldWarning()
+                    ? '::CustomerBooking:HoldWarningBanner'
+                    : '::CustomerBooking:HoldActiveBanner') | abpLocalization
+                }}
+              </span>
+            </div>
+            <span class="bh-hold-timer-pill" [class.is-warning]="isHoldWarning()">
+              <i class="bi bi-clock-fill me-1"></i>
+              {{ holdCountdownFormatted() }}
+            </span>
+          </div>
+        </div>
+      }
+
       @if (priceChangedNotice()) {
         <div class="alert alert-warning d-flex align-items-center rounded-3 mb-3">
           <i class="bi bi-exclamation-triangle-fill me-2"></i>
@@ -55,9 +123,9 @@
         </div>
       }
 
-      <div class="row g-4 align-items-start">
+      <div class="row g-3 g-lg-4 align-items-start">
         <!-- LEFT COLUMN: Form (Step 5) or Review (Step 6) -->
-        <div class="col-lg-8">
+        <div class="col-lg-8 order-2 order-lg-1">
           <form [formGroup]="form">
             @if (step() === 'info') {
               <!-- SECTION A: Booker Information -->
@@ -290,7 +358,7 @@
               </div>
 
               <!-- Step 5 Actions -->
-              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div class="bh-checkout-step-actions d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <button type="button" class="btn btn-outline-dark rounded-pill px-4" (click)="backToHotel()">
                   <i class="bi bi-arrow-left me-1"></i>
                   {{ '::CustomerBooking:BackToHotel' | abpLocalization }}
@@ -298,7 +366,7 @@
                 <button
                   type="button"
                   class="btn btn-bh-primary rounded-pill px-4 py-2 fw-semibold"
-                  [disabled]="!ctx.isAvailable || !ctx.quote"
+                  [disabled]="!ctx.isAvailable || !ctx.quote || isHoldExpired()"
                   (click)="continueToReview()"
                 >
                   {{ '::CustomerBooking:ContinueToReview' | abpLocalization }}
@@ -428,7 +496,7 @@
               </div>
 
               <!-- Step 6 Actions -->
-              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div class="bh-checkout-step-actions d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <button
                   type="button"
                   class="btn btn-outline-dark rounded-pill px-4"
@@ -441,7 +509,12 @@
                 <button
                   type="button"
                   class="btn btn-bh-primary rounded-pill px-5 py-2 fw-bold"
-                  [disabled]="isSubmitting() || !form.value.acceptedBookingTerms || !form.value.acceptedCancellationAndPaymentPolicy"
+                  [disabled]="
+                    isSubmitting() ||
+                    isHoldExpired() ||
+                    !form.value.acceptedBookingTerms ||
+                    !form.value.acceptedCancellationAndPaymentPolicy
+                  "
                   (click)="confirmBooking()"
                 >
                   @if (isSubmitting()) {
@@ -457,16 +530,47 @@
           </form>
         </div>
 
-        <!-- RIGHT COLUMN: Sticky Booking Summary Card -->
-        <div class="col-lg-4">
+        <!-- RIGHT COLUMN: Sticky Booking Summary Card (Collapsible top card on Mobile < 992px) -->
+        <div class="col-lg-4 order-1 order-lg-2">
           <div class="card border-0 shadow-sm rounded-4 bh-sticky-summary">
-            @if (ctx.hotelThumbnailUrl) {
-              <div class="summary-hotel-banner">
-                <img [src]="ctx.hotelThumbnailUrl" [alt]="ctx.hotelName" />
+            <!-- Mobile Compact Summary Toggle Bar (< 992px) -->
+            <button
+              type="button"
+              class="bh-mobile-summary-bar d-lg-none"
+              [class.is-expanded]="mobileSummaryExpanded()"
+              (click)="toggleMobileSummary()"
+            >
+              <div class="bh-mobile-summary-thumb">
+                @if (ctx.hotelThumbnailUrl) {
+                  <img [src]="ctx.hotelThumbnailUrl" [alt]="ctx.hotelName" loading="lazy" />
+                } @else {
+                  <i class="bi bi-building"></i>
+                }
               </div>
-            }
+              <div class="bh-mobile-summary-info">
+                <div class="bh-mobile-summary-hotel">{{ ctx.hotelName }}</div>
+                <div class="bh-mobile-summary-sub">
+                  {{ ctx.roomTypeName }} · {{ formatIsoDateShort(ctx.checkInDate) }} – {{ formatIsoDateShort(ctx.checkOutDate) }}
+                </div>
+              </div>
+              <div class="bh-mobile-summary-right">
+                <span class="bh-mobile-summary-price">
+                  {{ effectiveFinalTotalAmount() | number: '1.0-0' }} ₫
+                </span>
+                <span class="bh-mobile-summary-chevron">
+                  <i class="bi" [ngClass]="mobileSummaryExpanded() ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
+                </span>
+              </div>
+            </button>
 
-            <div class="p-4">
+            <div class="bh-summary-body-wrap" [class.is-mobile-collapsed]="!mobileSummaryExpanded()">
+              @if (ctx.hotelThumbnailUrl) {
+                <div class="summary-hotel-banner">
+                  <img [src]="ctx.hotelThumbnailUrl" [alt]="ctx.hotelName" />
+                </div>
+              }
+
+              <div class="p-3 p-md-4 bh-summary-inner">
               <div class="d-flex align-items-center gap-1 mb-1 small">
                 @for (star of getStarArray(ctx.hotelStarRating); track star) {
                   <i class="bi bi-star-fill text-warning"></i>
@@ -1189,6 +1293,7 @@
                   }
                 </div>
               }
+              </div>
             </div>
           </div>
         </div>

@@ -1,12 +1,15 @@
 using System;
+using Volo.Abp.Domain.Entities;
 using Volo.Abp.Domain.Entities.Auditing;
 using Volo.Abp.MultiTenancy;
 
 namespace BookingHotel.Bookings;
 
-public class RoomAssignment : FullAuditedEntity<Guid>, IMultiTenant
+public class RoomAssignment : FullAuditedEntity<Guid>, IMultiTenant, IHasConcurrencyStamp
 {
     public virtual Guid? TenantId { get; set; }
+
+    public virtual string ConcurrencyStamp { get; set; } = Guid.NewGuid().ToString("N");
 
     public virtual Guid BookingId { get; set; }
 

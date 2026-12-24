@@ -19,6 +19,7 @@ import {
   SystemPromotionSummaryDto,
 } from '../services/system-promotion.service';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
+import { ScrollRestorationService } from '../../../shared/services/scroll-restoration.service';
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
 import { BhEmptyStateComponent } from '../../../shared/components/empty-state/bh-empty-state.component';
 import { BhLoadingSpinnerComponent } from '../../../shared/components/loading-spinner/bh-loading-spinner.component';
@@ -55,6 +56,7 @@ export class PlatformPromotionListComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly promotionService = inject(SystemPromotionService);
   private readonly toastr = inject(BhToastrService);
+  private readonly scrollRestoration = inject(ScrollRestorationService);
   private readonly localization = inject(LocalizationService);
   private readonly sessionState = inject(SessionStateService);
   private readonly currentLang = toSignal(this.sessionState.getLanguage$(), { initialValue: 'vi' });
@@ -269,11 +271,12 @@ export class PlatformPromotionListComponent implements OnInit {
   }
 
   goToPage(index: number): void {
-    if (index < 0 || index >= this.totalPages()) {
+    if (index < 0 || index >= this.totalPages() || index === this.pageIndex()) {
       return;
     }
     this.pageIndex.set(index);
     this.loadPromotions();
+    this.scrollRestoration.scrollToTop();
   }
 
   openCreateModal(): void {

@@ -25,9 +25,10 @@ import {
   PricingAuditLogDto,
   RoomRatePlanItemDto,
 } from '../../../../services/manager/manager-rate.service';
-
+
 import { BhDatePipe } from '../../../../../shared/pipes/bh-date.pipe';
 import { BhDateInputComponent } from '../../../../../shared/components/date-input/bh-date-input.component';
+import { ScrollRestorationService } from '../../../../../shared/services/scroll-restoration.service';
 export interface AuditDiffSummary {
   primaryText: string;
   secondaryText?: string;
@@ -40,7 +41,9 @@ export interface AuditDiffSummary {
 @Component({
   selector: 'bh-pricing-audit-log-drawer',
   standalone: true,
-  imports: [ BhDateInputComponent,  BhDatePipe, 
+  imports: [
+    BhDateInputComponent,
+    BhDatePipe,
     CommonModule,
     FormsModule,
     LocalizationPipe,
@@ -55,6 +58,7 @@ export interface AuditDiffSummary {
 export class PricingAuditLogDrawerComponent implements OnChanges {
   private readonly rateService = inject(ManagerRateService);
   private readonly localization = inject(LocalizationService);
+  private readonly scrollRestoration = inject(ScrollRestorationService);
 
   @Input() isOpen = false;
   @Input() hotelId = '';
@@ -139,7 +143,8 @@ export class PricingAuditLogDrawerComponent implements OnChanges {
   }
 
   goToPage(nextPage: number): void {
-    if (nextPage < 1 || nextPage > this.totalPages) return;
+    if (nextPage < 1 || nextPage > this.totalPages || nextPage === this.page()) return;
+    this.scrollRestoration.scrollToTop({ target: '.bh-modal-backdrop' });
     this.page.set(nextPage);
     this.loadLogs();
   }
@@ -210,7 +215,9 @@ export class PricingAuditLogDrawerComponent implements OnChanges {
       if (typeof obj['isActive'] === 'boolean' && Object.keys(obj).length === 1) {
         return {
           primaryText: this.localization.instant(
-            obj['isActive'] ? 'Manager:Rates:StatusActiveShort' : 'Manager:Rates:StatusInactiveShort'
+            obj['isActive']
+              ? 'Manager:Rates:StatusActiveShort'
+              : 'Manager:Rates:StatusInactiveShort',
           ),
           statusVariant: obj['isActive'] ? 'active' : 'inactive',
         };
@@ -227,9 +234,10 @@ export class PricingAuditLogDrawerComponent implements OnChanges {
       // 3. Reverted to Base Price after delete
       if (obj['revertedToBasePrice'] === true) {
         return {
-          primaryText: typeof obj['basePrice'] === 'number'
-            ? this.formatVnd(obj['basePrice'])
-            : this.localization.instant('Manager:Rates:AuditRevertedToBase'),
+          primaryText:
+            typeof obj['basePrice'] === 'number'
+              ? this.formatVnd(obj['basePrice'])
+              : this.localization.instant('Manager:Rates:AuditRevertedToBase'),
           secondaryText: this.localization.instant('Manager:Rates:AuditRevertedToBase'),
           statusVariant: 'base',
         };
@@ -242,7 +250,9 @@ export class PricingAuditLogDrawerComponent implements OnChanges {
         const conflictLabel = this.localization.instant('Manager:Rates:PreviewConflictCount');
         return {
           primaryText: `${conflictLabel}: ${count} ${daysUnit}`,
-          secondaryText: obj['conflictResolution'] ? this.formatConflictMode(String(obj['conflictResolution'])) : undefined,
+          secondaryText: obj['conflictResolution']
+            ? this.formatConflictMode(String(obj['conflictResolution']))
+            : undefined,
         };
       }
 
@@ -297,7 +307,8 @@ export class PricingAuditLogDrawerComponent implements OnChanges {
   }
 
   private formatConflictMode(mode: string): string {
-    if (mode === 'ReplaceExisting') return this.localization.instant('Manager:Rates:ConflictReplace');
+    if (mode === 'ReplaceExisting')
+      return this.localization.instant('Manager:Rates:ConflictReplace');
     if (mode === 'SkipExisting') return this.localization.instant('Manager:Rates:ConflictSkip');
     if (mode === 'Cancel') return this.localization.instant('Manager:Rates:ConflictCancel');
     return mode;

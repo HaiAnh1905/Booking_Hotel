@@ -19,6 +19,7 @@ export enum RealtimeEventType {
 
   RoomStatusChanged = 201,
   RoomClosureChanged = 202,
+  RoomInventoryHoldChanged = 203,
 
   BookingCheckedIn = 301,
   BookingCheckedOut = 302,

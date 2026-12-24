@@ -23,6 +23,9 @@ import { CustomerWishlistService } from '../../services/customer-wishlist.servic
 import { ListingSearchSessionService } from '../../services/listing-search-session.service';
 import { BookingCheckoutSessionService } from '../../services/booking-checkout-session.service';
 import { CustomerBreadcrumbService } from '../../services/customer-breadcrumb.service';
+import { RealtimeConnectionService } from '../../../shared/services/realtime/realtime-connection.service';
+import { ScrollRestorationService } from '../../../shared/services/scroll-restoration.service';
+import { RealtimeEventType } from '../../../shared/services/realtime/realtime.models';
 import {
   PublicHotelReviewItemDto,
   PublicHotelReviewsResultDto,
@@ -122,6 +125,8 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
   private readonly listingSearchSession = inject(ListingSearchSessionService);
   private readonly checkoutSession = inject(BookingCheckoutSessionService);
   private readonly breadcrumbService = inject(CustomerBreadcrumbService);
+  private readonly realtime = inject(RealtimeConnectionService);
+  private readonly scrollRestoration = inject(ScrollRestorationService);
   private readonly destroy$ = new Subject<void>();
 
   readonly todayStr = this.formatDate(new Date());
@@ -266,6 +271,7 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
         }
 
         this.fetchHotelDetail();
+        void this.realtime.joinPublicHotelAvailability(id);
         if (this.lastLoadedReviewsHotelId !== id) {
           this.lastLoadedReviewsHotelId = id;
           this.selectedRatingBucket.set(null);
@@ -274,9 +280,24 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
           this.fetchHotelReviews();
         }
       });
+
+    // RM-042 (F1): Đồng bộ tồn kho thời gian thực khi có Hold mới / nhả / hết hạn / chốt đơn
+    this.realtime
+      .onEventTypes$([RealtimeEventType.RoomInventoryHoldChanged], 350)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(evt => {
+        if (
+          this.hotelId &&
+          evt.hotelId &&
+          evt.hotelId.toLowerCase() === this.hotelId.toLowerCase()
+        ) {
+          this.fetchHotelDetail();
+        }
+      });
   }
 
   ngOnDestroy(): void {
+    void this.realtime.leavePublicHotelAvailability(this.hotelId);
     this.breadcrumbService.clear();
     this.destroy$.next();
     this.destroy$.complete();
@@ -720,6 +741,7 @@ export class HotelDetailComponent implements OnInit, OnDestroy {
     }
     this.reviewPageIndex.set(pageIndex);
     this.fetchHotelReviews();
+    this.scrollRestoration.scrollToTop({ target: '#hotel-reviews-section' });
   }
 
   scrollToReviews(): void {

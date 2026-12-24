@@ -5,10 +5,52 @@
   z-index: 9999;
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
   pointer-events: none;
   max-width: 400px;
   width: calc(100% - 3rem);
+
+  @media (max-width: 575.98px) {
+    top: 1rem;
+    right: 0.75rem;
+    width: calc(100% - 1.5rem);
+  }
+
+  .bh-toast-slot {
+    display: grid;
+    grid-template-rows: 1fr;
+    margin-bottom: 0.75rem;
+    transition:
+      grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.12s,
+      margin-bottom 0.24s cubic-bezier(0.22, 1, 0.36, 1) 0.12s;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+
+    .bh-toast-slot-inner {
+      min-height: 0;
+      overflow: visible;
+    }
+
+    &.is-leaving {
+      grid-template-rows: 0fr;
+      margin-bottom: 0;
+      pointer-events: none;
+
+      .bh-toast-slot-inner {
+        overflow: hidden;
+      }
+
+      .bh-toast {
+        animation: none;
+        opacity: 0;
+        transform: translateX(28px) scale(0.92);
+        transition:
+          opacity 0.18s ease-in,
+          transform 0.2s cubic-bezier(0.4, 0, 1, 1);
+      }
+    }
+  }
 
   .bh-toast {
     pointer-events: auto;
@@ -19,8 +61,11 @@
     background-color: #ffffff;
     border-left: 5px solid transparent;
     box-shadow: 0 0.5rem 1.25rem rgba(0, 0, 0, 0.15);
-    animation: bhToastSlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    transition: all var(--bh-transition-speed);
+    transform-origin: right center;
+    animation: bhToastSlideIn 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+    transition:
+      opacity 0.18s ease,
+      transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 
     .bh-toast-icon {
       font-size: 1.25rem;

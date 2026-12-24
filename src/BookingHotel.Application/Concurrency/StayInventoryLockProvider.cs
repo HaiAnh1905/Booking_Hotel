@@ -1,7 +1,12 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using BookingHotel.Bookings;
+using Microsoft.Extensions.Configuration;
+using Volo.Abp;
 using Volo.Abp.DependencyInjection;
 
 namespace BookingHotel.Concurrency;
@@ -11,86 +16,190 @@ public interface IStayInventoryLockProvider
     Task<IDisposable> AcquireRoomTypeLockAsync(Guid hotelId, Guid roomTypeId, CancellationToken cancellationToken = default);
     Task<IDisposable> AcquireBookingLockAsync(Guid bookingId, CancellationToken cancellationToken = default);
     Task<IDisposable> AcquireRoomTypeAndBookingLockAsync(Guid hotelId, Guid roomTypeId, Guid bookingId, CancellationToken cancellationToken = default);
+    Task<IDisposable> AcquirePhysicalRoomsLockAsync(Guid hotelId, IEnumerable<Guid> roomIds, CancellationToken cancellationToken = default);
+    Task<IDisposable> AcquireRoomTypeAndPhysicalRoomsLockAsync(Guid hotelId, Guid roomTypeId, IEnumerable<Guid> roomIds, CancellationToken cancellationToken = default);
+    Task<IDisposable> AcquireRoomTypePhysicalRoomsAndBookingLockAsync(Guid hotelId, Guid roomTypeId, IEnumerable<Guid> roomIds, Guid bookingId, CancellationToken cancellationToken = default);
 }
 
 public class StayInventoryLockProvider : IStayInventoryLockProvider, ISingletonDependency
 {
-    private readonly ConcurrentDictionary<string, SemaphoreSlim> _roomTypeLocks = new();
-    private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _bookingLocks = new();
+    private readonly IInventoryLockBackend? _lockBackend;
+    private readonly TimeSpan _lockTimeout;
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _fallbackLocks = new(StringComparer.Ordinal);
 
-    public async Task<IDisposable> AcquireRoomTypeLockAsync(Guid hotelId, Guid roomTypeId, CancellationToken cancellationToken = default)
+    public StayInventoryLockProvider(
+        IInventoryLockBackend? lockBackend = null,
+        IConfiguration? configuration = null)
     {
-        var sem = _roomTypeLocks.GetOrAdd($"{hotelId:N}:{roomTypeId:N}", _ => new SemaphoreSlim(1, 1));
-        await sem.WaitAsync(cancellationToken);
-        return new Releaser(sem);
+        _lockBackend = lockBackend;
+        var configuredSeconds = configuration?.GetValue<int?>("RoomHold:LockTimeoutSeconds")
+            ?? RoomInventoryHoldConsts.DefaultLockTimeoutSeconds;
+        _lockTimeout = TimeSpan.FromSeconds(Math.Clamp(configuredSeconds, 2, 60));
     }
 
-    public async Task<IDisposable> AcquireBookingLockAsync(Guid bookingId, CancellationToken cancellationToken = default)
+    public Task<IDisposable> AcquireRoomTypeLockAsync(
+        Guid hotelId,
+        Guid roomTypeId,
+        CancellationToken cancellationToken = default)
     {
-        var sem = _bookingLocks.GetOrAdd(bookingId, _ => new SemaphoreSlim(1, 1));
-        await sem.WaitAsync(cancellationToken);
-        return new Releaser(sem);
+        return AcquireOrderedKeysAsync(
+            new[] { FormatRoomTypeKey(hotelId, roomTypeId) },
+            cancellationToken);
     }
 
-    public async Task<IDisposable> AcquireRoomTypeAndBookingLockAsync(
+    public Task<IDisposable> AcquireBookingLockAsync(
+        Guid bookingId,
+        CancellationToken cancellationToken = default)
+    {
+        return AcquireOrderedKeysAsync(
+            new[] { FormatBookingKey(bookingId) },
+            cancellationToken);
+    }
+
+    public Task<IDisposable> AcquireRoomTypeAndBookingLockAsync(
         Guid hotelId,
         Guid roomTypeId,
         Guid bookingId,
         CancellationToken cancellationToken = default)
     {
-        // Always acquire in deterministic order: RoomType -> Booking to prevent deadlocks
-        var roomTypeLock = await AcquireRoomTypeLockAsync(hotelId, roomTypeId, cancellationToken);
+        return AcquireOrderedKeysAsync(
+            new[]
+            {
+                FormatRoomTypeKey(hotelId, roomTypeId),
+                FormatBookingKey(bookingId)
+            },
+            cancellationToken);
+    }
+
+    public Task<IDisposable> AcquirePhysicalRoomsLockAsync(
+        Guid hotelId,
+        IEnumerable<Guid> roomIds,
+        CancellationToken cancellationToken = default)
+    {
+        var keys = BuildPhysicalRoomKeys(hotelId, roomIds);
+        return AcquireOrderedKeysAsync(keys, cancellationToken);
+    }
+
+    public Task<IDisposable> AcquireRoomTypeAndPhysicalRoomsLockAsync(
+        Guid hotelId,
+        Guid roomTypeId,
+        IEnumerable<Guid> roomIds,
+        CancellationToken cancellationToken = default)
+    {
+        var keys = new List<string> { FormatRoomTypeKey(hotelId, roomTypeId) };
+        keys.AddRange(BuildPhysicalRoomKeys(hotelId, roomIds));
+        return AcquireOrderedKeysAsync(keys, cancellationToken);
+    }
+
+    public Task<IDisposable> AcquireRoomTypePhysicalRoomsAndBookingLockAsync(
+        Guid hotelId,
+        Guid roomTypeId,
+        IEnumerable<Guid> roomIds,
+        Guid bookingId,
+        CancellationToken cancellationToken = default)
+    {
+        var keys = new List<string> { FormatRoomTypeKey(hotelId, roomTypeId) };
+        keys.AddRange(BuildPhysicalRoomKeys(hotelId, roomIds));
+        if (bookingId != Guid.Empty)
+        {
+            keys.Add(FormatBookingKey(bookingId));
+        }
+
+        return AcquireOrderedKeysAsync(keys, cancellationToken);
+    }
+
+    private async Task<IDisposable> AcquireOrderedKeysAsync(
+        IEnumerable<string> rawKeys,
+        CancellationToken cancellationToken)
+    {
+        // Thứ tự lấy khóa tất định: 1:rt -> 2:rm (tăng dần) -> 3:bk (chống deadlock 100%)
+        var orderedKeys = rawKeys
+            .Where(k => !string.IsNullOrWhiteSpace(k))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToList();
+
+        if (orderedKeys.Count == 0)
+        {
+            return NoOpReleaser.Instance;
+        }
+
+        if (_lockBackend != null)
+        {
+            return await _lockBackend.AcquireExclusiveLocksAsync(orderedKeys, _lockTimeout, cancellationToken);
+        }
+
+        var acquired = new List<SemaphoreSlim>(orderedKeys.Count);
         try
         {
-            var bookingLock = await AcquireBookingLockAsync(bookingId, cancellationToken);
-            return new CompositeReleaser(bookingLock, roomTypeLock);
+            foreach (var key in orderedKeys)
+            {
+                var sem = _fallbackLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+                var entered = await sem.WaitAsync(_lockTimeout, cancellationToken);
+                if (!entered)
+                {
+                    throw new BusinessException("BookingHotel:InventoryLockTimeout");
+                }
+
+                acquired.Add(sem);
+            }
+
+            return new MultiSemaphoreReleaser(acquired);
         }
         catch
         {
-            roomTypeLock.Dispose();
+            for (var i = acquired.Count - 1; i >= 0; i--)
+            {
+                acquired[i].Release();
+            }
+
             throw;
         }
     }
 
-    private sealed class Releaser : IDisposable
+    private static IEnumerable<string> BuildPhysicalRoomKeys(Guid hotelId, IEnumerable<Guid>? roomIds)
     {
-        private SemaphoreSlim? _semaphore;
-
-        public Releaser(SemaphoreSlim semaphore)
+        if (roomIds == null)
         {
-            _semaphore = semaphore;
+            return Array.Empty<string>();
         }
 
-        public void Dispose()
-        {
-            Interlocked.Exchange(ref _semaphore, null)?.Release();
-        }
+        return roomIds
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .Select(id => FormatPhysicalRoomKey(hotelId, id));
     }
 
-    private sealed class CompositeReleaser : IDisposable
-    {
-        private readonly IDisposable _inner;
-        private readonly IDisposable _outer;
-        private int _disposed;
+    private static string FormatRoomTypeKey(Guid hotelId, Guid roomTypeId) => $"1:rt:{hotelId:N}:{roomTypeId:N}";
+    private static string FormatPhysicalRoomKey(Guid hotelId, Guid roomId) => $"2:rm:{hotelId:N}:{roomId:N}";
+    private static string FormatBookingKey(Guid bookingId) => $"3:bk:{bookingId:N}";
 
-        public CompositeReleaser(IDisposable inner, IDisposable outer)
+    private sealed class NoOpReleaser : IDisposable
+    {
+        public static readonly NoOpReleaser Instance = new();
+        public void Dispose() { }
+    }
+
+    private sealed class MultiSemaphoreReleaser : IDisposable
+    {
+        private List<SemaphoreSlim>? _semaphores;
+
+        public MultiSemaphoreReleaser(List<SemaphoreSlim> semaphores)
         {
-            _inner = inner;
-            _outer = outer;
+            _semaphores = semaphores;
         }
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+            var list = Interlocked.Exchange(ref _semaphores, null);
+            if (list == null)
             {
-                try
-                {
-                    _inner.Dispose();
-                }
-                finally
-                {
-                    _outer.Dispose();
-                }
+                return;
+            }
+
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                list[i].Release();
             }
         }
     }

@@ -149,6 +149,7 @@ public class BookingHotelHttpApiHostModule : AbpModule
         context.Services.AddTransient<IRealtimeEventPublisher, SignalRRealtimeEventPublisher>();
         context.Services.AddHostedService<ComplaintSlaCheckWorker>();
         context.Services.AddHostedService<PendingPaymentExpirationWorker>();
+        context.Services.AddHostedService<RoomInventoryHoldExpirationWorker>();
         context.Services.AddHostedService<CustomerEmailDeliveryWorker>();
         context.Services.AddHostedService<CustomerEmailReminderWorker>();
         context.Services.AddHostedService<AutoNoShowWorker>();

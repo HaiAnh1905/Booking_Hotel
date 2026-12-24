@@ -24,9 +24,9 @@ public class PublicHotelController : BookingHotelController, IPublicHotelAppServ
     }
 
     [HttpGet("featured")]
-    public Task<PublicFeaturedHotelsDto> GetFeaturedAsync([FromQuery] int maxCount = 6)
+    public Task<PublicFeaturedHotelsDto> GetFeaturedAsync([FromQuery] int maxCount = 6, [FromQuery] string? city = null)
     {
-        return _service.GetFeaturedAsync(maxCount);
+        return _service.GetFeaturedAsync(maxCount, city);
     }
 
     [HttpGet("cities")]

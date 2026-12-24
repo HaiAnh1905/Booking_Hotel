@@ -23,6 +23,8 @@ export class RealtimeConnectionService {
 
   private hubConnection: signalR.HubConnection | null = null;
   private activeJoinedHotelId: string | null = null;
+  private activePublicHotelId: string | null = null;
+  private desiredPublicHotelId: string | null = null;
   private isStarting = false;
   private currentUserId: string | null = null;
 
@@ -150,12 +152,15 @@ export class RealtimeConnectionService {
       connection.onreconnected(async () => {
         this.connectionStateSignal.set('connected');
         this.activeJoinedHotelId = null;
+        this.activePublicHotelId = null;
         await this.syncHotelScope(this.propertyContext.currentHotelId());
+        await this.syncPublicHotelScope(this.desiredPublicHotelId);
         this.reconnectedSubject.next();
       });
 
       connection.onclose(() => {
         this.activeJoinedHotelId = null;
+        this.activePublicHotelId = null;
         this.connectionStateSignal.set('disconnected');
       });
 
@@ -163,6 +168,7 @@ export class RealtimeConnectionService {
       await connection.start();
       this.connectionStateSignal.set('connected');
       await this.syncHotelScope(this.propertyContext.currentHotelId());
+      await this.syncPublicHotelScope(this.desiredPublicHotelId);
     } catch {
       this.connectionStateSignal.set('disconnected');
     } finally {
@@ -172,6 +178,7 @@ export class RealtimeConnectionService {
 
   async stop(): Promise<void> {
     this.activeJoinedHotelId = null;
+    this.activePublicHotelId = null;
     const conn = this.hubConnection;
     this.hubConnection = null;
     if (conn) {
@@ -227,6 +234,54 @@ export class RealtimeConnectionService {
         }
       } catch {
         // Non-blocking — user might not have access to this hotel
+      }
+    }
+  }
+
+  async joinPublicHotelAvailability(hotelId: string): Promise<void> {
+    this.desiredPublicHotelId = hotelId?.trim() || null;
+    await this.syncPublicHotelScope(this.desiredPublicHotelId);
+  }
+
+  async leavePublicHotelAvailability(hotelId?: string): Promise<void> {
+    const normalized = hotelId?.trim() || null;
+    if (!normalized || this.desiredPublicHotelId === normalized) {
+      this.desiredPublicHotelId = null;
+      await this.syncPublicHotelScope(null);
+    }
+  }
+
+  private async syncPublicHotelScope(nextHotelId: string | null): Promise<void> {
+    const conn = this.hubConnection;
+    if (!conn || conn.state !== signalR.HubConnectionState.Connected) {
+      return;
+    }
+
+    const normalizedNext = nextHotelId?.trim() || null;
+    if (this.activePublicHotelId === normalizedNext) {
+      return;
+    }
+
+    if (this.activePublicHotelId) {
+      try {
+        await conn.invoke('LeavePublicHotelAvailabilityAsync', this.activePublicHotelId);
+      } catch {
+        // Non-blocking
+      }
+      this.activePublicHotelId = null;
+    }
+
+    if (normalizedNext) {
+      try {
+        const joined = await conn.invoke<boolean>(
+          'JoinPublicHotelAvailabilityAsync',
+          normalizedNext
+        );
+        if (joined) {
+          this.activePublicHotelId = normalizedNext;
+        }
+      } catch {
+        // Non-blocking
       }
     }
   }

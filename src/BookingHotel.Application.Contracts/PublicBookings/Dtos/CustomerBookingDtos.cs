@@ -35,6 +35,38 @@ public class PrepareCustomerBookingInput
 
     [Range(1, 10)]
     public int Rooms { get; set; } = 1;
+
+    /// <summary>RM-042: HoldId hiện tại của khách hàng (nếu có) để tái sử dụng/cập nhật khi đổi ngày hoặc đổi gói giá.</summary>
+    public Guid? ExistingHoldId { get; set; }
+
+    /// <summary>RM-042 (FR-007): Khi đổi ngày trên /booking, nếu ngày mới hết phòng thì bảo toàn Hold cũ thay vì nhả.</summary>
+    public bool PreserveExistingHoldOnFailure { get; set; }
+
+    /// <summary>RM-042 (F2): Chỉ đọc ngữ cảnh & ưu đãi (không cấp mới/thay thế/gia hạn Hold), dùng cho đồng bộ ngầm.</summary>
+    public bool SkipHoldMutation { get; set; }
+}
+
+public class RoomInventoryHoldDto
+{
+    public Guid HoldId { get; set; }
+    public Guid HotelId { get; set; }
+    public Guid RoomTypeId { get; set; }
+    public Guid? RatePlanId { get; set; }
+    public DateTime CheckInDate { get; set; }
+    public DateTime CheckOutDate { get; set; }
+    public int RoomsCount { get; set; }
+    public DateTime ExpiresAtUtc { get; set; }
+    public int RemainingSeconds { get; set; }
+    public int HoldDurationMinutes { get; set; } = RoomInventoryHoldConsts.DefaultHoldDurationMinutes;
+}
+
+public class ReleaseRoomHoldInput
+{
+    [Required]
+    public Guid HoldId { get; set; }
+
+    [StringLength(RoomInventoryHoldConsts.MaxReleaseReasonLength)]
+    public string? Reason { get; set; }
 }
 
 public class PrefillBookerDto
@@ -78,6 +110,8 @@ public class CustomerBookingCheckoutContextDto
     public PrefillBookerDto PrefillBooker { get; set; } = new();
     public List<CustomerAvailablePromotionDto> AvailablePromotions { get; set; } = new();
     public List<CustomerClaimedCheckoutPromotionDto> ClaimedPlatformPromotions { get; set; } = new();
+    public DateTime ServerNowUtc { get; set; }
+    public RoomInventoryHoldDto? ActiveHold { get; set; }
 }
 
 public class CustomerClaimedCheckoutPromotionDto
@@ -213,6 +247,9 @@ public class CreateCustomerBookingInput
 {
     [StringLength(64)]
     public string? IdempotencyKey { get; set; }
+
+    /// <summary>RM-042: Mã phiên giữ phòng tạm thời cần chuyển đổi nguyên tử sang Booking.</summary>
+    public Guid? HoldId { get; set; }
 
     [Required]
     public Guid HotelId { get; set; }

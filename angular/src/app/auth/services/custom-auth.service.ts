@@ -34,6 +34,7 @@ export class CustomAuthService extends AbpOAuthService {
   private readonly rawHttp = new HttpClient(this.httpBackend);
   private proactiveRefreshTimer: ReturnType<typeof setTimeout> | null = null;
   private inFlightRefresh$?: Observable<string | null>;
+  private initialRefreshAttempted = false;
 
   private get apiBaseUrl(): string {
     return (environment.apis?.default?.url || '').replace(/\/+$/, '');
@@ -56,6 +57,8 @@ export class CustomAuthService extends AbpOAuthService {
     } catch {
       // Khách vãng lai hoặc Refresh Token hết hạn: im lặng giữ trạng thái chưa đăng nhập
       this.clearMemorySession();
+    } finally {
+      this.initialRefreshAttempted = true;
     }
 
     (this as unknown as { isInitialized: boolean }).isInitialized = true;
@@ -63,6 +66,31 @@ export class CustomAuthService extends AbpOAuthService {
     if (resolveInit) {
       resolveInit();
     }
+  }
+
+  /**
+   * Đảm bảo đã chờ xong phiên silent refresh đầu tiên (ví dụ khi mở tab mới từ link email)
+   * trước khi Route Guard quyết định điều hướng sang /auth/login.
+   */
+  ensureSessionRestored(): Observable<boolean> {
+    if (this.isAuthenticated) {
+      return of(true);
+    }
+
+    if (this.initialRefreshAttempted && !this.inFlightRefresh$) {
+      return of(false);
+    }
+
+    return this.trySilentRefresh().pipe(
+      tap(() => {
+        this.initialRefreshAttempted = true;
+      }),
+      map(token => Boolean(token)),
+      catchError(() => {
+        this.initialRefreshAttempted = true;
+        return of(false);
+      })
+    );
   }
 
   setAccessToken(token: string, expiresInSeconds?: number): void {

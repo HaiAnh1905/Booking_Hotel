@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   HostListener,
+  OnDestroy,
   OnInit,
   computed,
   inject,
@@ -78,7 +79,7 @@ interface CheckoutCalendarMonthView {
   styleUrls: ['./booking-checkout.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class BookingCheckoutComponent implements OnInit {
+export class BookingCheckoutComponent implements OnInit, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -106,6 +107,11 @@ export class BookingCheckoutComponent implements OnInit {
   readonly availableRatePlans = signal<PublicRatePlanQuoteDto[]>([]);
   readonly isChangingRatePlan = signal<boolean>(false);
   readonly isSwitchingRatePlan = signal<boolean>(false);
+  readonly mobileSummaryExpanded = signal<boolean>(false);
+
+  toggleMobileSummary(): void {
+    this.mobileSummaryExpanded.set(!this.mobileSummaryExpanded());
+  }
 
   // Promotion Code Application (RM-039 Hotel Promo + RM-041 Claimed Platform Voucher Stacking)
   readonly promoCodeInput = signal<string>('');
@@ -117,6 +123,27 @@ export class BookingCheckoutComponent implements OnInit {
   readonly platformPromoErrorMessage = signal<string | null>(null);
   private readonly hotelPromoDynamicReasons = signal<Record<string, string>>({});
   private readonly platformPromoDynamicReasons = signal<Record<string, string>>({});
+
+  // RM-042: Checkout Room Soft Hold (10m TTL countdown synced to server UTC clock)
+  private holdTimer: ReturnType<typeof setInterval> | null = null;
+  private holdServerOffsetMs = 0;
+  readonly hasHadHold = signal<boolean>(false);
+  readonly holdRemainingSeconds = signal<number | null>(null);
+  readonly isReacquiringHold = signal<boolean>(false);
+  readonly activeHold = computed(() => this.context()?.activeHold ?? null);
+  readonly isHoldExpired = computed<boolean>(
+    () => this.hasHadHold() && (this.holdRemainingSeconds() ?? 0) <= 0,
+  );
+  readonly isHoldWarning = computed<boolean>(() => {
+    const sec = this.holdRemainingSeconds();
+    return sec !== null && sec > 0 && sec <= 120;
+  });
+  readonly holdCountdownFormatted = computed<string>(() => {
+    const sec = Math.max(0, this.holdRemainingSeconds() ?? 0);
+    const mins = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  });
 
   readonly promoPickerModalConfig: BhModalConfig = {
     titleKey: '::CustomerBooking:PromoPickerModalTitle',
@@ -315,6 +342,99 @@ export class BookingCheckoutComponent implements OnInit {
     this.checkoutSession.save(this.selection);
     this.loadCheckoutContext(this.selection, true);
     this.loadAvailableRatePlans(this.selection);
+  }
+
+  ngOnDestroy(): void {
+    this.stopHoldTimer();
+  }
+
+  private syncHoldTimerFromContext(ctx: CustomerBookingCheckoutContextDto | null): void {
+    this.stopHoldTimer();
+    const hold = ctx?.activeHold;
+    if (!hold) {
+      if (!ctx?.isAvailable) {
+        this.holdRemainingSeconds.set(null);
+      }
+      return;
+    }
+
+    this.hasHadHold.set(true);
+    const serverNowMs = ctx?.serverNowUtc ? Date.parse(ctx.serverNowUtc) : NaN;
+    this.holdServerOffsetMs = Number.isFinite(serverNowMs) ? serverNowMs - Date.now() : 0;
+    const expiresAtMs = Date.parse(hold.expiresAtUtc);
+
+    const updateRemaining = () => {
+      if (!Number.isFinite(expiresAtMs)) {
+        this.holdRemainingSeconds.set(Math.max(0, hold.remainingSeconds ?? 0));
+        return;
+      }
+      const approxServerNow = Date.now() + this.holdServerOffsetMs;
+      const secs = Math.max(0, Math.floor((expiresAtMs - approxServerNow) / 1000));
+      this.holdRemainingSeconds.set(secs);
+      if (secs <= 0) {
+        this.stopHoldTimer();
+      }
+    };
+
+    updateRemaining();
+    if ((this.holdRemainingSeconds() ?? 0) > 0) {
+      this.holdTimer = setInterval(updateRemaining, 1000);
+    }
+  }
+
+  private stopHoldTimer(): void {
+    if (this.holdTimer) {
+      clearInterval(this.holdTimer);
+      this.holdTimer = null;
+    }
+  }
+
+  reacquireRoomHold(): void {
+    if (!this.selection || this.isReacquiringHold()) return;
+    this.isReacquiringHold.set(true);
+    this.errorMessage.set(null);
+    this.priceChangedNotice.set(false);
+
+    this.bookingService
+      .reacquireHold({
+        hotelId: this.selection.hotelId,
+        roomTypeId: this.selection.roomTypeId,
+        ratePlanId: this.selection.ratePlanId ?? undefined,
+        checkInDate: this.selection.checkInDate,
+        checkOutDate: this.selection.checkOutDate,
+        adults: this.selection.adults,
+        children: this.selection.children,
+        rooms: this.selection.rooms,
+      })
+      .subscribe({
+        next: ctx => {
+          this.isReacquiringHold.set(false);
+          this.hotelPromoDynamicReasons.set({});
+          this.platformPromoDynamicReasons.set({});
+          this.context.set(ctx);
+          this.syncHoldTimerFromContext(ctx);
+          if (ctx.isAvailable && ctx.activeHold) {
+            this.idempotencyKey = this.createUuid();
+            this.revalidateAppliedPromo();
+            this.toastr.success(
+              this.localization.instant('::CustomerBooking:HoldReacquiredToast'),
+              '::Toastr:Success',
+            );
+          } else {
+            this.errorMessage.set(
+              this.localization.instant('::BookingHotel:RoomNoLongerAvailable'),
+            );
+          }
+        },
+        error: err => {
+          this.isReacquiringHold.set(false);
+          const msg =
+            err?.error?.error?.message ||
+            this.localization.instant('::BookingHotel:RoomNoLongerAvailable');
+          this.errorMessage.set(msg);
+          this.toastr.error(msg);
+        },
+      });
   }
 
   private loadAvailableRatePlans(sel: CheckoutSelectionState): void {
@@ -569,6 +689,8 @@ export class BookingCheckoutComponent implements OnInit {
         adults: candidateSelection.adults,
         children: candidateSelection.children,
         rooms: candidateSelection.rooms,
+        existingHoldId: this.activeHold()?.holdId ?? null,
+        preserveExistingHoldOnFailure: true,
       })
       .subscribe({
         next: ctx => {
@@ -586,6 +708,7 @@ export class BookingCheckoutComponent implements OnInit {
           this.hotelPromoDynamicReasons.set({});
           this.platformPromoDynamicReasons.set({});
           this.context.set(ctx);
+          this.syncHoldTimerFromContext(ctx);
           this.isChangingDates.set(false);
           this.form.patchValue({ acceptedCancellationAndPaymentPolicy: false });
 
@@ -666,6 +789,7 @@ export class BookingCheckoutComponent implements OnInit {
         adults: updatedSelection.adults,
         children: updatedSelection.children,
         rooms: updatedSelection.rooms,
+        existingHoldId: this.activeHold()?.holdId ?? null,
       })
       .subscribe({
         next: ctx => {
@@ -675,6 +799,7 @@ export class BookingCheckoutComponent implements OnInit {
           this.hotelPromoDynamicReasons.set({});
           this.platformPromoDynamicReasons.set({});
           this.context.set(ctx);
+          this.syncHoldTimerFromContext(ctx);
           this.isChangingRatePlan.set(false);
           this.isSwitchingRatePlan.set(false);
           this.form.patchValue({ acceptedCancellationAndPaymentPolicy: false });
@@ -714,12 +839,14 @@ export class BookingCheckoutComponent implements OnInit {
         adults: sel.adults,
         children: sel.children,
         rooms: sel.rooms,
+        existingHoldId: this.activeHold()?.holdId ?? null,
       })
       .subscribe({
         next: ctx => {
           this.hotelPromoDynamicReasons.set({});
           this.platformPromoDynamicReasons.set({});
           this.context.set(ctx);
+          this.syncHoldTimerFromContext(ctx);
           if (!ctx.isAvailable || !ctx.quote) {
             this.errorMessage.set(
               this.localization.instant('::BookingHotel:RoomNoLongerAvailable'),
@@ -854,6 +981,7 @@ export class BookingCheckoutComponent implements OnInit {
 
     const payload: CreateCustomerBookingInput = {
       idempotencyKey: this.idempotencyKey,
+      holdId: this.activeHold()?.holdId ?? null,
       hotelId: ctx.hotelId,
       roomTypeId: ctx.roomTypeId,
       ratePlanId: ctx.quote.ratePlanId ?? null,
@@ -908,6 +1036,12 @@ export class BookingCheckoutComponent implements OnInit {
           this.idempotencyKey = this.createUuid();
           this.loadCheckoutContext(this.selection, false);
           return;
+        }
+
+        if (code === 'BookingHotel:RoomHoldExpired') {
+          this.stopHoldTimer();
+          this.hasHadHold.set(true);
+          this.holdRemainingSeconds.set(0);
         }
 
         const localized = code ? this.localization.instant(`::${code}`) : null;
@@ -1162,6 +1296,8 @@ export class BookingCheckoutComponent implements OnInit {
         adults: sel.adults,
         children: sel.children,
         rooms: sel.rooms,
+        existingHoldId: this.activeHold()?.holdId ?? null,
+        skipHoldMutation: true,
       })
       .subscribe({
         next: freshCtx => {
@@ -1610,6 +1746,16 @@ export class BookingCheckoutComponent implements OnInit {
   }
 
   backToHotel(): void {
+    const holdId = this.activeHold()?.holdId;
+    if (holdId && !this.isHoldExpired()) {
+      this.bookingService.releaseHold({ holdId, reason: 'CustomerLeftCheckout' }).subscribe({
+        error: () => {
+          // Best-effort release
+        },
+      });
+    }
+    this.stopHoldTimer();
+
     if (this.selection?.hotelId) {
       this.router.navigate(['/hotels', this.selection.hotelId], {
         queryParams: {

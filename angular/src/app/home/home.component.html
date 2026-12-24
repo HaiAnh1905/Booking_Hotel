@@ -1,36 +1,35 @@
-<div class="bh-landing-page">
-  <!-- Hero Section & Unified 3-Box Search Bar -->
-  <section class="bh-hero-section position-relative">
-    <div class="container-fluid px-lg-5 py-5 text-center text-white position-relative hero-content-wrapper">
-      <div class="max-w-700 mx-auto mb-4">
-        <span class="badge bg-danger bg-opacity-75 text-white px-3 py-2 rounded-pill text-uppercase fw-semibold mb-3 tracking-wider">
-          {{ '::PublicDiscovery:HeroBadge' | abpLocalization }}
-        </span>
-        <h1 class="display-4 fw-bold mb-3 hero-title">
-          {{ '::Landing:HeroTitle' | abpLocalization }}
-        </h1>
-        <p class="lead text-light opacity-90 mx-auto hero-subtitle">
-          {{ '::Landing:HeroSubtitle' | abpLocalization }}
-        </p>
+<div class="bh-home-page">
+  <!-- SECTION 1: Compact Conversion-First Hero & Unified 3-Box Search Bar (Q1: B) -->
+  <section class="bh-hero-compact">
+    <div class="bh-home-container bh-hero-inner">
+      <div class="bh-hero-copy">
+        <div class="bh-hero-eyebrow-row">
+          <span class="bh-hero-badge">
+            <i class="bi bi-stars"></i>
+            <span>{{ '::PublicDiscovery:HeroBadge' | abpLocalization }}</span>
+          </span>
 
-        @if (totalActiveHotelsCount() > 0) {
-          <div class="d-flex flex-wrap justify-content-center gap-3 mt-3 hero-stats">
-            <span class="hero-stat-pill">
-              <i class="bi bi-building me-2 text-danger"></i>
-              {{ '::PublicDiscovery:StatsHotels' | abpLocalization: totalActiveHotelsCount().toString() }}
-            </span>
-            @if (totalCitiesCount() > 0) {
-              <span class="hero-stat-pill">
-                <i class="bi bi-geo-alt-fill me-2 text-danger"></i>
-                {{ '::PublicDiscovery:StatsCities' | abpLocalization: totalCitiesCount().toString() }}
+          @if (totalActiveHotelsCount() > 0) {
+            <div class="bh-hero-stats">
+              <span class="bh-hero-stat-pill">
+                <i class="bi bi-building"></i>
+                <span>{{ '::PublicDiscovery:StatsHotels' | abpLocalization: totalActiveHotelsCount().toString() }}</span>
               </span>
-            }
-          </div>
-        }
+              @if (totalCitiesCount() > 0) {
+                <span class="bh-hero-stat-pill">
+                  <i class="bi bi-geo-alt-fill"></i>
+                  <span>{{ '::PublicDiscovery:StatsCities' | abpLocalization: totalCitiesCount().toString() }}</span>
+                </span>
+              }
+            </div>
+          }
+        </div>
+
+        <h1 class="bh-hero-title">{{ '::Landing:HeroTitle' | abpLocalization }}</h1>
+        <p class="bh-hero-subtitle">{{ '::Landing:HeroSubtitle' | abpLocalization }}</p>
       </div>
 
-      <!-- Unified 3-Box Search Bar Card -->
-      <div class="bh-search-card shadow-lg p-3 p-md-4 rounded-4 bg-white text-dark mx-auto text-start">
+      <div class="bh-hero-search-shell">
         <bh-hotel-search-bar
           variant="hero"
           [criteria]="searchCriteria"
@@ -42,212 +41,369 @@
     </div>
   </section>
 
-  <!-- Platform Deals Highlight Section (RM-041 Q3: A — 100% Real DB Data) -->
+  <!-- SECTION 2: Platform Deals Highlight (RM-041 — Auto-hidden when empty) -->
   @if (platformDeals().length > 0) {
-    <section class="bh-home-deals-section py-5 bg-white border-bottom">
-      <div class="container-fluid px-lg-5">
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end mb-4 gap-3">
-          <div>
-            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-3 py-1 fw-bold mb-2">
-              <i class="bi bi-ticket-perforated-fill me-1"></i>
-              {{ '::Home:PlatformDealsBadge' | abpLocalization }}
+    <section class="bh-home-section bh-deals-section">
+      <div class="bh-home-container">
+        <div class="bh-section-header">
+          <div class="bh-section-heading-group">
+            <span class="bh-section-kicker">
+              <i class="bi bi-ticket-perforated-fill"></i>
+              <span>{{ '::Home:PlatformDealsBadge' | abpLocalization }}</span>
             </span>
-            <h2 class="fw-bold mb-1 section-title">{{ '::Home:PlatformDealsTitle' | abpLocalization }}</h2>
-            <p class="text-muted mb-0">{{ '::Home:PlatformDealsSubtitle' | abpLocalization }}</p>
-            <div class="title-divider"></div>
+            <h2 class="bh-section-title">{{ '::Home:PlatformDealsTitle' | abpLocalization }}</h2>
+            <p class="bh-section-subtitle">{{ '::Home:PlatformDealsSubtitle' | abpLocalization }}</p>
           </div>
-          <a routerLink="/deals" class="btn btn-outline-danger rounded-pill px-4 fw-semibold align-self-start align-self-md-end">
-            {{ '::Home:PlatformDealsViewAll' | abpLocalization }}
-            <i class="bi bi-arrow-right ms-2"></i>
+          <a routerLink="/deals" class="bh-section-link">
+            <span>{{ '::Home:PlatformDealsViewAll' | abpLocalization }}</span>
+            <i class="bi bi-arrow-right"></i>
           </a>
         </div>
 
-        <div class="row g-3">
+        <div class="bh-deals-rail">
           @for (deal of platformDeals(); track deal.id) {
-            <div class="col-lg-3 col-md-6">
-              <article class="bh-home-deal-card h-100">
-                <div class="deal-card-top">
-                  <span class="deal-discount-badge">
-                    @if (deal.discountType === 1) {
-                      -{{ deal.discountValue }}%
-                    } @else {
-                      -{{ formatDealVnd(deal.discountValue) }} ₫
-                    }
-                  </span>
-                  <span class="deal-code-tag">{{ deal.code }}</span>
-                </div>
-
-                <h3 class="deal-title">{{ deal.name }}</h3>
-
-                <div class="deal-meta small text-muted">
-                  @if (deal.discountType === 1 && deal.maxDiscountAmount) {
-                    <div>
-                      <i class="bi bi-shield-check text-danger me-1"></i>
-                      {{ '::Promotions:MaxDiscountCap' | abpLocalization: formatDealVnd(deal.maxDiscountAmount) }}
-                    </div>
-                  }
-                  <div>
-                    <i class="bi bi-calendar3 text-danger me-1"></i>
-                    {{ deal.startDate | bhDate: 'date' }} – {{ deal.endDate | bhDate: 'date' }}
-                  </div>
-                </div>
-
-                <div class="deal-card-footer mt-auto pt-3">
-                  @if (deal.isClaimed) {
-                    <span class="badge bg-success-subtle text-success rounded-pill px-3 py-2 fw-semibold">
-                      <i class="bi bi-check-circle-fill me-1"></i>
-                      {{ '::CustomerDeals:ClaimedBadge' | abpLocalization }}
-                    </span>
+            <article class="bh-deal-ticket">
+              <div class="bh-deal-top">
+                <span class="bh-deal-discount">
+                  @if (deal.discountType === 1) {
+                    -{{ deal.discountValue }}%
                   } @else {
-                    <button
-                      type="button"
-                      class="btn btn-bh-primary btn-sm rounded-pill px-3 fw-semibold w-100"
-                      [disabled]="claimingDealId() === deal.id"
-                      (click)="claimPlatformDeal(deal)"
-                    >
-                      @if (claimingDealId() === deal.id) {
-                        <span class="spinner-border spinner-border-sm me-1"></span>
-                        {{ '::CustomerDeals:ClaimingButton' | abpLocalization }}
-                      } @else {
-                        <i class="bi bi-plus-circle me-1"></i>
-                        {{ '::CustomerDeals:ClaimButton' | abpLocalization }}
-                      }
-                    </button>
+                    -{{ formatVnd(deal.discountValue) }} ₫
                   }
+                </span>
+                <span class="bh-deal-code">{{ deal.code }}</span>
+              </div>
+
+              <h3 class="bh-deal-name">{{ deal.name }}</h3>
+
+              <div class="bh-deal-meta">
+                @if (deal.discountType === 1 && deal.maxDiscountAmount) {
+                  <div class="bh-deal-meta-row">
+                    <i class="bi bi-shield-check"></i>
+                    <span>{{ '::Promotions:MaxDiscountCap' | abpLocalization: formatVnd(deal.maxDiscountAmount) }}</span>
+                  </div>
+                }
+                <div class="bh-deal-meta-row">
+                  <i class="bi bi-calendar3"></i>
+                  <span>{{ deal.startDate | bhDate: 'date' }} – {{ deal.endDate | bhDate: 'date' }}</span>
                 </div>
-              </article>
-            </div>
+              </div>
+
+              <div class="bh-deal-footer">
+                @if (deal.isClaimed) {
+                  <span class="bh-deal-claimed-pill">
+                    <i class="bi bi-check-circle-fill"></i>
+                    <span>{{ '::CustomerDeals:ClaimedBadge' | abpLocalization }}</span>
+                  </span>
+                } @else {
+                  <button
+                    type="button"
+                    class="bh-deal-claim-btn"
+                    [disabled]="claimingDealId() === deal.id"
+                    (click)="claimPlatformDeal(deal)"
+                  >
+                    @if (claimingDealId() === deal.id) {
+                      <span class="spinner-border spinner-border-sm"></span>
+                      <span>{{ '::CustomerDeals:ClaimingButton' | abpLocalization }}</span>
+                    } @else {
+                      <i class="bi bi-plus-circle"></i>
+                      <span>{{ '::CustomerDeals:ClaimButton' | abpLocalization }}</span>
+                    }
+                  </button>
+                }
+              </div>
+            </article>
           }
         </div>
       </div>
     </section>
   }
 
-  <!-- Featured Active Hotels Section (100% Real DB Data) -->
-  <section class="bh-featured-hotels-section py-5 bg-light">
-    <div class="container-fluid px-lg-5 py-4">
-      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end mb-4 gap-3">
-        <div>
-          <h2 class="fw-bold mb-2 section-title">{{ '::PublicDiscovery:FeaturedHotelsTitle' | abpLocalization }}</h2>
-          <p class="text-muted mb-0">{{ '::PublicDiscovery:FeaturedHotelsSubtitle' | abpLocalization }}</p>
-          <div class="title-divider"></div>
+  <!-- SECTION 3: Popular Destinations (100% Real DB Cities — Auto-hidden when empty) -->
+  @if (popularDestinations().length > 0) {
+    <section class="bh-home-section bh-destinations-section">
+      <div class="bh-home-container">
+        <div class="bh-section-header">
+          <div class="bh-section-heading-group">
+            <span class="bh-section-kicker">
+              <i class="bi bi-compass-fill"></i>
+              <span>{{ '::Home:DestinationsBadge' | abpLocalization }}</span>
+            </span>
+            <h2 class="bh-section-title">{{ '::Home:DestinationsTitle' | abpLocalization }}</h2>
+            <p class="bh-section-subtitle">{{ '::Home:DestinationsSubtitle' | abpLocalization }}</p>
+          </div>
         </div>
-        <a routerLink="/hotels" class="btn btn-outline-dark rounded-pill px-4 align-self-start align-self-md-end">
-          {{ '::PublicDiscovery:ViewAllHotels' | abpLocalization }}
-          <i class="bi bi-arrow-right ms-2"></i>
-        </a>
-      </div>
 
-      @if (isLoading()) {
-        <div class="py-5">
-          <bh-loading-spinner></bh-loading-spinner>
-        </div>
-      } @else if (loadFailed()) {
-        <bh-empty-state
-          iconClass="bi bi-exclamation-triangle text-danger"
-          titleKey="::PublicDiscovery:LoadError"
-          actionButtonKey="::PublicDiscovery:Retry"
-          (action)="loadHomeData()"
-        ></bh-empty-state>
-      } @else if (featuredHotels().length === 0) {
-        <bh-empty-state
-          iconClass="bi bi-building"
-          titleKey="::PublicDiscovery:EmptyFeaturedTitle"
-          descriptionKey="::PublicDiscovery:EmptyFeaturedDesc"
-        ></bh-empty-state>
-      } @else {
-        <div class="row g-4">
-          @for (hotel of featuredHotels(); track hotel.id) {
-            <div class="col-lg-4 col-md-6">
-              <article
-                class="card bh-hotel-card border-0 rounded-4 overflow-hidden shadow-sm h-100"
-                (click)="viewHotelDetail(hotel.id)"
+        <div class="bh-dest-rail">
+          @for (dest of popularDestinations(); track dest.city) {
+            <button
+              type="button"
+              class="bh-dest-card"
+              (click)="exploreDestination(dest.city)"
+            >
+              <div
+                class="bh-dest-media"
+                [style.backgroundImage]="dest.thumbnailUrl ? 'url(' + dest.thumbnailUrl + ')' : null"
               >
-                <!-- Architectural Brand Visual Banner -->
-                <div
-                  class="bh-hotel-visual position-relative p-4 d-flex flex-column justify-content-between"
-                  [style.backgroundImage]="hotel.thumbnailUrl ? 'linear-gradient(180deg, rgba(15, 23, 42, 0.35) 0%, rgba(15, 23, 42, 0.12) 45%, rgba(15, 23, 42, 0.65) 100%), url(' + hotel.thumbnailUrl + ')' : null"
-                  [style.backgroundSize]="hotel.thumbnailUrl ? 'cover' : null"
-                  [style.backgroundPosition]="hotel.thumbnailUrl ? 'center' : null"
-                >
-                  <div class="d-flex justify-content-between align-items-start gap-2 bh-visual-top-row">
-                    <span class="badge bg-black bg-opacity-75 text-white px-3 py-2 rounded-pill bh-city-badge">
-                      <i class="bi bi-geo-alt-fill text-danger me-1 flex-shrink-0"></i>
-                      <span class="text-truncate">{{ hotel.city }}</span>
+                <div class="bh-dest-scrim"></div>
+                <div class="bh-dest-content">
+                  <h3 class="bh-dest-city">{{ formatCityLabel(dest.city) }}</h3>
+                  <div class="bh-dest-meta">
+                    <span class="bh-dest-count">
+                      {{ '::Home:DestinationHotelCount' | abpLocalization: dest.hotelCount.toString() }}
                     </span>
-                    <span class="badge bh-star-badge px-2 py-1 rounded-pill flex-shrink-0">
-                      @for (star of getStarArray(hotel.starRating); track star) {
-                        <i class="bi bi-star-fill text-warning"></i>
-                      }
-                    </span>
-                  </div>
-
-                  <div class="d-flex justify-content-between align-items-end">
-                    <span class="hotel-code-chip">{{ hotel.code }}</span>
-                    @if (hotel.availableRoomCount > 1) {
-                      <span class="badge bg-success px-3 py-1 rounded-pill">
-                        {{ '::PublicDiscovery:RoomsAvailable' | abpLocalization: hotel.availableRoomCount.toString() }}
-                      </span>
-                    } @else if (hotel.availableRoomCount === 1) {
-                      <span class="badge bg-success px-3 py-1 rounded-pill">
-                        {{ '::PublicDiscovery:RoomAvailableSingle' | abpLocalization }}
-                      </span>
-                    } @else if (hotel.roomTypeCount > 0) {
-                      <span class="badge bg-secondary px-3 py-1 rounded-pill">
-                        {{ '::PublicDiscovery:SoldOut' | abpLocalization }}
+                    @if (dest.startingNightlyPrice != null) {
+                      <span class="bh-dest-price">
+                        {{ '::Home:DestinationPriceFrom' | abpLocalization: formatVnd(dest.startingNightlyPrice) }}
                       </span>
                     }
                   </div>
                 </div>
+              </div>
+            </button>
+          }
+        </div>
+      </div>
+    </section>
+  }
 
-                <!-- Card Body -->
-                <div class="card-body p-4 d-flex flex-column">
-                  <h5 class="card-title fw-bold mb-1 text-dark">{{ hotel.name }}</h5>
-                  <p class="text-muted small mb-2">
-                    <i class="bi bi-pin-map-fill text-danger me-1"></i>
-                    {{ hotel.address }}
-                  </p>
+  <!-- SECTION 4: Featured Hotels with City Quick-Filter Tabs (Q3: A) -->
+  <section class="bh-home-section bh-featured-section">
+    <div class="bh-home-container">
+      <div class="bh-section-header">
+        <div class="bh-section-heading-group">
+          <h2 class="bh-section-title">{{ '::PublicDiscovery:FeaturedHotelsTitle' | abpLocalization }}</h2>
+          <p class="bh-section-subtitle">{{ '::PublicDiscovery:FeaturedHotelsSubtitle' | abpLocalization }}</p>
+        </div>
+        <a routerLink="/hotels" class="bh-section-link is-dark">
+          <span>{{ '::PublicDiscovery:ViewAllHotels' | abpLocalization }}</span>
+          <i class="bi bi-arrow-right"></i>
+        </a>
+      </div>
 
-                  @if (hotel.shortDescription) {
-                    <p class="text-secondary small mb-3 hotel-desc-clamp">{{ hotel.shortDescription }}</p>
-                  }
-
-                  @if (hotel.amenities.length > 0) {
-                    <div class="d-flex flex-wrap gap-1 mb-3">
-                      @for (amenity of hotel.amenities.slice(0, 3); track amenity) {
-                        <span class="bh-home-amenity-chip">{{ formatAmenityLabel(amenity) }}</span>
-                      }
-                    </div>
-                  }
-
-                  <div class="mt-auto d-flex align-items-end justify-content-between pt-3 border-top gap-2">
-                    <div>
-                      @if (hotel.startingNightlyPrice != null) {
-                        <div class="small text-muted">{{ '::PublicDiscovery:PriceFrom' | abpLocalization }}</div>
-                        <div>
-                          <span class="fs-5 fw-bold text-danger">{{ hotel.startingNightlyPrice | number:'1.0-0' }} ₫</span>
-                          <span class="text-muted small"> {{ '::PublicDiscovery:PerNight' | abpLocalization }}</span>
-                        </div>
-                      } @else {
-                        <span class="badge bg-light text-secondary border px-2 py-1">
-                          {{ '::PublicDiscovery:PriceUpdating' | abpLocalization }}
-                        </span>
-                      }
-                    </div>
-                    <button
-                      type="button"
-                      class="btn btn-outline-dark btn-sm rounded-pill px-3"
-                      (click)="$event.stopPropagation(); viewHotelDetail(hotel.id)"
-                    >
-                      {{ '::PublicDiscovery:ViewDetailAndRooms' | abpLocalization }}
-                    </button>
-                  </div>
-                </div>
-              </article>
-            </div>
+      <!-- City Quick-Filter Tabs (Q3: A) -->
+      @if (popularDestinations().length > 1) {
+        <div class="bh-city-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            class="bh-city-tab"
+            [class.is-active]="selectedCityTab() === ''"
+            [attr.aria-selected]="selectedCityTab() === ''"
+            (click)="selectCityTab('')"
+          >
+            {{ '::Home:CityTabAll' | abpLocalization }}
+          </button>
+          @for (dest of popularDestinations(); track dest.city) {
+            <button
+              type="button"
+              role="tab"
+              class="bh-city-tab"
+              [class.is-active]="selectedCityTab() === dest.city"
+              [attr.aria-selected]="selectedCityTab() === dest.city"
+              (click)="selectCityTab(dest.city)"
+            >
+              <span>{{ formatCityLabel(dest.city) }}</span>
+              <span class="bh-city-tab-count">{{ dest.hotelCount }}</span>
+            </button>
           }
         </div>
       }
+
+      @if (isLoading() || isSwitchingCityTab()) {
+        <div class="bh-featured-grid">
+          @for (item of skeletonPlaceholders; track item) {
+            <div class="bh-skeleton-card" aria-hidden="true">
+              <div class="bh-skel-media"></div>
+              <div class="bh-skel-body">
+                <div class="bh-skel-line is-title"></div>
+                <div class="bh-skel-line is-sub"></div>
+                <div class="bh-skel-chips">
+                  <span class="bh-skel-chip"></span>
+                  <span class="bh-skel-chip"></span>
+                </div>
+                <div class="bh-skel-footer">
+                  <div class="bh-skel-line is-price"></div>
+                  <div class="bh-skel-btn"></div>
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      } @else if (loadFailed()) {
+        <div class="bh-state-card">
+          <bh-empty-state
+            iconClass="bi bi-exclamation-triangle text-danger"
+            titleKey="::PublicDiscovery:LoadError"
+            actionButtonKey="::PublicDiscovery:Retry"
+            (action)="loadHomeData()"
+          ></bh-empty-state>
+        </div>
+      } @else if (featuredHotels().length === 0) {
+        <div class="bh-state-card">
+          <bh-empty-state
+            iconClass="bi bi-building"
+            titleKey="::PublicDiscovery:EmptyFeaturedTitle"
+            [descriptionKey]="selectedCityTab() ? '::Home:FeaturedCityEmpty' : '::PublicDiscovery:EmptyFeaturedDesc'"
+          ></bh-empty-state>
+        </div>
+      } @else {
+        <div class="bh-featured-grid">
+          @for (hotel of featuredHotels(); track hotel.id) {
+            <article class="bh-ota-hotel-card" (click)="viewHotelDetail(hotel.id)">
+              <!-- Card Media -->
+              <div
+                class="bh-ota-media"
+                [style.backgroundImage]="hotel.thumbnailUrl ? 'url(' + hotel.thumbnailUrl + ')' : null"
+              >
+                <div class="bh-ota-media-scrim"></div>
+
+                <div class="bh-ota-media-top">
+                  <span class="bh-ota-city-pill">
+                    <i class="bi bi-geo-alt-fill"></i>
+                    <span>{{ formatCityLabel(hotel.city) }}</span>
+                  </span>
+
+                  <button
+                    type="button"
+                    class="bh-ota-wishlist-btn"
+                    [class.is-favorite]="wishlist.isFavorite(hotel.id)"
+                    [attr.aria-label]="
+                      (wishlist.isFavorite(hotel.id)
+                        ? '::PublicDiscovery:RemoveFromWishlist'
+                        : '::PublicDiscovery:AddToWishlist') | abpLocalization
+                    "
+                    [title]="
+                      (wishlist.isFavorite(hotel.id)
+                        ? '::PublicDiscovery:RemoveFromWishlist'
+                        : '::PublicDiscovery:AddToWishlist') | abpLocalization
+                    "
+                    (click)="onToggleWishlist(hotel, $event)"
+                  >
+                    <i class="bi" [ngClass]="wishlist.isFavorite(hotel.id) ? 'bi-heart-fill' : 'bi-heart'"></i>
+                  </button>
+                </div>
+
+                <div class="bh-ota-media-bottom">
+                  @if ((hotel.reviewCount ?? 0) > 0 && hotel.reviewScore != null) {
+                    <span class="bh-ota-review-badge">
+                      <span class="bh-review-num">{{ hotel.reviewScore | number: '1.1-1' }}</span>
+                      <span class="bh-review-label">{{ getReviewRatingLabelKey(hotel.reviewScore) | abpLocalization }}</span>
+                      <span class="bh-review-count">({{ hotel.reviewCount }})</span>
+                    </span>
+                  } @else {
+                    <span></span>
+                  }
+
+                  @if (hotel.availableRoomCount > 1) {
+                    <span class="bh-ota-avail-pill is-ok">
+                      {{ '::PublicDiscovery:RoomsAvailable' | abpLocalization: hotel.availableRoomCount.toString() }}
+                    </span>
+                  } @else if (hotel.availableRoomCount === 1) {
+                    <span class="bh-ota-avail-pill is-low">
+                      {{ '::PublicDiscovery:RoomAvailableSingle' | abpLocalization }}
+                    </span>
+                  } @else if (hotel.roomTypeCount > 0) {
+                    <span class="bh-ota-avail-pill is-sold">
+                      {{ '::PublicDiscovery:SoldOut' | abpLocalization }}
+                    </span>
+                  }
+                </div>
+              </div>
+
+              <!-- Card Body -->
+              <div class="bh-ota-body">
+                <div class="bh-ota-stars-row">
+                  @for (star of getStarArray(hotel.starRating); track star) {
+                    <i class="bi bi-star-fill"></i>
+                  }
+                </div>
+
+                <h3 class="bh-ota-name">{{ hotel.name }}</h3>
+                <p class="bh-ota-address">
+                  <i class="bi bi-pin-map-fill"></i>
+                  <span>{{ hotel.address }}</span>
+                </p>
+
+                @if (hotel.hasFreeCancellation || hotel.hasBreakfastIncluded || hotel.hasPayAtHotel) {
+                  <div class="bh-ota-policies">
+                    @if (hotel.hasFreeCancellation) {
+                      <span class="bh-policy-tag is-positive">
+                        <i class="bi bi-check2-circle"></i>
+                        <span>{{ '::PublicDiscovery:PolicyFreeCancellation' | abpLocalization }}</span>
+                      </span>
+                    }
+                    @if (hotel.hasBreakfastIncluded) {
+                      <span class="bh-policy-tag">
+                        <i class="bi bi-cup-hot"></i>
+                        <span>{{ '::PublicDiscovery:PolicyBreakfastIncluded' | abpLocalization }}</span>
+                      </span>
+                    } @else if (hotel.hasPayAtHotel) {
+                      <span class="bh-policy-tag">
+                        <i class="bi bi-building-check"></i>
+                        <span>{{ '::PublicDiscovery:PolicyPayAtHotel' | abpLocalization }}</span>
+                      </span>
+                    }
+                  </div>
+                }
+
+                @if (hotel.amenities.length > 0) {
+                  <div class="bh-ota-amenities">
+                    @for (amenity of hotel.amenities.slice(0, 3); track amenity) {
+                      <span class="bh-amenity-tag">{{ formatAmenityLabel(amenity) }}</span>
+                    }
+                  </div>
+                }
+
+                <div class="bh-ota-footer">
+                  <div class="bh-ota-price-group">
+                    @if (hotel.startingNightlyPrice != null) {
+                      <span class="bh-price-from">{{ '::PublicDiscovery:PriceFrom' | abpLocalization }}</span>
+                      <div class="bh-price-row">
+                        <span class="bh-price-val">{{ hotel.startingNightlyPrice | number: '1.0-0' }} ₫</span>
+                        <span class="bh-price-unit">{{ '::PublicDiscovery:PerNight' | abpLocalization }}</span>
+                      </div>
+                    } @else {
+                      <span class="bh-price-updating">{{ '::PublicDiscovery:PriceUpdating' | abpLocalization }}</span>
+                    }
+                  </div>
+
+                  <button
+                    type="button"
+                    class="bh-ota-cta-btn"
+                    (click)="$event.stopPropagation(); viewHotelDetail(hotel.id)"
+                  >
+                    <span>{{ '::PublicDiscovery:SelectRoomButton' | abpLocalization }}</span>
+                    <i class="bi bi-chevron-right"></i>
+                  </button>
+                </div>
+              </div>
+            </article>
+          }
+        </div>
+      }
+    </div>
+  </section>
+
+  <!-- SECTION 5: Booking Hotel Service Commitment Band (Q2: A) -->
+  <section class="bh-home-section bh-trust-section">
+    <div class="bh-home-container">
+      <div class="bh-trust-header">
+        <h2 class="bh-section-title">{{ '::Home:TrustTitle' | abpLocalization }}</h2>
+        <p class="bh-section-subtitle">{{ '::Home:TrustSubtitle' | abpLocalization }}</p>
+      </div>
+
+      <div class="bh-trust-grid">
+        @for (pillar of trustPillars; track pillar.titleKey) {
+          <div class="bh-trust-card">
+            <div class="bh-trust-icon">
+              <i [class]="pillar.icon"></i>
+            </div>
+            <h3 class="bh-trust-title">{{ pillar.titleKey | abpLocalization }}</h3>
+            <p class="bh-trust-desc">{{ pillar.descKey | abpLocalization }}</p>
+          </div>
+        }
+      </div>
     </div>
   </section>
 </div>

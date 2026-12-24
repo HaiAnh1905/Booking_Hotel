@@ -38,6 +38,11 @@
     position: relative;
     z-index: 25;
     overflow: visible;
+
+    @media (max-width: 991.98px) {
+      padding-top: 0.55rem !important;
+      padding-bottom: 0.55rem !important;
+    }
   }
 
   .bh-listing-search-wrap {
@@ -178,6 +183,10 @@
   .bh-results-toolbar {
     border: 1px solid #e2e8f0 !important;
     background: #ffffff;
+
+    @media (max-width: 767.98px) {
+      padding: 0.75rem 0.85rem !important;
+    }
   }
 
   .bh-results-heading {
@@ -185,6 +194,10 @@
     font-weight: 800;
     color: #0f172a;
     line-height: 1.25;
+
+    @media (max-width: 767.98px) {
+      font-size: 1.08rem;
+    }
   }
 
   .bh-results-meta {
@@ -195,13 +208,31 @@
     align-items: center;
     gap: 0.3rem;
 
+    @media (max-width: 767.98px) {
+      font-size: 0.76rem;
+    }
+
     .meta-dot {
       color: #94a3b8;
     }
   }
 
+  .bh-toolbar-controls {
+    flex-wrap: wrap;
+
+    @media (max-width: 767.98px) {
+      width: 100%;
+      flex-wrap: nowrap;
+    }
+  }
+
   .bh-sort-select-wrap {
     min-width: 215px;
+
+    @media (max-width: 767.98px) {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
   }
 
   .bh-active-chips-row {
@@ -271,7 +302,7 @@
       }
     }
 
-    @media (max-width: 991.98px) {
+    @media (max-width: 991.98px) and (min-width: 768px) {
       grid-template-columns: 200px minmax(0, 1fr);
 
       .ota-price-col {
@@ -281,19 +312,221 @@
         flex-direction: row;
         align-items: center;
         justify-content: space-between;
+        gap: 0.9rem;
+
+        .ota-availability-top {
+          margin-bottom: 0;
+        }
+
+        .ota-price-meta {
+          margin-top: 0;
+          margin-left: auto;
+          text-align: right;
+        }
+
+        .ota-cta-btn {
+          width: auto;
+          min-width: 124px;
+          margin-top: 0;
+        }
       }
     }
 
     @media (max-width: 767.98px) {
-      grid-template-columns: 1fr;
+      grid-template-columns: 112px minmax(0, 1fr);
+      border-radius: 14px !important;
 
       .ota-media-col {
-        height: 185px;
+        height: auto;
+        min-height: 120px;
+        margin: 0.65rem 0 0.65rem 0.65rem;
+        border-radius: 10px;
+
+        .ota-wishlist-btn {
+          top: 6px;
+          right: 6px;
+          width: 28px;
+          height: 28px;
+          font-size: 0.82rem;
+        }
+      }
+
+      .ota-info-col {
+        padding: 0.65rem 0.7rem 0.65rem 0.65rem;
+        gap: 0.32rem;
+
+        .ota-head-row {
+          flex-direction: column;
+          gap: 0.28rem;
+        }
+
+        .ota-hotel-name {
+          font-size: 0.94rem;
+          line-height: 1.28;
+          margin-bottom: 0.18rem !important;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+
+        .ota-stars-only {
+          font-size: 0.7rem;
+          gap: 1.5px;
+        }
+
+        .ota-review-corner {
+          text-align: left;
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 0.25rem 0.38rem;
+
+          .ota-review-top {
+            justify-content: flex-start;
+            gap: 0.28rem;
+          }
+
+          .ota-score-box {
+            padding: 0.08rem 0.36rem;
+            font-size: 0.7rem;
+            border-radius: 5px;
+          }
+
+          .ota-score-word {
+            font-size: 0.73rem;
+          }
+
+          .ota-score-count {
+            font-size: 0.69rem;
+            margin-top: 0;
+          }
+        }
+
+        .ota-no-review-pill {
+          font-size: 0.68rem;
+          padding: 0.1rem 0.42rem;
+        }
+
+        .ota-location-row {
+          gap: 0.45rem;
+          font-size: 0.75rem;
+
+          .ota-map-link {
+            font-size: 0.72rem;
+          }
+        }
+
+        .ota-amenities-strip {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+          gap: 0.25rem;
+          padding-bottom: 1px;
+
+          &::-webkit-scrollbar {
+            display: none;
+          }
+
+          .ota-amenity-chip,
+          .ota-amenity-more {
+            flex-shrink: 0;
+            font-size: 0.67rem;
+            padding: 0.1rem 0.42rem;
+            border-radius: 5px;
+          }
+        }
       }
 
       .ota-price-col {
-        flex-direction: column;
-        align-items: stretch;
+        grid-column: 1 / -1;
+        border-left: none;
+        border-top: 1px solid #eef2f6;
+        padding: 0.58rem 0.7rem;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto;
+        align-items: center;
+        column-gap: 0.65rem;
+        row-gap: 0.2rem;
+        text-align: left;
+
+        .ota-availability-top {
+          grid-column: 1;
+          grid-row: 1;
+          margin: 0;
+        }
+
+        .ota-avail-pill {
+          font-size: 0.68rem;
+          padding: 0.12rem 0.48rem;
+        }
+
+        .ota-price-meta {
+          grid-column: 1;
+          grid-row: 2;
+          margin: 0;
+          min-width: 0;
+        }
+
+        .ota-nightly-price {
+          justify-content: flex-start;
+
+          .price-num {
+            font-size: 1.08rem;
+          }
+
+          .price-unit {
+            font-size: 0.72rem;
+          }
+        }
+
+        .ota-tax-note {
+          font-size: 0.68rem;
+          margin-top: 0.08rem;
+        }
+
+        .ota-cta-btn {
+          grid-column: 2;
+          grid-row: 1 / span 2;
+          align-self: center;
+          width: auto;
+          margin: 0;
+          padding: 0.48rem 0.95rem;
+          font-size: 0.79rem;
+        }
+      }
+    }
+
+    @media (max-width: 390px) {
+      grid-template-columns: 96px minmax(0, 1fr);
+
+      .ota-media-col {
+        min-height: 112px;
+        margin: 0.55rem 0 0.55rem 0.55rem;
+      }
+
+      .ota-info-col {
+        padding: 0.55rem 0.6rem 0.55rem 0.55rem;
+
+        .ota-hotel-name {
+          font-size: 0.89rem;
+        }
+      }
+
+      .ota-price-col {
+        padding: 0.52rem 0.6rem;
+        column-gap: 0.5rem;
+
+        .ota-nightly-price .price-num {
+          font-size: 1.02rem;
+        }
+
+        .ota-cta-btn {
+          padding: 0.44rem 0.82rem;
+          font-size: 0.76rem;
+        }
       }
     }
   }
@@ -502,6 +735,14 @@
     justify-content: space-between;
     text-align: right;
 
+    .ota-availability-top {
+      margin-bottom: auto;
+    }
+
+    .ota-price-meta {
+      margin-top: 0.6rem;
+    }
+
     .ota-avail-pill {
       display: inline-block;
       font-size: 0.72rem;
@@ -563,6 +804,8 @@
     }
 
     .ota-cta-btn {
+      width: 100%;
+      margin-top: 0.55rem;
       font-size: 0.82rem;
       padding: 0.42rem 0.85rem;
       white-space: nowrap;
@@ -577,10 +820,6 @@
     border: 1px solid #e2e8f0;
     min-height: 172px;
 
-    @media (max-width: 767.98px) {
-      grid-template-columns: 1fr;
-    }
-
     .sk-img,
     .sk-line,
     .sk-pill,
@@ -591,7 +830,7 @@
     }
 
     .sk-img {
-      min-height: 220px;
+      min-height: 172px;
     }
 
     .sk-body {
@@ -650,6 +889,38 @@
       width: 100%;
       height: 38px;
       border-radius: 999px;
+    }
+
+    @media (max-width: 767.98px) {
+      grid-template-columns: 112px minmax(0, 1fr);
+      min-height: 0;
+
+      .sk-img {
+        min-height: 118px;
+        margin: 0.65rem 0 0.65rem 0.65rem;
+        border-radius: 10px;
+      }
+
+      .sk-body {
+        padding: 0.65rem;
+        gap: 0.45rem;
+      }
+
+      .sk-aside {
+        grid-column: 1 / -1;
+        border-left: none;
+        border-top: 1px solid #eef2f6;
+        padding: 0.6rem 0.7rem;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+
+        .sk-btn {
+          width: 108px;
+          height: 34px;
+          flex-shrink: 0;
+        }
+      }
     }
   }
 

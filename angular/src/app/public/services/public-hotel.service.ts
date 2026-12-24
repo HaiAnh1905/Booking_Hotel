@@ -18,12 +18,17 @@ export class PublicHotelService {
   private readonly restService = inject(RestService);
   private readonly apiName = 'Default';
 
-  getFeatured(maxCount = 6): Observable<PublicFeaturedHotelsDto> {
+  getFeatured(maxCount = 6, city?: string | null): Observable<PublicFeaturedHotelsDto> {
+    const params: Record<string, string | number> = { maxCount };
+    if (city && city.trim()) {
+      params['city'] = city.trim();
+    }
+
     return this.restService.request<void, PublicFeaturedHotelsDto>(
       {
         method: 'GET',
         url: '/api/app/public/hotels/featured',
-        params: { maxCount },
+        params,
       },
       { apiName: this.apiName }
     );
