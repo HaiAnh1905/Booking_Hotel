@@ -11,6 +11,7 @@ import {
   GetMyBookingsInput,
   PrepareCustomerBookingInput,
   PreviewCustomerPromotionInput,
+  ReleaseRoomHoldInput,
 } from '../models/customer-booking.models';
 
 @Injectable({
@@ -24,6 +25,28 @@ export class CustomerBookingService {
       {
         method: 'POST',
         url: '/api/app/customer-bookings/prepare',
+        body: input,
+      },
+      { skipHandleError: true }
+    );
+  }
+
+  reacquireHold(input: PrepareCustomerBookingInput): Observable<CustomerBookingCheckoutContextDto> {
+    return this.rest.request<PrepareCustomerBookingInput, CustomerBookingCheckoutContextDto>(
+      {
+        method: 'POST',
+        url: '/api/app/customer-bookings/holds/reacquire',
+        body: input,
+      },
+      { skipHandleError: true }
+    );
+  }
+
+  releaseHold(input: ReleaseRoomHoldInput): Observable<void> {
+    return this.rest.request<ReleaseRoomHoldInput, void>(
+      {
+        method: 'POST',
+        url: '/api/app/customer-bookings/holds/release',
         body: input,
       },
       { skipHandleError: true }

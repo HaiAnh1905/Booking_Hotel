@@ -29,6 +29,7 @@ import {
 } from '../../../admin/services/notifications/staff-notification.service';
 import { RealtimeConnectionService } from '../../services/realtime/realtime-connection.service';
 import { RealtimeModules } from '../../services/realtime/realtime.models';
+import { ScrollRestorationService } from '../../services/scroll-restoration.service';
 
 @Component({
   selector: 'bh-role-notification-list',
@@ -227,7 +228,7 @@ import { RealtimeModules } from '../../services/realtime/realtime.models';
                   type="button"
                   class="btn btn-outline-secondary"
                   [disabled]="pageIndex() === 0"
-                  (click)="loadPage(pageIndex() - 1)"
+                  (click)="goToPage(pageIndex() - 1)"
                 >
                   <i class="fa-solid fa-chevron-left"></i>
                 </button>
@@ -235,7 +236,7 @@ import { RealtimeModules } from '../../services/realtime/realtime.models';
                   type="button"
                   class="btn btn-outline-secondary"
                   [disabled]="pageIndex() + 1 >= totalPages()"
-                  (click)="loadPage(pageIndex() + 1)"
+                  (click)="goToPage(pageIndex() + 1)"
                 >
                   <i class="fa-solid fa-chevron-right"></i>
                 </button>
@@ -537,6 +538,7 @@ export class BhRoleNotificationListComponent implements OnInit {
   private readonly propertyService = inject(PropertyContextService);
   private readonly localization = inject(LocalizationService);
   private readonly toastr = inject(BhToastrService);
+  private readonly scrollRestoration = inject(ScrollRestorationService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly Math = Math;
@@ -719,6 +721,14 @@ export class BhRoleNotificationListComponent implements OnInit {
           this.isLoading.set(false);
         },
       });
+  }
+
+  goToPage(page: number): void {
+    if (page < 0 || page >= this.totalPages() || page === this.pageIndex()) {
+      return;
+    }
+    this.loadPage(page);
+    this.scrollRestoration.scrollToTop();
   }
 
   loadUnreadCount(): void {

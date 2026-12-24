@@ -7,6 +7,7 @@ import { BhLoadingSpinnerComponent } from '../../../shared/components/loading-sp
 import { BhEmptyStateComponent } from '../../../shared/components/empty-state/bh-empty-state.component';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
 import { RealtimeConnectionService } from '../../../shared/services/realtime/realtime-connection.service';
+import { ScrollRestorationService } from '../../../shared/services/scroll-restoration.service';
 import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
 import { formatLocalizedDateValue } from '../../../shared/pipes/bh-date.pipe';
 import {
@@ -38,6 +39,7 @@ export class CustomerNotificationsPageComponent implements OnInit {
   private readonly sessionState = inject(SessionStateService);
   private readonly toastr = inject(BhToastrService);
   private readonly realtime = inject(RealtimeConnectionService);
+  private readonly scrollRestoration = inject(ScrollRestorationService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -96,6 +98,7 @@ export class CustomerNotificationsPageComponent implements OnInit {
     if (clamped === this.currentPage()) return;
     this.currentPage.set(clamped);
     this.loadNotifications(false);
+    this.scrollRestoration.scrollToTop();
   }
 
   loadNotifications(evaluateReminders = true): void {

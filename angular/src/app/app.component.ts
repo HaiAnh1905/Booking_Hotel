@@ -4,6 +4,7 @@ import { LoaderBarComponent } from '@abp/ng.theme.shared';
 import { BhToastrContainerComponent } from './shared/components/toastr/bh-toastr-container.component';
 import { BhConfirmModalComponent } from './shared/components/confirm-modal/bh-confirm-modal.component';
 import { RealtimeSessionHandlerService } from './shared/services/realtime/realtime-session-handler.service';
+import { ScrollRestorationService } from './shared/services/scroll-restoration.service';
 
 @Component({
   selector: 'app-root',
@@ -18,8 +19,10 @@ import { RealtimeSessionHandlerService } from './shared/services/realtime/realti
 })
 export class AppComponent {
   private readonly realtimeSession = inject(RealtimeSessionHandlerService);
+  private readonly scrollRestoration = inject(ScrollRestorationService);
 
   constructor() {
     this.realtimeSession.initialize();
+    this.scrollRestoration.initialize();
   }
 }

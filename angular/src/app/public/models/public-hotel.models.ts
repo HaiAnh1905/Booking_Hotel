@@ -108,8 +108,16 @@ export interface PublicHotelSummaryDto {
   roomPreviews?: PublicHotelRoomPreviewDto[];
 }
 
+export interface PublicPopularDestinationDto {
+  city: string;
+  hotelCount: number;
+  startingNightlyPrice?: number | null;
+  thumbnailUrl?: string | null;
+}
+
 export interface PublicFeaturedHotelsDto {
   hotels: PublicHotelSummaryDto[];
+  popularDestinations?: PublicPopularDestinationDto[];
   totalActiveHotelsCount: number;
   totalCitiesCount: number;
   checkInDate: string;

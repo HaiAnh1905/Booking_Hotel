@@ -95,4 +95,29 @@ public class BookingHotelRealtimeHub : Hub
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, RealtimeGroupNames.RoleInHotel("HotelManager", hotelId));
         await Groups.RemoveFromGroupAsync(Context.ConnectionId, RealtimeGroupNames.RoleInHotel("Receptionist", hotelId));
     }
+
+    /// <summary>
+    /// RM-042 (F1): Nhóm công khai không chứa PII dành cho Khách hàng xem /hotels/:id
+    /// chỉ nhận tín hiệu biến động tồn kho (RoomInventoryHoldChanged).
+    /// </summary>
+    public async Task<bool> JoinPublicHotelAvailabilityAsync(Guid hotelId)
+    {
+        if (hotelId == Guid.Empty)
+        {
+            return false;
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, RealtimeGroupNames.PublicHotel(hotelId));
+        return true;
+    }
+
+    public async Task LeavePublicHotelAvailabilityAsync(Guid hotelId)
+    {
+        if (hotelId == Guid.Empty)
+        {
+            return;
+        }
+
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, RealtimeGroupNames.PublicHotel(hotelId));
+    }
 }

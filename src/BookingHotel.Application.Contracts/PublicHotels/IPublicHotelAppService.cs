@@ -8,7 +8,7 @@ namespace BookingHotel.PublicHotels;
 
 public interface IPublicHotelAppService : IApplicationService
 {
-    Task<PublicFeaturedHotelsDto> GetFeaturedAsync(int maxCount = 6);
+    Task<PublicFeaturedHotelsDto> GetFeaturedAsync(int maxCount = 6, string? city = null);
 
     Task<List<string>> GetCitiesAsync();
 

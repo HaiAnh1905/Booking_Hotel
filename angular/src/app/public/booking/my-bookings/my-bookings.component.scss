@@ -20,6 +20,29 @@
     min-width: 240px;
   }
 
+  @media (max-width: 767.98px) {
+    .bk-page-header {
+      gap: 0.65rem !important;
+      margin-bottom: 0.85rem !important;
+    }
+
+    .bk-page-title {
+      font-size: 1.25rem;
+      margin-bottom: 0.15rem !important;
+    }
+
+    .bk-page-subtitle {
+      font-size: 0.78rem;
+      line-height: 1.35;
+    }
+
+    .status-filter-wrap,
+    .status-filter-select {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+
   /* Redesigned Editorial Luxury Booking Card */
   .bh-my-booking-card {
     background: #ffffff;
@@ -49,6 +72,11 @@
       padding: 0.72rem 1.25rem;
       background: #fcfcfd;
       border-bottom: 1px solid #f1f5f9;
+
+      @media (max-width: 575.98px) {
+        gap: 0.4rem 0.5rem;
+        padding: 0.6rem 0.8rem;
+      }
     }
 
     .bk-topbar-left {
@@ -248,6 +276,36 @@
         font-size: 0.73rem;
         font-weight: 600;
       }
+
+      @media (max-width: 575.98px) {
+        font-size: 0.7rem;
+        gap: 0.28rem;
+
+        .bk-booked-time {
+          font-size: 0.68rem;
+          padding: 0.06rem 0.34rem;
+        }
+      }
+    }
+
+    @media (max-width: 575.98px) {
+      border-radius: 14px;
+
+      .bk-topbar-left {
+        gap: 0.32rem;
+      }
+
+      .bk-code-chip {
+        font-size: 0.7rem;
+        padding: 0.16rem 0.46rem;
+      }
+
+      .bk-status-pill,
+      .bk-payment-pill,
+      .bk-meta-pill {
+        font-size: 0.69rem;
+        padding: 0.16rem 0.5rem;
+      }
     }
 
     /* Card Main Body: 3-Column Balanced Grid */
@@ -264,9 +322,10 @@
       }
 
       @media (max-width: 575.98px) {
-        grid-template-columns: 1fr;
-        gap: 0.9rem;
-        padding: 1rem;
+        grid-template-columns: 74px minmax(0, 1fr);
+        gap: 0.75rem;
+        padding: 0.8rem;
+        align-items: start;
       }
     }
 
@@ -286,8 +345,10 @@
       }
 
       @media (max-width: 575.98px) {
-        width: 100%;
-        height: 148px;
+        width: 74px;
+        height: 74px;
+        border-radius: 10px;
+        align-self: start;
       }
 
       img {
@@ -307,6 +368,10 @@
         background: linear-gradient(135deg, #fdf2f2 0%, #f8fafc 100%);
         color: #990000;
         font-size: 2rem;
+
+        @media (max-width: 575.98px) {
+          font-size: 1.45rem;
+        }
       }
     }
 
@@ -316,12 +381,21 @@
       justify-content: space-between;
       gap: 0.85rem;
       min-width: 0;
+
+      @media (max-width: 575.98px) {
+        display: contents;
+      }
     }
 
     .bk-hotel-heading {
       display: flex;
       flex-direction: column;
       gap: 0.28rem;
+
+      @media (max-width: 575.98px) {
+        min-width: 0;
+        gap: 0.22rem;
+      }
     }
 
     .bk-hotel-title-row {
@@ -329,6 +403,10 @@
       flex-wrap: wrap;
       align-items: baseline;
       gap: 0.25rem 0.65rem;
+
+      @media (max-width: 575.98px) {
+        gap: 0.15rem 0.45rem;
+      }
     }
 
     .bk-hotel-name {
@@ -344,6 +422,11 @@
       &:hover {
         color: #990000;
       }
+
+      @media (max-width: 575.98px) {
+        font-size: 0.96rem;
+        line-height: 1.28;
+      }
     }
 
     .bk-hotel-city {
@@ -357,6 +440,10 @@
       i {
         color: #990000;
         font-size: 0.74rem;
+      }
+
+      @media (max-width: 575.98px) {
+        font-size: 0.72rem;
       }
     }
 
@@ -385,6 +472,12 @@
       .bk-rate-plan {
         color: #64748b;
       }
+
+      @media (max-width: 575.98px) {
+        font-size: 0.76rem;
+        line-height: 1.35;
+        gap: 0.24rem;
+      }
     }
 
     /* Minimalist Inline Stay Itinerary */
@@ -399,9 +492,11 @@
       border: 1px solid #eef2f6;
 
       @media (max-width: 575.98px) {
-        grid-template-columns: 1fr;
-        gap: 0.55rem;
-        padding: 0.75rem 0.9rem;
+        grid-column: 1 / -1;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        gap: 0.4rem;
+        padding: 0.55rem 0.7rem;
+        border-radius: 10px;
       }
     }
 
@@ -409,20 +504,13 @@
       display: flex;
       flex-direction: column;
       gap: 0.14rem;
+      min-width: 0;
 
       &.is-checkout {
         text-align: right;
 
         .bk-itinerary-date-row {
           justify-content: flex-end;
-        }
-
-        @media (max-width: 575.98px) {
-          text-align: left;
-
-          .bk-itinerary-date-row {
-            justify-content: flex-start;
-          }
         }
       }
     }
@@ -437,6 +525,11 @@
       &.is-checkin {
         color: #990000;
       }
+
+      @media (max-width: 575.98px) {
+        font-size: 0.6rem;
+        letter-spacing: 0.03em;
+      }
     }
 
     .bk-itinerary-date-row {
@@ -444,6 +537,16 @@
       align-items: baseline;
       flex-wrap: wrap;
       gap: 0.32rem;
+
+      @media (max-width: 575.98px) {
+        flex-direction: column;
+        gap: 0;
+        align-items: flex-start;
+
+        .is-checkout & {
+          align-items: flex-end;
+        }
+      }
     }
 
     .bk-itinerary-date {
@@ -453,6 +556,10 @@
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.01em;
       white-space: nowrap;
+
+      @media (max-width: 575.98px) {
+        font-size: 0.86rem;
+      }
     }
 
     .bk-itinerary-day {
@@ -460,6 +567,10 @@
       font-weight: 500;
       color: #64748b;
       text-transform: capitalize;
+
+      @media (max-width: 575.98px) {
+        font-size: 0.68rem;
+      }
     }
 
     .bk-itinerary-connector {
@@ -468,10 +579,6 @@
       justify-content: center;
       gap: 0.4rem;
       min-width: 0;
-
-      @media (max-width: 575.98px) {
-        justify-content: flex-start;
-      }
 
       .bk-connector-line {
         flex: 1 1 12px;
@@ -513,6 +620,16 @@
           color: #990000;
           font-size: 0.72rem;
         }
+
+        @media (max-width: 575.98px) {
+          font-size: 0.67rem;
+          padding: 0.16rem 0.48rem;
+          gap: 0.22rem;
+
+          i {
+            font-size: 0.65rem;
+          }
+        }
       }
     }
 
@@ -540,7 +657,8 @@
       @media (max-width: 575.98px) {
         flex-direction: column;
         align-items: stretch;
-        gap: 0.75rem;
+        gap: 0.6rem;
+        padding-top: 0.65rem;
       }
     }
 
@@ -554,10 +672,22 @@
         align-items: flex-start;
       }
 
+      @media (max-width: 575.98px) {
+        flex-direction: row;
+        align-items: baseline;
+        justify-content: space-between;
+        width: 100%;
+        gap: 0.5rem;
+      }
+
       .bk-price-caption {
         font-size: 0.75rem;
         font-weight: 500;
         color: #64748b;
+
+        @media (max-width: 575.98px) {
+          font-size: 0.74rem;
+        }
       }
 
       .bk-price-amount {
@@ -568,6 +698,10 @@
         font-variant-numeric: tabular-nums;
         letter-spacing: -0.025em;
         white-space: nowrap;
+
+        @media (max-width: 575.98px) {
+          font-size: 1.18rem;
+        }
       }
     }
 
@@ -696,6 +830,49 @@
     }
   }
 
+  .bk-detail-modal-body {
+    .bk-detail-muted {
+      color: #64748b;
+    }
+
+    .bk-detail-link {
+      color: #475569;
+      text-decoration: none;
+
+      &:hover {
+        color: #990000;
+        text-decoration: underline;
+      }
+    }
+
+    @media (max-width: 575.98px) {
+      gap: 0.75rem !important;
+      font-size: 0.82rem;
+
+      .bk-detail-code-line strong {
+        font-size: 0.92rem !important;
+      }
+
+      .bk-detail-badges .badge {
+        font-size: 0.68rem;
+        padding: 0.25rem 0.55rem;
+      }
+
+      .bk-detail-hotel-title {
+        font-size: 0.94rem;
+      }
+
+      .bk-detail-room-col {
+        padding-top: 0.45rem;
+        border-top: 1px dashed #e2e8f0;
+      }
+
+      .bk-detail-people-grid {
+        padding-top: 0.65rem !important;
+      }
+    }
+  }
+
   /* Highlighted Date Strip: Clearly separates Stay Check-in/out vs Booked-on Timestamp */
   .booking-dates-grid {
     display: grid;
@@ -728,8 +905,11 @@
     border-left: 4px solid #990000;
 
     @media (max-width: 575.98px) {
-      flex-direction: column;
-      align-items: flex-start;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.65rem 0.75rem;
     }
   }
 
@@ -741,10 +921,6 @@
 
     &.date-block-checkout {
       text-align: right;
-
-      @media (max-width: 575.98px) {
-        text-align: left;
-      }
     }
   }
 
@@ -756,10 +932,6 @@
 
     &.date-inline-row-end {
       justify-content: flex-end;
-
-      @media (max-width: 575.98px) {
-        justify-content: flex-start;
-      }
     }
   }
 
@@ -775,10 +947,12 @@
 
     .date-block-checkout & {
       justify-content: flex-end;
+    }
 
-      @media (max-width: 575.98px) {
-        justify-content: flex-start;
-      }
+    @media (max-width: 575.98px) {
+      font-size: 0.62rem;
+      gap: 0.24rem;
+      letter-spacing: 0.03em;
     }
 
     &.date-label-crimson {
@@ -802,6 +976,14 @@
       color: #990000;
       font-size: 1.08rem;
     }
+
+    @media (max-width: 575.98px) {
+      font-size: 0.9rem;
+
+      &.date-value-crimson {
+        font-size: 0.94rem;
+      }
+    }
   }
 
   .date-sub {
@@ -809,6 +991,10 @@
     font-weight: 500;
     color: #64748b;
     text-transform: capitalize;
+
+    @media (max-width: 575.98px) {
+      font-size: 0.7rem;
+    }
   }
 
   .stay-connector {
@@ -818,10 +1004,6 @@
     align-items: center;
     justify-content: center;
     gap: 0.2rem;
-
-    @media (max-width: 575.98px) {
-      align-items: flex-start;
-    }
 
     .stay-nights-pill {
       display: inline-flex;
@@ -848,16 +1030,21 @@
         flex: 1;
         height: 1.5px;
         background: linear-gradient(90deg, rgba(153, 0, 0, 0.25), #990000);
+
+        @media (max-width: 575.98px) {
+          display: none;
+        }
       }
 
       i {
         font-size: 1rem;
         line-height: 1;
         margin-left: -4px;
-      }
 
-      @media (max-width: 575.98px) {
-        display: none;
+        @media (max-width: 575.98px) {
+          margin-left: 0;
+          font-size: 1.15rem;
+        }
       }
     }
   }
@@ -872,6 +1059,35 @@
     background: #f8fafc;
     border: 1px solid #cbd5e1;
     border-left: 4px solid #1e293b;
+
+    .booked-timestamp-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.16rem;
+    }
+
+    @media (max-width: 575.98px) {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.52rem 0.75rem;
+
+      .booked-timestamp-group {
+        flex-direction: row;
+        align-items: center;
+        gap: 0.4rem;
+      }
+
+      .booked-date-value {
+        font-size: 0.84rem;
+      }
+
+      .booked-time-badge {
+        font-size: 0.7rem;
+        padding: 0.08rem 0.4rem;
+      }
+    }
 
     .booked-inline-row {
       display: flex;

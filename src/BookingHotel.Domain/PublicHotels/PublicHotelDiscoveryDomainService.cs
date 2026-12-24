@@ -139,7 +139,10 @@ public class PublicHotelDiscoveryDomainService : DomainService
         IReadOnlyList<Room> roomsForRoomType,
         IReadOnlyList<RoomClosure> roomClosures,
         IReadOnlyList<Booking> activeBookingsForHotel,
-        IReadOnlyList<RoomAssignment> activeAssignmentsForHotel)
+        IReadOnlyList<RoomAssignment> activeAssignmentsForHotel,
+        IReadOnlyList<RoomInventoryHold>? activeHoldsForHotel = null,
+        Guid? excludeHoldId = null,
+        DateTime? utcNow = null)
     {
         var checkIn = stayWindow.CheckInDate;
         var checkOut = stayWindow.CheckOutDate;
@@ -213,8 +216,9 @@ public class PublicHotelDiscoveryDomainService : DomainService
                 .Where(a => eligibleRoomIds.Contains(a.RoomId))
                 .Select(a => a.RoomId));
 
-        var bookingIdsWithActiveAssignment = new HashSet<Guid>(
-            overlappingAssignments.Select(a => a.BookingId));
+        var assignedCountByBookingId = overlappingAssignments
+            .GroupBy(a => a.BookingId)
+            .ToDictionary(g => g.Key, g => g.Select(a => a.RoomId).Distinct().Count());
 
         // Combine physical rooms unavailable due to closure OR assignment (no double subtraction)
         var unavailablePhysicalRoomIds = new HashSet<Guid>(closedRoomIds);
@@ -222,14 +226,33 @@ public class PublicHotelDiscoveryDomainService : DomainService
 
         var remainingPhysicalCount = Math.Max(0, totalActiveCount - unavailablePhysicalRoomIds.Count);
 
-        // 4. Subtract unassigned active overlapping bookings targeting this RoomType (accounting for multi-room bookings)
+        // 4. Subtract unassigned & partially-assigned remaining rooms of active overlapping bookings targeting this RoomType
         var unassignedOverlappingCount = overlappingBookings
-            .Where(b =>
-                b.RoomTypeId == roomType.Id &&
-                !bookingIdsWithActiveAssignment.Contains(b.Id))
-            .Sum(b => Math.Max(1, b.RoomsCount));
+            .Where(b => b.RoomTypeId == roomType.Id)
+            .Sum(b =>
+            {
+                var requiredRooms = Math.Max(1, b.RoomsCount);
+                var assignedCount = assignedCountByBookingId.GetValueOrDefault(b.Id, 0);
+                return Math.Max(0, requiredRooms - assignedCount);
+            });
 
-        var availableCount = Math.Max(0, remainingPhysicalCount - unassignedOverlappingCount);
+        // 5. RM-042: Subtract active unexpired RoomInventoryHolds targeting this RoomType (excluding caller's own hold if specified)
+        var heldOverlappingCount = 0;
+        if (activeHoldsForHotel != null && activeHoldsForHotel.Count > 0)
+        {
+            var effectiveNowUtc = utcNow ?? DateTime.UtcNow;
+            heldOverlappingCount = activeHoldsForHotel
+                .Where(h =>
+                    h.RoomTypeId == roomType.Id &&
+                    h.Status == RoomInventoryHoldStatus.Active &&
+                    h.ExpiresAtUtc > effectiveNowUtc &&
+                    (!excludeHoldId.HasValue || h.Id != excludeHoldId.Value) &&
+                    h.CheckInDate.Date < checkOut &&
+                    h.CheckOutDate.Date > checkIn)
+                .Sum(h => Math.Max(1, h.RoomsCount));
+        }
+
+        var availableCount = Math.Max(0, remainingPhysicalCount - unassignedOverlappingCount - heldOverlappingCount);
 
         return new PublicRoomTypeAvailabilityResult
         {

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  OnDestroy,
   OnInit,
   computed,
   effect,
@@ -51,7 +52,7 @@ type WishlistSortMode = 'recent' | 'priceAsc' | 'priceDesc' | 'reviewDesc' | 'st
   styleUrls: ['./customer-wishlist.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CustomerWishlistComponent implements OnInit {
+export class CustomerWishlistComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly authService = inject(AuthService);
@@ -274,11 +275,36 @@ export class CustomerWishlistComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    const savedSearch = this.listingSearchSession.load();
-    if (savedSearch) {
-      this.searchCriteria.set({ ...savedSearch, destination: '' });
+    const savedWishlistFilters = this.listingSearchSession.loadWishlistFilters();
+    if (savedWishlistFilters) {
+      this.selectedCity.set(savedWishlistFilters.selectedCity);
+      this.sortMode.set(savedWishlistFilters.sortMode);
+      this.searchCriteria.set({ ...savedWishlistFilters.searchCriteria, destination: '' });
+    } else {
+      const savedSearch = this.listingSearchSession.load();
+      if (savedSearch) {
+        this.searchCriteria.set({ ...savedSearch, destination: '' });
+      }
     }
     this.wishlist.ensureLoaded();
+  }
+
+  ngOnDestroy(): void {
+    const currentNav = this.router.getCurrentNavigation();
+    const targetUrl =
+      currentNav?.finalUrl?.toString() ??
+      currentNav?.extractedUrl?.toString() ??
+      this.router.url;
+    const path = targetUrl.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+    if (path === '/wishlist') {
+      this.listingSearchSession.saveWishlistFilters({
+        selectedCity: this.selectedCity(),
+        sortMode: this.sortMode(),
+        searchCriteria: this.searchCriteria(),
+      });
+      return;
+    }
+    this.listingSearchSession.clearWishlistFilters();
   }
 
   onSearchBarSubmit(updated: UnifiedHotelSearchCriteria): void {

@@ -912,4 +912,345 @@
       text-align: center;
     }
   }
+
+  /* ==================== MOBILE RESPONSIVE REDESIGN (<= 900px) ==================== */
+  @media (max-width: 900px) {
+    padding: 14px 0 40px;
+
+    .vp-profile-container {
+      padding: 0 12px;
+    }
+
+    .vp-layout {
+      gap: 12px;
+    }
+
+    .vp-sidebar {
+      .vp-sidebar-heading {
+        display: none;
+      }
+
+      .vp-sidebar-nav {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        -webkit-overflow-scrolling: touch;
+        gap: 6px;
+        padding: 5px;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+
+        &::-webkit-scrollbar {
+          display: none;
+        }
+
+        .vp-nav-item {
+          flex: 1 0 auto;
+          width: auto;
+          text-align: center;
+          white-space: nowrap;
+          border: none;
+          border-radius: 8px;
+          padding: 8px 12px;
+          font-size: 0.8rem;
+          font-weight: 600;
+          color: #475569;
+          transition: background-color 0.18s ease, color 0.18s ease;
+
+          &.active {
+            background: #990000;
+            color: #ffffff;
+            border: none;
+            font-weight: 700;
+          }
+        }
+
+        .vp-nav-link,
+        .vp-nav-divider {
+          display: none;
+        }
+      }
+    }
+
+    .vp-main {
+      gap: 12px;
+
+      .vp-page-heading {
+        display: none;
+      }
+    }
+  }
+
+  @media (max-width: 640px) {
+    .vp-card {
+      padding: 16px;
+      border-radius: 14px;
+      border: 1px solid #e5e7eb;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+
+      .vp-card-title-row {
+        margin-bottom: 14px;
+        gap: 8px;
+      }
+
+      .vp-card-title {
+        font-size: 0.92rem;
+        padding-left: 11px;
+
+        &::before {
+          width: 3px;
+          height: 15px;
+          border-radius: 2px;
+        }
+      }
+    }
+
+    /* Overview Identity */
+    .vp-overview-identity {
+      flex-direction: row;
+      flex-wrap: nowrap;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 14px;
+
+      .vp-avatar-box {
+        width: 58px;
+        height: 58px;
+
+        .vp-avatar-img,
+        .vp-avatar-initials {
+          width: 58px;
+          height: 58px;
+          font-size: 1.1rem;
+        }
+
+        .vp-avatar-cam-btn {
+          width: 24px;
+          height: 24px;
+          font-size: 0.65rem;
+        }
+      }
+
+      .vp-identity-text {
+        min-width: 0;
+        flex: 1;
+        gap: 4px;
+
+        .vp-fullname {
+          font-size: 1.08rem;
+          line-height: 1.25;
+        }
+
+        .vp-identity-meta {
+          flex-direction: column;
+          gap: 5px;
+          font-size: 0.78rem;
+
+          > span {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+            word-break: break-word;
+          }
+        }
+      }
+    }
+
+    /* 2x2 Compact Stats Strip */
+    .vp-stats-strip {
+      padding: 14px 0;
+      gap: 8px;
+
+      .vp-stat-item {
+        padding: 10px 12px;
+        border-radius: 10px;
+        gap: 2px;
+
+        .vp-stat-num {
+          font-size: 1.28rem;
+        }
+
+        .vp-stat-lbl {
+          font-size: 0.72rem;
+          line-height: 1.25;
+        }
+      }
+    }
+
+    /* Compact 2-Column Read-only Info Summary */
+    .vp-readonly-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 14px;
+
+      .vp-ro-item {
+        padding-bottom: 8px;
+        gap: 2px;
+
+        &.vp-ro-full {
+          grid-column: 1 / -1;
+        }
+
+        .vp-ro-label {
+          font-size: 0.7rem;
+        }
+
+        .vp-ro-val {
+          font-size: 0.84rem;
+        }
+
+        .vp-ro-code {
+          font-size: 0.74rem;
+        }
+      }
+    }
+
+    /* Personal Info Avatar & Form */
+    .vp-avatar-manage {
+      flex-wrap: nowrap;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 14px;
+
+      .vp-avatar-img-sm,
+      .vp-avatar-initials-sm {
+        width: 52px;
+        height: 52px;
+        font-size: 1rem;
+      }
+
+      .vp-avatar-manage-body {
+        min-width: 0;
+        flex: 1;
+
+        .vp-avatar-manage-btns {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+      }
+    }
+
+    .vp-radio-group {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+
+      .vp-radio-option {
+        padding: 8px 10px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #fafafa;
+        font-size: 0.82rem;
+      }
+    }
+
+    .vp-form-grid {
+      gap: 12px;
+    }
+
+    .vp-input {
+      height: 40px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+    }
+
+    .vp-inline-action-field {
+      .vp-input {
+        flex: 1 0 100%;
+      }
+
+      .vp-btn-primary,
+      .vp-btn-secondary,
+      .vp-btn-dark {
+        flex: 1 1 0;
+        height: 38px;
+        border-radius: 8px;
+        padding: 0 12px;
+        font-size: 0.8rem;
+      }
+    }
+
+    .vp-card-actions {
+      margin-top: 16px;
+      gap: 8px;
+
+      > .vp-btn-primary,
+      > .vp-btn-secondary {
+        flex: 1 1 0;
+        height: 40px;
+        border-radius: 10px;
+        padding: 0 14px;
+        font-size: 0.82rem;
+      }
+    }
+
+    /* Security Tab Cards */
+    .vp-google-row {
+      padding: 12px;
+      border-radius: 10px;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+
+      .vp-btn-danger-outline {
+        width: 100%;
+        border-radius: 8px;
+      }
+    }
+
+    .vp-sessions-list {
+      .vp-session-row {
+        padding: 12px;
+        border-radius: 10px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+
+        .vp-session-left {
+          align-items: flex-start;
+          gap: 10px;
+        }
+
+        .vp-session-title {
+          flex-wrap: wrap;
+          gap: 6px;
+          font-size: 0.84rem;
+        }
+
+        .vp-session-meta {
+          font-size: 0.74rem;
+          gap: 4px 6px;
+        }
+
+        .vp-btn-secondary-sm {
+          width: 100%;
+          border-radius: 8px;
+        }
+      }
+    }
+
+    .vp-btn-danger-outline {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 8px;
+      font-size: 0.76rem;
+    }
+
+    .vp-status-pill {
+      border-radius: 999px;
+      font-size: 0.72rem;
+      padding: 3px 9px;
+    }
+
+    .vp-verify-tag {
+      border-radius: 6px;
+      font-size: 0.67rem;
+      margin-left: 0;
+    }
+  }
 }

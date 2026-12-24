@@ -14,8 +14,10 @@ using BookingHotel.Promotions;
 using BookingHotel.PublicBookings.Dtos;
 using BookingHotel.PublicHotels;
 using BookingHotel.PublicHotels.Dtos;
+using BookingHotel.Realtime;
 using BookingHotel.Rooms;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Volo.Abp;
@@ -68,7 +70,10 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
     private readonly PromotionDomainService? _promotionDomainService;
     private readonly IRepository<PlatformPromotion, Guid>? _platformPromotionRepository;
     private readonly IRepository<CustomerClaimedPromotion, Guid>? _claimedPromotionRepository;
+    private readonly IRepository<RoomInventoryHold, Guid>? _roomInventoryHoldRepository;
+    private readonly IRealtimeEventPublisher? _realtimePublisher;
     private readonly int _pendingPaymentExpirationMinutes;
+    private readonly int _holdDurationMinutes;
 
     public CustomerBookingAppService(
         IRepository<Tenant, Guid> tenantRepository,
@@ -102,7 +107,10 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
         IRepository<Promotion, Guid>? promotionRepository = null,
         PromotionDomainService? promotionDomainService = null,
         IRepository<PlatformPromotion, Guid>? platformPromotionRepository = null,
-        IRepository<CustomerClaimedPromotion, Guid>? claimedPromotionRepository = null)
+        IRepository<CustomerClaimedPromotion, Guid>? claimedPromotionRepository = null,
+        IRepository<RoomInventoryHold, Guid>? roomInventoryHoldRepository = null,
+        IRealtimeEventPublisher? realtimePublisher = null,
+        IConfiguration? configuration = null)
     {
         _tenantRepository = tenantRepository;
         _hotelRepository = hotelRepository;
@@ -135,7 +143,13 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
         _promotionDomainService = promotionDomainService;
         _platformPromotionRepository = platformPromotionRepository;
         _claimedPromotionRepository = claimedPromotionRepository;
+        _roomInventoryHoldRepository = roomInventoryHoldRepository;
+        _realtimePublisher = realtimePublisher;
         _pendingPaymentExpirationMinutes = Math.Max(1, vnPayOptions?.Value?.PendingPaymentExpirationMinutes ?? 15);
+        _holdDurationMinutes = Math.Clamp(
+            configuration?.GetValue<int?>("RoomHold:DurationMinutes") ?? RoomInventoryHoldConsts.DefaultHoldDurationMinutes,
+            1,
+            60);
     }
 
     private DateTime? ResolvePaymentExpiresAt(Booking booking)
@@ -162,9 +176,80 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
         }
     }
 
-    public async Task<CustomerBookingCheckoutContextDto> PrepareAsync(PrepareCustomerBookingInput input)
+    public Task<CustomerBookingCheckoutContextDto> PrepareAsync(PrepareCustomerBookingInput input)
+    {
+        return PrepareInternalAsync(input, forceNewHold: false);
+    }
+
+    public Task<CustomerBookingCheckoutContextDto> ReacquireHoldAsync(PrepareCustomerBookingInput input)
+    {
+        return PrepareInternalAsync(input, forceNewHold: true);
+    }
+
+    public async Task ReleaseHoldAsync(ReleaseRoomHoldInput input)
     {
         EnsureCustomerOnlyForBooking();
+        if (_roomInventoryHoldRepository == null || input.HoldId == Guid.Empty)
+        {
+            return;
+        }
+
+        var currentUserId = CurrentUser.GetId();
+        Guid? releasedHotelId = null;
+        Guid? releasedTenantId = null;
+        Guid releasedRoomTypeId = Guid.Empty;
+        var releasedRoomsCount = 1;
+
+        RoomInventoryHold? targetHold;
+        using (DataFilter.Disable<IMultiTenant>())
+        {
+            targetHold = await _roomInventoryHoldRepository.FirstOrDefaultAsync(h =>
+                h.Id == input.HoldId && h.UserId == currentUserId);
+        }
+
+        if (targetHold == null || targetHold.Status != RoomInventoryHoldStatus.Active)
+        {
+            return;
+        }
+
+        using (await _lockProvider.AcquireRoomTypeLockAsync(targetHold.HotelId, targetHold.RoomTypeId))
+        {
+            using var uow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: true);
+            using (DataFilter.Disable<IMultiTenant>())
+            {
+                var hold = await _roomInventoryHoldRepository.FirstOrDefaultAsync(h =>
+                    h.Id == input.HoldId && h.UserId == currentUserId);
+                if (hold != null && hold.Status == RoomInventoryHoldStatus.Active)
+                {
+                    hold.MarkReleased(input.Reason ?? "CustomerReleased", DateTime.UtcNow);
+                    await _roomInventoryHoldRepository.UpdateAsync(hold, autoSave: true);
+                    releasedHotelId = hold.HotelId;
+                    releasedTenantId = hold.TenantId;
+                    releasedRoomTypeId = hold.RoomTypeId;
+                    releasedRoomsCount = hold.RoomsCount;
+                }
+            }
+
+            await uow.CompleteAsync();
+        }
+
+        if (releasedHotelId.HasValue)
+        {
+            await PublishRoomInventoryHoldRealtimeAsync(
+                releasedHotelId.Value,
+                releasedTenantId,
+                releasedRoomTypeId,
+                releasedRoomsCount,
+                "HoldReleased");
+        }
+    }
+
+    private async Task<CustomerBookingCheckoutContextDto> PrepareInternalAsync(
+        PrepareCustomerBookingInput input,
+        bool forceNewHold)
+    {
+        EnsureCustomerOnlyForBooking();
+        var currentUserId = CurrentUser.GetId();
         var totalGuests = Math.Max(1, input.Adults + input.Children);
         var stayWindow = _discoveryDomainService.NormalizeStayWindow(
             input.CheckInDate,
@@ -173,78 +258,342 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
             Clock.Now.Date,
             input.Rooms);
 
-        using (DataFilter.Disable<IMultiTenant>())
+        var utcNow = DateTime.UtcNow;
+        var realtimeNotifications = new List<(Guid HotelId, Guid? TenantId, Guid RoomTypeId, int RoomsCount, string Action)>();
+        CustomerBookingCheckoutContextDto dto;
+
+        using (await _lockProvider.AcquireRoomTypeLockAsync(input.HotelId, input.RoomTypeId))
         {
-            var eval = await EvaluateSelectionAsync(
-                input.HotelId,
-                input.RoomTypeId,
-                input.RatePlanId,
-                stayWindow);
-
-            var prefill = await BuildPrefillBookerAsync();
-            var paymentPolicy = eval.SelectedQuote != null
-                ? _bookingDomainService.ResolvePaymentPolicy(eval.SelectedQuote.PaymentPolicy)
-                : BookingPaymentPolicy.PayAtHotel;
-            var expectedPayment = eval.SelectedQuote != null
-                ? _bookingDomainService.CalculateExpectedPaymentAmount(eval.SelectedQuote.TotalPayableAmount, paymentPolicy)
-                : 0m;
-
-            var availablePromotions = eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection
-                ? await GetAvailablePromotionsInternalAsync(
-                    eval.Hotel,
-                    eval.RoomType.Id,
-                    eval.SelectedQuote.RatePlanId,
-                    stayWindow.CheckInDate,
-                    stayWindow.CheckOutDate,
-                    stayWindow.Nights,
-                    eval.SelectedQuote.TotalPayableAmount,
-                    CurrentUser.GetId())
-                : new List<CustomerAvailablePromotionDto>();
-
-            var claimedPlatformPromotions = eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection
-                ? await GetClaimedPlatformPromotionsInternalAsync(
-                    stayWindow.CheckInDate,
-                    stayWindow.CheckOutDate,
-                    stayWindow.Nights,
-                    eval.SelectedQuote.TotalPayableAmount,
-                    CurrentUser.GetId())
-                : new List<CustomerClaimedCheckoutPromotionDto>();
-
-            return new CustomerBookingCheckoutContextDto
+            using var uow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: true);
+            using (DataFilter.Disable<IMultiTenant>())
             {
-                IsAvailable = eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection,
-                UnavailableReason = eval.SelectedQuote?.UnavailableReason ?? PublicRateUnavailableReason.SoldOut,
-                HotelId = eval.Hotel.Id,
-                HotelName = eval.Hotel.Name,
-                HotelCode = eval.Hotel.Code,
-                HotelStarRating = eval.Hotel.StarRating,
-                HotelAddress = eval.Hotel.Address,
-                HotelCity = eval.Hotel.City,
-                HotelPhone = eval.Hotel.Phone,
-                HotelEmail = eval.Hotel.Email,
-                HotelThumbnailUrl = eval.HotelThumbnailUrl,
-                StandardCheckInTime = FormatTimeSpan(eval.Hotel.StandardCheckInTime),
-                StandardCheckOutTime = FormatTimeSpan(eval.Hotel.StandardCheckOutTime),
-                HouseRules = eval.Hotel.GetProperty<string>("HouseRules"),
-                RoomTypeId = eval.RoomType.Id,
-                RoomTypeName = eval.RoomType.Name,
-                SizeSquareMeters = eval.RoomType.SizeSquareMeters,
-                MaxOccupancy = eval.RoomType.MaxOccupancy,
-                AvailableRoomCount = eval.Availability.AvailableRoomCount,
-                CheckInDate = stayWindow.CheckInDate,
-                CheckOutDate = stayWindow.CheckOutDate,
-                Nights = stayWindow.Nights,
-                Adults = input.Adults,
-                Children = input.Children,
-                Guests = totalGuests,
-                Rooms = stayWindow.Rooms,
-                Quote = eval.SelectedQuote != null ? MapQuoteDto(eval.SelectedQuote) : null,
-                PaymentPolicy = paymentPolicy,
-                ExpectedPaymentAmount = expectedPayment,
-                PrefillBooker = prefill,
-                AvailablePromotions = availablePromotions,
-                ClaimedPlatformPromotions = claimedPlatformPromotions
+                RoomInventoryHold? activeHold = null;
+                SelectionEvaluationResult eval;
+
+                if (_roomInventoryHoldRepository != null)
+                {
+                    var userActiveHolds = await _roomInventoryHoldRepository.GetListAsync(h =>
+                        h.UserId == currentUserId &&
+                        h.Status == RoomInventoryHoldStatus.Active);
+
+                    var liveHolds = new List<RoomInventoryHold>();
+                    foreach (var h in userActiveHolds)
+                    {
+                        if (h.ExpiresAtUtc <= utcNow)
+                        {
+                            h.MarkExpired(utcNow);
+                            await _roomInventoryHoldRepository.UpdateAsync(h, autoSave: true);
+                            realtimeNotifications.Add((h.HotelId, h.TenantId, h.RoomTypeId, h.RoomsCount, "HoldExpired"));
+                        }
+                        else
+                        {
+                            liveHolds.Add(h);
+                        }
+                    }
+
+                    if (input.SkipHoldMutation && !forceNewHold)
+                    {
+                        // F2: Đồng bộ ngầm ưu đãi — chỉ đọc Hold hiện có, không tạo mới hay gia hạn
+                        activeHold = liveHolds.FirstOrDefault(h =>
+                            (input.ExistingHoldId.HasValue && h.Id == input.ExistingHoldId.Value) ||
+                            h.MatchesSelection(input.HotelId, input.RoomTypeId, stayWindow.CheckInDate, stayWindow.CheckOutDate, stayWindow.Rooms));
+
+                        eval = await EvaluateSelectionAsync(
+                            input.HotelId,
+                            input.RoomTypeId,
+                            input.RatePlanId,
+                            stayWindow,
+                            excludeHoldId: activeHold?.Id,
+                            utcNow: utcNow);
+                    }
+                    else
+                    {
+                        var exactHold = !forceNewHold
+                            ? liveHolds.FirstOrDefault(h =>
+                                h.MatchesSelection(input.HotelId, input.RoomTypeId, stayWindow.CheckInDate, stayWindow.CheckOutDate, stayWindow.Rooms))
+                            : null;
+
+                        if (exactHold != null)
+                        {
+                            // F5 cùng lựa chọn hoặc đổi gói giá -> tái sử dụng Hold hiện tại, giữ nguyên ExpiresAtUtc
+                            eval = await EvaluateSelectionAsync(
+                                input.HotelId,
+                                input.RoomTypeId,
+                                input.RatePlanId,
+                                stayWindow,
+                                excludeHoldId: exactHold.Id,
+                                utcNow: utcNow);
+
+                            if (eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection)
+                            {
+                                if (exactHold.RatePlanId != eval.SelectedQuote.RatePlanId)
+                                {
+                                    exactHold.UpdateRatePlan(eval.SelectedQuote.RatePlanId);
+                                    await _roomInventoryHoldRepository.UpdateAsync(exactHold, autoSave: true);
+                                }
+
+                                activeHold = exactHold;
+
+                                // Q2: A — dọn các hold dư thừa (nếu có)
+                                foreach (var stray in liveHolds.Where(h => h.Id != exactHold.Id))
+                                {
+                                    stray.MarkReleased("ReplacedByNewHold", utcNow);
+                                    await _roomInventoryHoldRepository.UpdateAsync(stray, autoSave: true);
+                                    realtimeNotifications.Add((stray.HotelId, stray.TenantId, stray.RoomTypeId, stray.RoomsCount, "HoldReleased"));
+                                }
+                            }
+                            else if (!input.PreserveExistingHoldOnFailure)
+                            {
+                                exactHold.MarkReleased("SelectionNoLongerAvailable", utcNow);
+                                await _roomInventoryHoldRepository.UpdateAsync(exactHold, autoSave: true);
+                                realtimeNotifications.Add((exactHold.HotelId, exactHold.TenantId, exactHold.RoomTypeId, exactHold.RoomsCount, "HoldReleased"));
+                            }
+                            else
+                            {
+                                activeHold = exactHold;
+                            }
+                        }
+                        else
+                        {
+                            var reusableSameRoomTypeHold = liveHolds.FirstOrDefault(h =>
+                                (input.ExistingHoldId.HasValue && h.Id == input.ExistingHoldId.Value) ||
+                                (h.HotelId == input.HotelId && h.RoomTypeId == input.RoomTypeId));
+
+                            eval = await EvaluateSelectionAsync(
+                                input.HotelId,
+                                input.RoomTypeId,
+                                input.RatePlanId,
+                                stayWindow,
+                                excludeHoldId: reusableSameRoomTypeHold?.Id,
+                                utcNow: utcNow);
+
+                            if (eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection)
+                            {
+                                if (!forceNewHold &&
+                                    input.PreserveExistingHoldOnFailure &&
+                                    reusableSameRoomTypeHold != null &&
+                                    reusableSameRoomTypeHold.HotelId == eval.Hotel.Id &&
+                                    reusableSameRoomTypeHold.RoomTypeId == eval.RoomType.Id)
+                                {
+                                    // FR-007: Đổi ngày trên cùng /booking -> cập nhật Hold cũ, nhả ngay đêm cũ, giữ ExpiresAtUtc
+                                    reusableSameRoomTypeHold.UpdateSelection(
+                                        stayWindow.CheckInDate,
+                                        stayWindow.CheckOutDate,
+                                        stayWindow.Rooms,
+                                        eval.SelectedQuote.RatePlanId);
+                                    await _roomInventoryHoldRepository.UpdateAsync(reusableSameRoomTypeHold, autoSave: true);
+                                    activeHold = reusableSameRoomTypeHold;
+                                    realtimeNotifications.Add((activeHold.HotelId, activeHold.TenantId, activeHold.RoomTypeId, activeHold.RoomsCount, "HoldUpdated"));
+
+                                    foreach (var other in liveHolds.Where(h => h.Id != reusableSameRoomTypeHold.Id))
+                                    {
+                                        other.MarkReleased("ReplacedByNewHold", utcNow);
+                                        await _roomInventoryHoldRepository.UpdateAsync(other, autoSave: true);
+                                        realtimeNotifications.Add((other.HotelId, other.TenantId, other.RoomTypeId, other.RoomsCount, "HoldReleased"));
+                                    }
+                                }
+                                else
+                                {
+                                    // Q2: A + F4 — nhả toàn bộ Hold cũ (kể cả ở khách sạn khác) và cấp Hold mới 10 phút
+                                    foreach (var oldHold in liveHolds)
+                                    {
+                                        oldHold.MarkReleased("ReplacedByNewHold", utcNow);
+                                        await _roomInventoryHoldRepository.UpdateAsync(oldHold, autoSave: true);
+                                        realtimeNotifications.Add((oldHold.HotelId, oldHold.TenantId, oldHold.RoomTypeId, oldHold.RoomsCount, "HoldReleased"));
+                                    }
+
+                                    var newHold = new RoomInventoryHold(
+                                        GuidGenerator.Create(),
+                                        eval.Hotel.TenantId,
+                                        eval.Hotel.Id,
+                                        eval.RoomType.Id,
+                                        eval.SelectedQuote.RatePlanId,
+                                        currentUserId,
+                                        stayWindow.CheckInDate,
+                                        stayWindow.CheckOutDate,
+                                        stayWindow.Rooms,
+                                        utcNow.AddMinutes(_holdDurationMinutes));
+
+                                    await _roomInventoryHoldRepository.InsertAsync(newHold, autoSave: true);
+                                    activeHold = newHold;
+                                    realtimeNotifications.Add((newHold.HotelId, newHold.TenantId, newHold.RoomTypeId, newHold.RoomsCount, "HoldAcquired"));
+                                }
+                            }
+                            else if (input.PreserveExistingHoldOnFailure && reusableSameRoomTypeHold != null)
+                            {
+                                // FR-007: Ngày mới hết phòng -> bảo toàn nguyên Hold cũ cho khách
+                                activeHold = reusableSameRoomTypeHold;
+                            }
+                            else
+                            {
+                                foreach (var oldHold in liveHolds)
+                                {
+                                    oldHold.MarkReleased("ReplacedByNewHold", utcNow);
+                                    await _roomInventoryHoldRepository.UpdateAsync(oldHold, autoSave: true);
+                                    realtimeNotifications.Add((oldHold.HotelId, oldHold.TenantId, oldHold.RoomTypeId, oldHold.RoomsCount, "HoldReleased"));
+                                }
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    eval = await EvaluateSelectionAsync(
+                        input.HotelId,
+                        input.RoomTypeId,
+                        input.RatePlanId,
+                        stayWindow,
+                        utcNow: utcNow);
+                }
+
+                var prefill = await BuildPrefillBookerAsync();
+                var paymentPolicy = eval.SelectedQuote != null
+                    ? _bookingDomainService.ResolvePaymentPolicy(eval.SelectedQuote.PaymentPolicy)
+                    : BookingPaymentPolicy.PayAtHotel;
+                var expectedPayment = eval.SelectedQuote != null
+                    ? _bookingDomainService.CalculateExpectedPaymentAmount(eval.SelectedQuote.TotalPayableAmount, paymentPolicy)
+                    : 0m;
+
+                var availablePromotions = eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection
+                    ? await GetAvailablePromotionsInternalAsync(
+                        eval.Hotel,
+                        eval.RoomType.Id,
+                        eval.SelectedQuote.RatePlanId,
+                        stayWindow.CheckInDate,
+                        stayWindow.CheckOutDate,
+                        stayWindow.Nights,
+                        eval.SelectedQuote.TotalPayableAmount,
+                        currentUserId)
+                    : new List<CustomerAvailablePromotionDto>();
+
+                var claimedPlatformPromotions = eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection
+                    ? await GetClaimedPlatformPromotionsInternalAsync(
+                        stayWindow.CheckInDate,
+                        stayWindow.CheckOutDate,
+                        stayWindow.Nights,
+                        eval.SelectedQuote.TotalPayableAmount,
+                        currentUserId)
+                    : new List<CustomerClaimedCheckoutPromotionDto>();
+
+                dto = new CustomerBookingCheckoutContextDto
+                {
+                    IsAvailable = eval.SelectedQuote != null && eval.SelectedQuote.IsAvailableForSelection,
+                    UnavailableReason = eval.SelectedQuote?.UnavailableReason ?? PublicRateUnavailableReason.SoldOut,
+                    HotelId = eval.Hotel.Id,
+                    HotelName = eval.Hotel.Name,
+                    HotelCode = eval.Hotel.Code,
+                    HotelStarRating = eval.Hotel.StarRating,
+                    HotelAddress = eval.Hotel.Address,
+                    HotelCity = eval.Hotel.City,
+                    HotelPhone = eval.Hotel.Phone,
+                    HotelEmail = eval.Hotel.Email,
+                    HotelThumbnailUrl = eval.HotelThumbnailUrl,
+                    StandardCheckInTime = FormatTimeSpan(eval.Hotel.StandardCheckInTime),
+                    StandardCheckOutTime = FormatTimeSpan(eval.Hotel.StandardCheckOutTime),
+                    HouseRules = eval.Hotel.GetProperty<string>("HouseRules"),
+                    RoomTypeId = eval.RoomType.Id,
+                    RoomTypeName = eval.RoomType.Name,
+                    SizeSquareMeters = eval.RoomType.SizeSquareMeters,
+                    MaxOccupancy = eval.RoomType.MaxOccupancy,
+                    AvailableRoomCount = eval.Availability.AvailableRoomCount,
+                    CheckInDate = stayWindow.CheckInDate,
+                    CheckOutDate = stayWindow.CheckOutDate,
+                    Nights = stayWindow.Nights,
+                    Adults = input.Adults,
+                    Children = input.Children,
+                    Guests = totalGuests,
+                    Rooms = stayWindow.Rooms,
+                    Quote = eval.SelectedQuote != null ? MapQuoteDto(eval.SelectedQuote) : null,
+                    PaymentPolicy = paymentPolicy,
+                    ExpectedPaymentAmount = expectedPayment,
+                    PrefillBooker = prefill,
+                    AvailablePromotions = availablePromotions,
+                    ClaimedPlatformPromotions = claimedPlatformPromotions,
+                    ServerNowUtc = utcNow,
+                    ActiveHold = activeHold != null ? MapHoldDto(activeHold, utcNow) : null
+                };
+            }
+
+            await uow.CompleteAsync();
+        }
+
+        foreach (var note in realtimeNotifications)
+        {
+            await PublishRoomInventoryHoldRealtimeAsync(
+                note.HotelId,
+                note.TenantId,
+                note.RoomTypeId,
+                note.RoomsCount,
+                note.Action);
+        }
+
+        return dto;
+    }
+
+    private RoomInventoryHoldDto MapHoldDto(RoomInventoryHold hold, DateTime utcNow)
+    {
+        var remaining = Math.Max(0, (int)Math.Floor((hold.ExpiresAtUtc - utcNow).TotalSeconds));
+        return new RoomInventoryHoldDto
+        {
+            HoldId = hold.Id,
+            HotelId = hold.HotelId,
+            RoomTypeId = hold.RoomTypeId,
+            RatePlanId = hold.RatePlanId,
+            CheckInDate = hold.CheckInDate,
+            CheckOutDate = hold.CheckOutDate,
+            RoomsCount = hold.RoomsCount,
+            ExpiresAtUtc = DateTime.SpecifyKind(hold.ExpiresAtUtc, DateTimeKind.Utc),
+            RemainingSeconds = remaining,
+            HoldDurationMinutes = _holdDurationMinutes
+        };
+    }
+
+    private async Task PublishRoomInventoryHoldRealtimeAsync(
+        Guid hotelId,
+        Guid? tenantId,
+        Guid roomTypeId,
+        int roomsCount,
+        string action)
+    {
+        if (_realtimePublisher == null || hotelId == Guid.Empty)
+        {
+            return;
+        }
+
+        try
+        {
+            var groups = new List<string>
+            {
+                RealtimeGroupNames.Hotel(hotelId),
+                RealtimeGroupNames.PublicHotel(hotelId)
             };
+            if (tenantId.HasValue)
+            {
+                groups.Add(RealtimeGroupNames.Tenant(tenantId.Value));
+            }
+
+            await _realtimePublisher.PublishAsync(
+                groups,
+                new RealtimeEventMessage
+                {
+                    EventType = RealtimeEventType.RoomInventoryHoldChanged,
+                    Module = RealtimeModules.Rooms,
+                    TenantId = tenantId,
+                    HotelId = hotelId,
+                    EntityId = roomTypeId,
+                    ActorUserId = CurrentUser.Id,
+                    Action = action,
+                    OccurredAtUtc = DateTime.UtcNow,
+                    Metadata = new Dictionary<string, string>
+                    {
+                        ["roomTypeId"] = roomTypeId.ToString("D"),
+                        ["roomsCount"] = Math.Max(1, roomsCount).ToString()
+                    }
+                });
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "[RM-042] Failed to publish RoomInventoryHoldChanged for Hotel {HotelId}.", hotelId);
         }
     }
 
@@ -275,11 +624,32 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
 
         using (DataFilter.Disable<IMultiTenant>())
         {
+            var utcNow = DateTime.UtcNow;
+            Guid? ownHoldId = null;
+            if (_roomInventoryHoldRepository != null)
+            {
+                var ownHolds = await _roomInventoryHoldRepository.GetListAsync(h =>
+                    h.UserId == currentUserId &&
+                    h.HotelId == input.HotelId &&
+                    h.RoomTypeId == input.RoomTypeId &&
+                    h.Status == RoomInventoryHoldStatus.Active &&
+                    h.ExpiresAtUtc > utcNow);
+                ownHoldId = ownHolds.FirstOrDefault(h =>
+                    h.MatchesSelection(
+                        input.HotelId,
+                        input.RoomTypeId,
+                        stayWindow.CheckInDate,
+                        stayWindow.CheckOutDate,
+                        stayWindow.Rooms))?.Id;
+            }
+
             var eval = await EvaluateSelectionAsync(
                 input.HotelId,
                 input.RoomTypeId,
                 input.RatePlanId,
-                stayWindow);
+                stayWindow,
+                excludeHoldId: ownHoldId,
+                utcNow: utcNow);
 
             if (eval.SelectedQuote == null || !eval.SelectedQuote.IsAvailableForSelection)
             {
@@ -430,13 +800,15 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
 
         CustomerBookingDetailDto createdDetail;
         var wasAlreadyCreated = false;
+        Guid? convertedHotelTenantId = null;
+        var convertedHoldRoomsCount = stayWindow.Rooms;
 
         using (await _lockProvider.AcquireRoomTypeLockAsync(input.HotelId, input.RoomTypeId))
         {
             using var uow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: true);
             using (DataFilter.Disable<IMultiTenant>())
             {
-                // 0. Idempotency check
+                // 0. Idempotency check (F4: luôn kiểm tra trước bước kiểm tra Hold hết hạn)
                 if (normalizedIdempotencyKey != null)
                 {
                     var existing = await _bookingRepository.FirstOrDefaultAsync(b =>
@@ -451,12 +823,57 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                     }
                 }
 
+                // 0.5. RM-042: Xác thực phiên giữ phòng tạm thời (nếu client gửi HoldId) hoặc tự tìm Hold khớp của user
+                var utcNow = DateTime.UtcNow;
+                RoomInventoryHold? holdToConvert = null;
+                if (_roomInventoryHoldRepository != null)
+                {
+                    if (input.HoldId.HasValue)
+                    {
+                        var hold = await _roomInventoryHoldRepository.FirstOrDefaultAsync(h =>
+                            h.Id == input.HoldId.Value &&
+                            h.UserId == currentUserId);
+
+                        if (hold == null ||
+                            !hold.IsCurrentlyActive(utcNow) ||
+                            !hold.MatchesSelection(
+                                input.HotelId,
+                                input.RoomTypeId,
+                                stayWindow.CheckInDate,
+                                stayWindow.CheckOutDate,
+                                stayWindow.Rooms))
+                        {
+                            throw new BusinessException("BookingHotel:RoomHoldExpired");
+                        }
+
+                        holdToConvert = hold;
+                    }
+                    else
+                    {
+                        var matchingHolds = await _roomInventoryHoldRepository.GetListAsync(h =>
+                            h.UserId == currentUserId &&
+                            h.HotelId == input.HotelId &&
+                            h.RoomTypeId == input.RoomTypeId &&
+                            h.Status == RoomInventoryHoldStatus.Active &&
+                            h.ExpiresAtUtc > utcNow);
+                        holdToConvert = matchingHolds.FirstOrDefault(h =>
+                            h.MatchesSelection(
+                                input.HotelId,
+                                input.RoomTypeId,
+                                stayWindow.CheckInDate,
+                                stayWindow.CheckOutDate,
+                                stayWindow.Rooms));
+                    }
+                }
+
                 // 1 & 2. Authoritative live availability, rate plan & pricing re-verification
                 var eval = await EvaluateSelectionAsync(
                     input.HotelId,
                     input.RoomTypeId,
                     input.RatePlanId,
-                    stayWindow);
+                    stayWindow,
+                    excludeHoldId: holdToConvert?.Id,
+                    utcNow: utcNow);
 
                 if (eval.SelectedQuote == null || !eval.SelectedQuote.IsAvailableForSelection)
                 {
@@ -614,6 +1031,15 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
 
                 await _bookingRepository.InsertAsync(booking, autoSave: false);
 
+                if (holdToConvert != null && _roomInventoryHoldRepository != null)
+                {
+                    holdToConvert.MarkConverted(bookingId, utcNow);
+                    await _roomInventoryHoldRepository.UpdateAsync(holdToConvert, autoSave: false);
+                    convertedHoldRoomsCount = holdToConvert.RoomsCount;
+                }
+
+                convertedHotelTenantId = eval.Hotel.TenantId;
+
                 if (appliedPromotion != null && _promotionRepository != null)
                 {
                     appliedPromotion.IncrementUsedCount(1);
@@ -652,6 +1078,16 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                 createdDetail.TotalPaidAmount = 0m;
                 createdDetail.OutstandingAmount = booking.TotalAmount;
             }
+        }
+
+        if (!wasAlreadyCreated)
+        {
+            await PublishRoomInventoryHoldRealtimeAsync(
+                input.HotelId,
+                convertedHotelTenantId,
+                input.RoomTypeId,
+                convertedHoldRoomsCount,
+                "HoldConverted");
         }
 
         // Non-blocking rich confirmation email via RM-023 Outbox (deduplicated with RM-022 booking-created key)
@@ -1097,7 +1533,9 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
         Guid hotelId,
         Guid roomTypeId,
         Guid? ratePlanId,
-        NormalizedStayWindow stayWindow)
+        NormalizedStayWindow stayWindow,
+        Guid? excludeHoldId = null,
+        DateTime? utcNow = null)
     {
         var hotel = await _hotelRepository.FirstOrDefaultAsync(h => h.Id == hotelId);
         if (hotel == null || hotel.Status != HotelStatus.Operating)
@@ -1142,13 +1580,27 @@ public class CustomerBookingAppService : ApplicationService, ICustomerBookingApp
                 a.ToDate > stayWindow.CheckInDate)
             : new List<RoomAssignment>();
 
+        var effectiveUtcNow = utcNow ?? DateTime.UtcNow;
+        var activeHolds = _roomInventoryHoldRepository != null
+            ? await _roomInventoryHoldRepository.GetListAsync(h =>
+                h.HotelId == hotel.Id &&
+                h.RoomTypeId == roomType.Id &&
+                h.Status == RoomInventoryHoldStatus.Active &&
+                h.ExpiresAtUtc > effectiveUtcNow &&
+                h.CheckInDate < stayWindow.CheckOutDate &&
+                h.CheckOutDate > stayWindow.CheckInDate)
+            : new List<RoomInventoryHold>();
+
         var availability = _discoveryDomainService.CalculateAvailableRoomCount(
             roomType,
             stayWindow,
             rooms,
             closures,
             activeBookings,
-            activeAssignments);
+            activeAssignments,
+            activeHolds,
+            excludeHoldId,
+            effectiveUtcNow);
 
         var masterRatePlans = await _ratePlanRepository.GetListAsync(rp => rp.TenantId == hotel.TenantId);
         var hotelRatePlans = await _hotelRatePlanRepository.GetListAsync(hp =>

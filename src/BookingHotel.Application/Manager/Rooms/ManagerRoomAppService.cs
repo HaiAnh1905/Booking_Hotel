@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using BookingHotel.Bookings;
+using BookingHotel.Concurrency;
 using BookingHotel.Hotels;
 using BookingHotel.Identity;
 using BookingHotel.Manager.Rooms.Jobs;
@@ -31,6 +32,7 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
     private readonly IBackgroundJobManager _backgroundJobManager;
     private readonly IRepository<Hotel, Guid>? _hotelRepository;
     private readonly ICustomerNotificationPublisher? _notificationPublisher;
+    private readonly IStayInventoryLockProvider? _lockProvider;
 
     public ManagerRoomAppService(
         IRepository<UserHotelAssignment, Guid> userHotelAssignmentRepository,
@@ -43,7 +45,8 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
         IRepository<IdentityUser, Guid> userRepository,
         IBackgroundJobManager backgroundJobManager,
         IRepository<Hotel, Guid>? hotelRepository = null,
-        ICustomerNotificationPublisher? notificationPublisher = null)
+        ICustomerNotificationPublisher? notificationPublisher = null,
+        IStayInventoryLockProvider? lockProvider = null)
         : base(userHotelAssignmentRepository)
     {
         _roomTypeRepository = roomTypeRepository;
@@ -56,6 +59,7 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
         _backgroundJobManager = backgroundJobManager;
         _hotelRepository = hotelRepository;
         _notificationPublisher = notificationPublisher;
+        _lockProvider = lockProvider;
     }
 
     #region Room Types (Loại Phòng)
@@ -745,54 +749,64 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
         var result = new List<RoomClosureDto>();
         var rooms = await _roomRepository.GetListAsync(r => input.RoomIds.Contains(r.Id));
 
-        foreach (var room in rooms)
+        foreach (var group in rooms.GroupBy(r => r.RoomTypeId).OrderBy(g => g.Key))
         {
-            var closure = new RoomClosure(
-                GuidGenerator.Create(),
-                input.HotelId,
-                room.Id,
-                RoomClosureType.Planned,
-                input.Reason,
-                input.StartDate,
-                input.EndDate,
-                null,
-                input.EndDate,
-                CurrentTenant.Id
-            );
+            using var _ = _lockProvider != null
+                ? await _lockProvider.AcquireRoomTypeAndPhysicalRoomsLockAsync(
+                    input.HotelId,
+                    group.Key,
+                    group.Select(r => r.Id))
+                : null;
 
-            await _closureRepository.InsertAsync(closure);
-
-            // Tìm các booking bị ảnh hưởng để tạo bản ghi Resolution chờ điều phối
-            var affectedAssignments = await _roomAssignmentRepository.GetListAsync(a =>
-                a.RoomId == room.Id &&
-                a.IsActive &&
-                a.FromDate < input.EndDate &&
-                a.ToDate > input.StartDate);
-
-            foreach (var a in affectedAssignments)
+            foreach (var room in group)
             {
-                var resolution = new AffectedBookingResolution(
+                var closure = new RoomClosure(
                     GuidGenerator.Create(),
-                    closure.Id,
-                    a.BookingId,
+                    input.HotelId,
+                    room.Id,
+                    RoomClosureType.Planned,
+                    input.Reason,
+                    input.StartDate,
+                    input.EndDate,
+                    null,
+                    input.EndDate,
                     CurrentTenant.Id
                 );
-                await _resolutionRepository.InsertAsync(resolution);
-            }
 
-            result.Add(new RoomClosureDto
-            {
-                Id = closure.Id,
-                HotelId = closure.HotelId,
-                RoomId = closure.RoomId,
-                RoomNumber = room.RoomNumber,
-                ClosureType = closure.ClosureType,
-                Reason = closure.Reason,
-                StartDate = closure.StartDate,
-                EndDate = closure.EndDate,
-                Status = closure.Status,
-                CreationTime = Clock.Now
-            });
+                await _closureRepository.InsertAsync(closure);
+
+                // Tìm các booking bị ảnh hưởng để tạo bản ghi Resolution chờ điều phối
+                var affectedAssignments = await _roomAssignmentRepository.GetListAsync(a =>
+                    a.RoomId == room.Id &&
+                    a.IsActive &&
+                    a.FromDate < input.EndDate &&
+                    a.ToDate > input.StartDate);
+
+                foreach (var a in affectedAssignments)
+                {
+                    var resolution = new AffectedBookingResolution(
+                        GuidGenerator.Create(),
+                        closure.Id,
+                        a.BookingId,
+                        CurrentTenant.Id
+                    );
+                    await _resolutionRepository.InsertAsync(resolution);
+                }
+
+                result.Add(new RoomClosureDto
+                {
+                    Id = closure.Id,
+                    HotelId = closure.HotelId,
+                    RoomId = closure.RoomId,
+                    RoomNumber = room.RoomNumber,
+                    ClosureType = closure.ClosureType,
+                    Reason = closure.Reason,
+                    StartDate = closure.StartDate,
+                    EndDate = closure.EndDate,
+                    Status = closure.Status,
+                    CreationTime = Clock.Now
+                });
+            }
         }
 
         if (result.Count > 0)
@@ -817,28 +831,37 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
         var rooms = await _roomRepository.GetListAsync(r => input.RoomIds.Contains(r.Id));
         var allAffectedBookingIds = new List<Guid>();
 
-        foreach (var room in rooms)
+        foreach (var group in rooms.GroupBy(r => r.RoomTypeId).OrderBy(g => g.Key))
         {
-            // BR-08: Tự động chuyển trạng thái phòng sang OutOfService ngay lập tức
-            room.OperationalStatus = RoomOperationalStatus.OutOfService;
-            room.OutOfServiceReason = input.Reason;
-            room.OutOfServiceEndDate = input.EstimatedRecoveryTime;
-            await _roomRepository.UpdateAsync(room);
+            using var _ = _lockProvider != null
+                ? await _lockProvider.AcquireRoomTypeAndPhysicalRoomsLockAsync(
+                    input.HotelId,
+                    group.Key,
+                    group.Select(r => r.Id))
+                : null;
 
-            var closure = new RoomClosure(
-                GuidGenerator.Create(),
-                input.HotelId,
-                room.Id,
-                RoomClosureType.Emergency,
-                input.Reason,
-                input.StartDate,
-                null,
-                input.IncidentDescription,
-                input.EstimatedRecoveryTime,
-                CurrentTenant.Id
-            );
+            foreach (var room in group)
+            {
+                // BR-08: Tự động chuyển trạng thái phòng sang OutOfService ngay lập tức
+                room.OperationalStatus = RoomOperationalStatus.OutOfService;
+                room.OutOfServiceReason = input.Reason;
+                room.OutOfServiceEndDate = input.EstimatedRecoveryTime;
+                await _roomRepository.UpdateAsync(room);
 
-            await _closureRepository.InsertAsync(closure);
+                var closure = new RoomClosure(
+                    GuidGenerator.Create(),
+                    input.HotelId,
+                    room.Id,
+                    RoomClosureType.Emergency,
+                    input.Reason,
+                    input.StartDate,
+                    null,
+                    input.IncidentDescription,
+                    input.EstimatedRecoveryTime,
+                    CurrentTenant.Id
+                );
+
+                await _closureRepository.InsertAsync(closure);
 
             // Quét các booking trùng thời gian
             var endThreshold = input.EstimatedRecoveryTime ?? input.StartDate.AddDays(7);
@@ -931,6 +954,7 @@ public class ManagerRoomAppService : ManagerAppServiceBase, IManagerRoomAppServi
                 CreationTime = Clock.Now,
                 Resolutions = resolutionDtos
             });
+            }
         }
 
         if (result.Count > 0)

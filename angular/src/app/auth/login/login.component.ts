@@ -7,6 +7,7 @@ import { AuthService, ConfigStateService, LocalizationPipe, LocalizationService,
 import { OAuthStorage } from 'angular-oauth2-oidc';
 import { environment } from '../../../environments/environment';
 import { AuthProxyService, LoginResultDto } from '../services/auth-proxy.service';
+import { CustomAuthService } from '../services/custom-auth.service';
 import { getDefaultUrlForRoles, getUserRoles, getUserTenantId } from '../../admin/guards/role-based-redirect.guard';
 
 declare const google: any;
@@ -53,13 +54,15 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
   private isRemembered = false;
 
   ngOnInit(): void {
-    // Nếu người dùng đã đăng nhập thành công trước đó thì chuyển hướng về trang chính tương ứng của họ
+    // Nếu người dùng đã đăng nhập thành công trước đó thì chuyển hướng thẳng về returnUrl (nếu có) hoặc trang chính theo vai trò
     const token = this.oAuthStorage.getItem('access_token');
     const hasAccessToken = !!token && token !== 'undefined' && token !== 'null';
     if (this.authService.isAuthenticated || hasAccessToken) {
+      const requestedReturnUrl = this.route.snapshot.queryParams['returnUrl'];
+      const tenantId = getUserTenantId(this.oAuthStorage, this.configState);
       const roles = getUserRoles(this.oAuthStorage, this.configState);
-      const targetUrl = getDefaultUrlForRoles(roles);
-      this.router.navigateByUrl(targetUrl);
+      const targetUrl = getDefaultUrlForRoles(roles, requestedReturnUrl, !!tenantId);
+      this.router.navigateByUrl(targetUrl, { replaceUrl: true });
       return;
     }
 
@@ -308,27 +311,31 @@ export class LoginComponent implements OnInit, AfterViewInit, OnDestroy {
       localStorage.setItem('remember_me', 'false');
     }
 
-    // 1. RM-027: Lưu Access Token duy nhất vào bộ nhớ RAM (InMemoryOAuthStorage), không ghi localStorage
-    this.oAuthStorage.setItem('access_token', accessToken);
-    if (expiresIn) {
-      const expiresAt = '' + (Date.now() + expiresIn * 1000);
-      this.oAuthStorage.setItem('expires_at', expiresAt);
+    // 1. RM-027: Lưu Access Token duy nhất vào bộ nhớ RAM (InMemoryOAuthStorage), đồng bộ lịch proactive refresh
+    if (this.authService instanceof CustomAuthService) {
+      this.authService.setAccessToken(accessToken, expiresIn);
+    } else {
+      this.oAuthStorage.setItem('access_token', accessToken);
+      if (expiresIn) {
+        const expiresAt = '' + (Date.now() + expiresIn * 1000);
+        this.oAuthStorage.setItem('expires_at', expiresAt);
+      }
     }
 
-    // 2. Kích hoạt cập nhật ứng dụng tức thời (User claims, avatar, permissions) mà không reload trang
+    // 2. Kích hoạt cập nhật ứng dụng tức thời (User claims, avatar, permissions) và mở đúng returnUrl (kèm ?bookingId=...)
     const requestedReturnUrl = this.route.snapshot.queryParams['returnUrl'];
     this.configState.refreshAppState().subscribe({
       next: () => {
         const tenantId = getUserTenantId(this.oAuthStorage, this.configState);
         const roles = getUserRoles(this.oAuthStorage, this.configState);
         const targetUrl = getDefaultUrlForRoles(roles, requestedReturnUrl, !!tenantId);
-        this.router.navigateByUrl(targetUrl);
+        this.router.navigateByUrl(targetUrl, { replaceUrl: true });
       },
       error: () => {
         const tenantId = getUserTenantId(this.oAuthStorage, this.configState);
         const roles = getUserRoles(this.oAuthStorage, this.configState);
         const targetUrl = getDefaultUrlForRoles(roles, requestedReturnUrl, !!tenantId);
-        this.router.navigateByUrl(targetUrl);
+        this.router.navigateByUrl(targetUrl, { replaceUrl: true });
       }
     });
   }

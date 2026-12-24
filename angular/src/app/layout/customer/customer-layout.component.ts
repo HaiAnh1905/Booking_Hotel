@@ -67,7 +67,11 @@ export class CustomerLayoutComponent implements OnInit {
         filter((e): e is NavigationEnd => e instanceof NavigationEnd),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe(e => this.updateBreadcrumbs(e.urlAfterRedirects || e.url));
+      .subscribe(e => {
+        this.updateBreadcrumbs(e.urlAfterRedirects || e.url);
+        this.isMobileMenuOpen.set(false);
+        this.isUserMenuOpen.set(false);
+      });
 
     if (this.isAuthenticated) {
       this.customerProfileService
@@ -173,17 +177,26 @@ export class CustomerLayoutComponent implements OnInit {
   }
 
   toggleMobileMenu() {
-    this.isMobileMenuOpen.update(v => !v);
+    const next = !this.isMobileMenuOpen();
+    this.isMobileMenuOpen.set(next);
+    if (next) {
+      this.isUserMenuOpen.set(false);
+    }
   }
 
   toggleUserMenu() {
-    this.isUserMenuOpen.update(v => !v);
+    const next = !this.isUserMenuOpen();
+    this.isUserMenuOpen.set(next);
+    if (next) {
+      this.isMobileMenuOpen.set(false);
+    }
   }
 
   onLangMenuOpenChange(open: boolean) {
     this.isLangMenuOpen.set(open);
     if (open) {
       this.isUserMenuOpen.set(false);
+      this.isMobileMenuOpen.set(false);
     }
   }
 
@@ -191,6 +204,7 @@ export class CustomerLayoutComponent implements OnInit {
     this.isNotifMenuOpen.set(open);
     if (open) {
       this.isUserMenuOpen.set(false);
+      this.isMobileMenuOpen.set(false);
     }
   }
 

@@ -47,7 +47,11 @@ public partial class FrontdeskReservationAppService
         await CheckFrontdeskHotelAccessAsync(input.HotelId);
 
         var preBooking = await GetVerifiedBookingAsync(id, input.HotelId);
-        using var _ = await _lockProvider.AcquireRoomTypeAndBookingLockAsync(input.HotelId, input.RoomTypeId, preBooking.Id);
+        using var _ = await _lockProvider.AcquireRoomTypePhysicalRoomsAndBookingLockAsync(
+            input.HotelId,
+            input.RoomTypeId,
+            input.SelectedRoomIds ?? Enumerable.Empty<Guid>(),
+            preBooking.Id);
 
         Guid? createdLinkedBookingId = null;
         BookingRoomAdditionDto additionDto;
@@ -525,6 +529,16 @@ public partial class FrontdeskReservationAppService
             ? await _roomAssignmentRepository.GetListAsync(a => activeBookingIdList.Contains(a.BookingId) && a.IsActive)
             : new List<RoomAssignment>();
 
+        var utcNowForHolds = DateTime.UtcNow;
+        var allActiveHolds = _roomInventoryHoldRepository != null
+            ? await _roomInventoryHoldRepository.GetListAsync(h =>
+                h.HotelId == hotel.Id &&
+                h.Status == RoomInventoryHoldStatus.Active &&
+                h.ExpiresAtUtc > utcNowForHolds &&
+                h.CheckInDate < checkOutDate &&
+                h.CheckOutDate > checkInDate)
+            : new List<RoomInventoryHold>();
+
         var roomTypeOptions = new List<AddRoomRoomTypeOptionDto>();
         foreach (var rt in allRoomTypes)
         {
@@ -535,7 +549,8 @@ public partial class FrontdeskReservationAppService
                 allHotelRooms,
                 allClosures,
                 allActiveBookings,
-                allActiveAssignments);
+                allActiveAssignments,
+                allActiveHolds);
 
             roomTypeOptions.Add(new AddRoomRoomTypeOptionDto
             {
@@ -829,7 +844,8 @@ public partial class FrontdeskReservationAppService
         IReadOnlyList<Room> allHotelRooms,
         IReadOnlyList<RoomClosure> allClosures,
         IReadOnlyList<Booking> allActiveBookings,
-        IReadOnlyList<RoomAssignment> allActiveAssignments)
+        IReadOnlyList<RoomAssignment> allActiveAssignments,
+        IReadOnlyList<RoomInventoryHold>? allActiveHolds = null)
     {
         var activeRooms = allHotelRooms
             .Where(r => r.RoomTypeId == roomTypeId && r.OperationalStatus == RoomOperationalStatus.Active)
@@ -870,7 +886,13 @@ public partial class FrontdeskReservationAppService
                 }
             }
 
-            var avail = Math.Max(0, activeRooms.Count - closedCount - totalOccupiedOnDay);
+            var heldOnDay = allActiveHolds != null
+                ? allActiveHolds
+                    .Where(h => h.RoomTypeId == roomTypeId && h.CheckInDate.Date <= day && h.CheckOutDate.Date > day)
+                    .Sum(h => Math.Max(1, h.RoomsCount))
+                : 0;
+
+            var avail = Math.Max(0, activeRooms.Count - closedCount - totalOccupiedOnDay - heldOnDay);
             if (avail < minAvailable)
             {
                 minAvailable = avail;

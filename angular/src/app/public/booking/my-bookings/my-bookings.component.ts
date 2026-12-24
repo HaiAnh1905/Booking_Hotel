@@ -73,6 +73,7 @@ export class MyBookingsComponent implements OnInit, OnDestroy {
   readonly detailModalOpen = signal<boolean>(false);
   readonly isLoadingDetail = signal<boolean>(false);
   readonly selectedDetail = signal<CustomerBookingDetailDto | null>(null);
+  private lastAutoOpenedBookingId: string | null = null;
 
   // Customer Reviews (RM-033)
   readonly starValues = [1, 2, 3, 4, 5];
@@ -233,15 +234,10 @@ export class MyBookingsComponent implements OnInit, OnDestroy {
     this.loadBookings();
     this.loadMyReviews();
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      const bookingId = params.get('bookingId');
-      if (bookingId) {
-        this.openDetailById(bookingId);
-        this.router.navigate([], {
-          relativeTo: this.route,
-          queryParams: { bookingId: null },
-          queryParamsHandling: 'merge',
-          replaceUrl: true,
-        });
+      const bookingId = (params.get('bookingId') || '').trim();
+      if (bookingId && bookingId !== this.lastAutoOpenedBookingId) {
+        this.lastAutoOpenedBookingId = bookingId;
+        this.openDetailById(bookingId, true);
       }
     });
     this.countdownTimer = setInterval(() => {
@@ -307,25 +303,46 @@ export class MyBookingsComponent implements OnInit, OnDestroy {
     this.openDetailById(item.id);
   }
 
-  openDetailById(bookingId: string): void {
+  openDetailById(bookingId: string, clearQueryParamAfterLoad = false): void {
     this.detailModalOpen.set(true);
     this.isLoadingDetail.set(true);
     this.selectedDetail.set(null);
+
+    const clearBookingIdQueryParam = () => {
+      if (!clearQueryParamAfterLoad) return;
+      void this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { bookingId: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    };
 
     this.bookingService.getDetail(bookingId).subscribe({
       next: detail => {
         this.selectedDetail.set(detail);
         this.isLoadingDetail.set(false);
+        clearBookingIdQueryParam();
       },
-      error: () => {
+      error: err => {
         this.isLoadingDetail.set(false);
         this.detailModalOpen.set(false);
+        this.lastAutoOpenedBookingId = null;
+        clearBookingIdQueryParam();
+        const status = err?.status;
+        const message =
+          status === 404 || status === 403
+            ? this.localization.instant('::CustomerBooking:DetailNotFoundOrWrongAccount')
+            : err?.error?.error?.message ||
+              this.localization.instant('::PublicDiscovery:LoadError');
+        this.toastr.error(message);
       },
     });
   }
 
   closeDetail(): void {
     this.detailModalOpen.set(false);
+    this.lastAutoOpenedBookingId = null;
   }
 
   canCancelBooking(item: CustomerBookingSummaryDto): boolean {

@@ -1,12 +1,39 @@
 import { Injectable } from '@angular/core';
-import { UnifiedHotelSearchCriteria } from '../models/public-hotel.models';
+import { PublicHotelSortBy, UnifiedHotelSearchCriteria } from '../models/public-hotel.models';
 
 const STORAGE_KEY = 'bh_hotel_listing_search_session_v1';
+const FILTERS_STORAGE_KEY = 'bh_hotel_listing_filters_v1';
+
+export interface HotelListingFiltersState {
+  hotelNameKeyword: string;
+  selectedCity: string;
+  selectedStars: number[];
+  selectedAmenities: string[];
+  freeCancellationOnly: boolean;
+  breakfastIncludedOnly: boolean;
+  payAtHotelOnly: boolean;
+  favoritesOnly: boolean;
+  minPrice: number | null;
+  maxPrice: number | null;
+  sortBy: PublicHotelSortBy;
+  page: number;
+  openSections: Record<string, boolean>;
+  showAllSidebarAmenities: boolean;
+}
+
+export interface WishlistFiltersState {
+  selectedCity: string;
+  sortMode: 'recent' | 'priceAsc' | 'priceDesc' | 'reviewDesc' | 'starDesc';
+  searchCriteria: UnifiedHotelSearchCriteria;
+}
 
 @Injectable({
   providedIn: 'root',
 })
 export class ListingSearchSessionService {
+  private inMemoryFilters: HotelListingFiltersState | null = null;
+  private inMemoryWishlistFilters: WishlistFiltersState | null = null;
+
   createDefaultCriteria(todayDate: Date = new Date()): UnifiedHotelSearchCriteria {
     const today = this.stripTime(todayDate);
     const tomorrow = this.addDays(today, 1);
@@ -62,6 +89,140 @@ export class ListingSearchSessionService {
     } catch {
       // Ignore storage failures
     }
+  }
+
+  saveFilters(filters: HotelListingFiltersState): void {
+    const sanitized = this.sanitizeFilters(filters);
+    this.inMemoryFilters = sanitized;
+
+    if (typeof window === 'undefined' || !window.sessionStorage) {
+      return;
+    }
+
+    try {
+      window.sessionStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(sanitized));
+    } catch {
+      // Ignore storage quota / private mode failures gracefully
+    }
+  }
+
+  loadFilters(): HotelListingFiltersState | null {
+    if (this.inMemoryFilters) {
+      return this.sanitizeFilters(this.inMemoryFilters);
+    }
+
+    if (typeof window === 'undefined' || !window.sessionStorage) {
+      return null;
+    }
+
+    const raw = window.sessionStorage.getItem(FILTERS_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+
+    try {
+      const parsed = JSON.parse(raw) as Partial<HotelListingFiltersState>;
+      const sanitized = this.sanitizeFilters(parsed);
+      this.inMemoryFilters = sanitized;
+      return sanitized;
+    } catch {
+      this.clearFilters();
+      return null;
+    }
+  }
+
+  clearFilters(): void {
+    this.inMemoryFilters = null;
+
+    if (typeof window === 'undefined' || !window.sessionStorage) {
+      return;
+    }
+
+    try {
+      window.sessionStorage.removeItem(FILTERS_STORAGE_KEY);
+    } catch {
+      // Ignore storage failures
+    }
+  }
+
+  saveWishlistFilters(filters: WishlistFiltersState): void {
+    this.inMemoryWishlistFilters = {
+      selectedCity: typeof filters.selectedCity === 'string' ? filters.selectedCity : '',
+      sortMode: filters.sortMode || 'recent',
+      searchCriteria: this.sanitizeCriteria(filters.searchCriteria),
+    };
+  }
+
+  loadWishlistFilters(): WishlistFiltersState | null {
+    return this.inMemoryWishlistFilters ? { ...this.inMemoryWishlistFilters } : null;
+  }
+
+  clearWishlistFilters(): void {
+    this.inMemoryWishlistFilters = null;
+  }
+
+  private sanitizeFilters(raw: Partial<HotelListingFiltersState>): HotelListingFiltersState {
+    const validStars = Array.isArray(raw.selectedStars)
+      ? raw.selectedStars
+          .map(s => Number(s))
+          .filter(s => Number.isInteger(s) && s >= 1 && s <= 5)
+          .sort((a, b) => b - a)
+      : [];
+
+    const validAmenities = Array.isArray(raw.selectedAmenities)
+      ? raw.selectedAmenities.filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+      : [];
+
+    const minPrice =
+      raw.minPrice != null && !Number.isNaN(Number(raw.minPrice)) && Number(raw.minPrice) >= 0
+        ? Number(raw.minPrice)
+        : null;
+    const maxPrice =
+      raw.maxPrice != null && !Number.isNaN(Number(raw.maxPrice)) && Number(raw.maxPrice) >= 0
+        ? Number(raw.maxPrice)
+        : null;
+
+    const validSortValues = new Set<number>([
+      PublicHotelSortBy.Default,
+      PublicHotelSortBy.PriceAsc,
+      PublicHotelSortBy.PriceDesc,
+      PublicHotelSortBy.StarRatingDesc,
+      PublicHotelSortBy.ReviewScoreDesc,
+    ]);
+    const sortNum = Number(raw.sortBy);
+    const sortBy = validSortValues.has(sortNum) ? (sortNum as PublicHotelSortBy) : PublicHotelSortBy.Default;
+
+    const pageNum = Number(raw.page);
+    const page = Number.isInteger(pageNum) && pageNum >= 1 ? pageNum : 1;
+
+    const defaultOpenSections: Record<string, boolean> = {
+      price: true,
+      city: true,
+      stars: true,
+      policies: true,
+      amenities: true,
+    };
+    const openSections: Record<string, boolean> = {
+      ...defaultOpenSections,
+      ...(raw.openSections && typeof raw.openSections === 'object' ? raw.openSections : {}),
+    };
+
+    return {
+      hotelNameKeyword: typeof raw.hotelNameKeyword === 'string' ? raw.hotelNameKeyword.slice(0, 120) : '',
+      selectedCity: typeof raw.selectedCity === 'string' ? raw.selectedCity : '',
+      selectedStars: Array.from(new Set(validStars)),
+      selectedAmenities: Array.from(new Set(validAmenities)),
+      freeCancellationOnly: Boolean(raw.freeCancellationOnly),
+      breakfastIncludedOnly: Boolean(raw.breakfastIncludedOnly),
+      payAtHotelOnly: Boolean(raw.payAtHotelOnly),
+      favoritesOnly: Boolean(raw.favoritesOnly),
+      minPrice,
+      maxPrice,
+      sortBy,
+      page,
+      openSections,
+      showAllSidebarAmenities: Boolean(raw.showAllSidebarAmenities),
+    };
   }
 
   sanitizeCriteria(raw: Partial<UnifiedHotelSearchCriteria>): UnifiedHotelSearchCriteria {

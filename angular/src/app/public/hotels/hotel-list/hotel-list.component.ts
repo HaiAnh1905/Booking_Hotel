@@ -14,6 +14,7 @@ import {
   SelectOption,
 } from '../../../shared/components/searchable-select/bh-searchable-select.component';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
+import { ScrollRestorationService } from '../../../shared/services/scroll-restoration.service';
 import { BhModalConfig } from '../../../shared/models/ui-models';
 import { BhHotelSearchBarComponent } from '../../components/hotel-search-bar/bh-hotel-search-bar.component';
 import { PublicHotelService } from '../../services/public-hotel.service';
@@ -60,6 +61,7 @@ export class HotelListComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private readonly sanitizer = inject(DomSanitizer);
   private readonly toastr = inject(BhToastrService);
+  private readonly scrollRestoration = inject(ScrollRestorationService);
   private readonly publicHotelService = inject(PublicHotelService);
   private readonly listingSearchSession = inject(ListingSearchSessionService);
   private readonly localization = inject(LocalizationService);
@@ -297,15 +299,42 @@ export class HotelListComponent implements OnInit, OnDestroy {
       this.searchCriteria.set(this.listingSearchSession.createDefaultCriteria());
     }
 
+    const savedFilters = this.listingSearchSession.loadFilters();
+    if (savedFilters) {
+      this.hotelNameKeyword.set(savedFilters.hotelNameKeyword);
+      this.selectedCity.set(savedFilters.selectedCity);
+      this.selectedStars.set(savedFilters.selectedStars);
+      this.selectedAmenities.set(savedFilters.selectedAmenities);
+      this.freeCancellationOnly.set(savedFilters.freeCancellationOnly);
+      this.breakfastIncludedOnly.set(savedFilters.breakfastIncludedOnly);
+      this.payAtHotelOnly.set(savedFilters.payAtHotelOnly);
+      this.favoritesOnly.set(savedFilters.favoritesOnly);
+      this.minPrice.set(savedFilters.minPrice);
+      this.maxPrice.set(savedFilters.maxPrice);
+      this.sortBy.set(savedFilters.sortBy);
+      this.page.set(savedFilters.page);
+      this.openSections.set(savedFilters.openSections);
+      this.showAllSidebarAmenities.set(savedFilters.showAllSidebarAmenities);
+    }
+
     this.fetchHotels();
   }
 
   ngOnDestroy(): void {
+    if (this.isStayingOnListingRoute()) {
+      // Preserve search criteria & all sidebar/toolbar filters during in-place remounts (e.g. ABP language switch)
+      this.listingSearchSession.save(this.searchCriteria());
+      this.persistFilters();
+      return;
+    }
+
     this.listingSearchSession.clear();
+    this.listingSearchSession.clearFilters();
   }
 
   toggleSection(key: string): void {
     this.openSections.update(map => ({ ...map, [key]: !map[key] }));
+    this.persistFilters();
   }
 
   isSectionOpen(key: string): boolean {
@@ -316,6 +345,7 @@ export class HotelListComponent implements OnInit, OnDestroy {
     this.searchCriteria.set(updated);
     this.listingSearchSession.save(updated);
     this.page.set(1);
+    this.persistFilters();
     this.fetchHotels();
   }
 
@@ -327,6 +357,7 @@ export class HotelListComponent implements OnInit, OnDestroy {
   onSortChange(value: PublicHotelSortBy | null): void {
     this.sortBy.set(value ?? PublicHotelSortBy.Default);
     this.page.set(1);
+    this.persistFilters();
     this.fetchHotels();
   }
 
@@ -401,11 +432,13 @@ export class HotelListComponent implements OnInit, OnDestroy {
 
   applyFiltersAndFetch(): void {
     this.page.set(1);
+    this.persistFilters();
     this.fetchHotels();
   }
 
   resetFilters(): void {
     this.listingSearchSession.clear();
+    this.listingSearchSession.clearFilters();
     this.searchCriteria.set(this.listingSearchSession.createDefaultCriteria());
     this.hotelNameKeyword.set('');
     this.selectedCity.set('');
@@ -455,10 +488,9 @@ export class HotelListComponent implements OnInit, OnDestroy {
     }
 
     this.page.set(targetPage);
+    this.persistFilters();
     this.fetchHotels();
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    this.scrollRestoration.scrollToTop();
   }
 
   viewHotelDetail(hotelId: string): void {
@@ -543,6 +575,35 @@ export class HotelListComponent implements OnInit, OnDestroy {
 
   retryLoad(): void {
     this.fetchHotels();
+  }
+
+  private persistFilters(): void {
+    this.listingSearchSession.saveFilters({
+      hotelNameKeyword: this.hotelNameKeyword(),
+      selectedCity: this.selectedCity(),
+      selectedStars: this.selectedStars(),
+      selectedAmenities: this.selectedAmenities(),
+      freeCancellationOnly: this.freeCancellationOnly(),
+      breakfastIncludedOnly: this.breakfastIncludedOnly(),
+      payAtHotelOnly: this.payAtHotelOnly(),
+      favoritesOnly: this.favoritesOnly(),
+      minPrice: this.minPrice(),
+      maxPrice: this.maxPrice(),
+      sortBy: this.sortBy(),
+      page: this.page(),
+      openSections: this.openSections(),
+      showAllSidebarAmenities: this.showAllSidebarAmenities(),
+    });
+  }
+
+  private isStayingOnListingRoute(): boolean {
+    const currentNav = this.router.getCurrentNavigation();
+    const targetUrl =
+      currentNav?.finalUrl?.toString() ??
+      currentNav?.extractedUrl?.toString() ??
+      this.router.url;
+    const path = targetUrl.split('?')[0].split('#')[0].replace(/\/+$/, '') || '/';
+    return path === '/hotels';
   }
 
   private fetchHotels(): void {

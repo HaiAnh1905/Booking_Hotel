@@ -81,6 +81,7 @@ public class BookingHotelDbContext :
     public DbSet<Promotion> Promotions { get; set; }
     public DbSet<PlatformPromotion> PlatformPromotions { get; set; }
     public DbSet<CustomerClaimedPromotion> CustomerClaimedPromotions { get; set; }
+    public DbSet<RoomInventoryHold> RoomInventoryHolds { get; set; }
 
 
     #region Entities from the modules
@@ -683,6 +684,7 @@ public class BookingHotelDbContext :
         {
             b.ToTable(BookingHotelConsts.DbTablePrefix + "RoomAssignments", BookingHotelConsts.DbSchema);
             b.ConfigureByConvention();
+            b.Property(x => x.ConcurrencyStamp).IsConcurrencyToken().HasMaxLength(40);
             b.Property(x => x.BookingId).IsRequired();
             b.Property(x => x.RoomId).IsRequired();
             b.Property(x => x.RoomTypeId).IsRequired();
@@ -1017,6 +1019,32 @@ public class BookingHotelDbContext :
 
             b.HasIndex(x => new { x.UserId, x.CreationTime })
                 .HasDatabaseName("IX_AppCustomerClaimedPromotions_User");
+        });
+
+        // RM-042: Room Inventory Holds (Soft Hold 10 phút chống đặt trùng đồng thời)
+        builder.Entity<RoomInventoryHold>(b =>
+        {
+            b.ToTable(BookingHotelConsts.DbTablePrefix + "RoomInventoryHolds", BookingHotelConsts.DbSchema);
+            b.ConfigureByConvention();
+
+            b.Property(x => x.HotelId).IsRequired();
+            b.Property(x => x.RoomTypeId).IsRequired();
+            b.Property(x => x.UserId).IsRequired();
+            b.Property(x => x.CheckInDate).IsRequired();
+            b.Property(x => x.CheckOutDate).IsRequired();
+            b.Property(x => x.RoomsCount).IsRequired().HasDefaultValue(1);
+            b.Property(x => x.Status).IsRequired();
+            b.Property(x => x.ExpiresAtUtc).IsRequired();
+            b.Property(x => x.ReleaseReason).HasMaxLength(RoomInventoryHoldConsts.MaxReleaseReasonLength);
+
+            b.HasIndex(x => new { x.HotelId, x.RoomTypeId, x.Status, x.ExpiresAtUtc })
+                .HasDatabaseName("IX_AppRoomInventoryHolds_Inventory");
+
+            b.HasIndex(x => new { x.UserId, x.Status, x.ExpiresAtUtc })
+                .HasDatabaseName("IX_AppRoomInventoryHolds_User_Status");
+
+            b.HasIndex(x => new { x.Status, x.ExpiresAtUtc })
+                .HasDatabaseName("IX_AppRoomInventoryHolds_Status_ExpiresAtUtc");
         });
     }
 }

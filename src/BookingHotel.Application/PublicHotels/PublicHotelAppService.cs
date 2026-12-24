@@ -35,6 +35,7 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
     private readonly IRepository<RoomAssignment, Guid> _roomAssignmentRepository;
     private readonly PublicHotelDiscoveryDomainService _discoveryDomainService;
     private readonly IRepository<Review, Guid>? _reviewRepository;
+    private readonly IRepository<RoomInventoryHold, Guid>? _roomInventoryHoldRepository;
 
     public PublicHotelAppService(
         IRepository<Tenant, Guid> tenantRepository,
@@ -49,7 +50,8 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
         IRepository<Booking, Guid> bookingRepository,
         IRepository<RoomAssignment, Guid> roomAssignmentRepository,
         PublicHotelDiscoveryDomainService discoveryDomainService,
-        IRepository<Review, Guid>? reviewRepository = null)
+        IRepository<Review, Guid>? reviewRepository = null,
+        IRepository<RoomInventoryHold, Guid>? roomInventoryHoldRepository = null)
     {
         _tenantRepository = tenantRepository;
         _hotelRepository = hotelRepository;
@@ -64,11 +66,13 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
         _roomAssignmentRepository = roomAssignmentRepository;
         _discoveryDomainService = discoveryDomainService;
         _reviewRepository = reviewRepository;
+        _roomInventoryHoldRepository = roomInventoryHoldRepository;
     }
 
-    public async Task<PublicFeaturedHotelsDto> GetFeaturedAsync(int maxCount = 6)
+    public async Task<PublicFeaturedHotelsDto> GetFeaturedAsync(int maxCount = 6, string? city = null)
     {
         var takeCount = Math.Clamp(maxCount, 1, 12);
+        var normalizedCityFilter = string.IsNullOrWhiteSpace(city) ? null : city.Trim();
         var stayWindow = _discoveryDomainService.NormalizeStayWindow(null, null, null, Clock.Now.Date);
 
         using (DataFilter.Disable<IMultiTenant>())
@@ -85,6 +89,7 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                 return new PublicFeaturedHotelsDto
                 {
                     Hotels = new List<PublicHotelSummaryDto>(),
+                    PopularDestinations = new List<PublicPopularDestinationDto>(),
                     TotalActiveHotelsCount = 0,
                     TotalCitiesCount = 0,
                     CheckInDate = stayWindow.CheckInDate,
@@ -96,9 +101,51 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             var summaries = await BuildHotelSummariesAsync(operatingHotels, stayWindow);
             var hotelCreationLookup = operatingHotels.ToDictionary(h => h.Id, h => h.CreationTime);
 
-            var featured = summaries
-                .OrderByDescending(h => h.StarRating)
-                .ThenByDescending(h => h.HasBookableRooms)
+            // RM-044 (Q2: A / F2): Always aggregate PopularDestinations from all active operating hotels
+            var popularDestinations = summaries
+                .Where(h => !string.IsNullOrWhiteSpace(h.City))
+                .GroupBy(h => h.City.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(g =>
+                {
+                    var priced = g
+                        .Where(x => x.StartingNightlyPrice.HasValue)
+                        .Select(x => x.StartingNightlyPrice!.Value)
+                        .ToList();
+
+                    var representativeThumb = g
+                        .OrderByDescending(x => !string.IsNullOrWhiteSpace(x.ThumbnailUrl))
+                        .ThenByDescending(x => x.ReviewScore ?? 0)
+                        .ThenByDescending(x => x.StarRating)
+                        .Select(x => x.ThumbnailUrl)
+                        .FirstOrDefault(u => !string.IsNullOrWhiteSpace(u));
+
+                    return new PublicPopularDestinationDto
+                    {
+                        City = g.First().City.Trim(),
+                        HotelCount = g.Count(),
+                        StartingNightlyPrice = priced.Count > 0 ? priced.Min() : null,
+                        ThumbnailUrl = representativeThumb
+                    };
+                })
+                .OrderByDescending(d => d.HotelCount)
+                .ThenBy(d => d.City, StringComparer.OrdinalIgnoreCase)
+                .Take(8)
+                .ToList();
+
+            IEnumerable<PublicHotelSummaryDto> filteredSummaries = summaries;
+            if (!string.IsNullOrEmpty(normalizedCityFilter))
+            {
+                filteredSummaries = filteredSummaries.Where(h =>
+                    !string.IsNullOrWhiteSpace(h.City) &&
+                    string.Equals(h.City.Trim(), normalizedCityFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            // RM-044 (Q3: A): Prioritize bookable hotels & highest guest review scores
+            var featured = filteredSummaries
+                .OrderByDescending(h => h.HasBookableRooms)
+                .ThenByDescending(h => h.ReviewScore ?? 0)
+                .ThenByDescending(h => h.ReviewCount)
+                .ThenByDescending(h => h.StarRating)
                 .ThenByDescending(h => hotelCreationLookup.GetValueOrDefault(h.Id))
                 .ThenBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
                 .Take(takeCount)
@@ -107,6 +154,7 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             return new PublicFeaturedHotelsDto
             {
                 Hotels = featured,
+                PopularDestinations = popularDestinations,
                 TotalActiveHotelsCount = operatingHotels.Count,
                 TotalCitiesCount = distinctCitiesCount,
                 CheckInDate = stayWindow.CheckInDate,
@@ -358,6 +406,17 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                     a.ToDate > stayWindow.CheckInDate)
                 : new List<RoomAssignment>();
 
+            var utcNow = DateTime.UtcNow;
+            var activeHolds = _roomInventoryHoldRepository != null
+                ? await _roomInventoryHoldRepository.GetListAsync(h =>
+                    h.HotelId == hotel.Id &&
+                    h.Status == RoomInventoryHoldStatus.Active &&
+                    h.ExpiresAtUtc > utcNow &&
+                    h.CheckInDate < stayWindow.CheckOutDate &&
+                    h.CheckOutDate > stayWindow.CheckInDate)
+                : new List<RoomInventoryHold>();
+            var viewerUserId = CurrentUser.IsAuthenticated ? CurrentUser.Id : null;
+
             // Strictly isolate master RatePlans to this hotel's TenantId
             var masterRatePlans = await _ratePlanRepository.GetListAsync(rp => rp.TenantId == hotel.TenantId);
             var hotelRatePlans = await _hotelRatePlanRepository.GetListAsync(hp => hp.HotelId == hotel.Id);
@@ -373,13 +432,23 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             foreach (var rt in roomTypes)
             {
                 var rtRooms = rooms.Where(r => r.RoomTypeId == rt.Id).ToList();
+                var ownHoldId = viewerUserId.HasValue
+                    ? activeHolds.FirstOrDefault(h =>
+                        h.UserId == viewerUserId.Value &&
+                        h.RoomTypeId == rt.Id &&
+                        h.CheckInDate.Date == stayWindow.CheckInDate.Date &&
+                        h.CheckOutDate.Date == stayWindow.CheckOutDate.Date)?.Id
+                    : null;
                 var availability = _discoveryDomainService.CalculateAvailableRoomCount(
                     rt,
                     stayWindow,
                     rtRooms,
                     closures,
                     activeBookings,
-                    activeAssignments);
+                    activeAssignments,
+                    activeHolds,
+                    ownHoldId,
+                    utcNow);
 
                 var quotes = _discoveryDomainService.BuildRatePlanQuotes(
                     hotel.TenantId,
@@ -622,6 +691,17 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
                 a.ToDate > stayWindow.CheckInDate)
             : new List<RoomAssignment>();
 
+        var utcNow = DateTime.UtcNow;
+        var allActiveHolds = _roomInventoryHoldRepository != null
+            ? await _roomInventoryHoldRepository.GetListAsync(h =>
+                hotelIds.Contains(h.HotelId) &&
+                h.Status == RoomInventoryHoldStatus.Active &&
+                h.ExpiresAtUtc > utcNow &&
+                h.CheckInDate < stayWindow.CheckOutDate &&
+                h.CheckOutDate > stayWindow.CheckInDate)
+            : new List<RoomInventoryHold>();
+        var viewerUserId = CurrentUser.IsAuthenticated ? CurrentUser.Id : null;
+
         var allMasterRatePlans = await _ratePlanRepository.GetListAsync(rp =>
             (rp.TenantId.HasValue && tenantIds.Contains(rp.TenantId.Value)) ||
             (includeHostRatePlans && !rp.TenantId.HasValue));
@@ -669,6 +749,7 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             .ToDictionary(g => g.Key, g => g.ToList());
         var hotelPlansByHotel = allHotelRatePlans.GroupBy(hp => hp.HotelId).ToDictionary(g => g.Key, g => g.ToList());
         var overridesByHotel = allPriceOverrides.GroupBy(o => o.HotelId).ToDictionary(g => g.Key, g => g.ToList());
+        var holdsByHotel = allActiveHolds.GroupBy(h => h.HotelId).ToDictionary(g => g.Key, g => g.ToList());
 
         var result = new List<PublicHotelSummaryDto>(hotels.Count);
 
@@ -681,6 +762,7 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             var hotelAssignments = assignmentsByHotel.GetValueOrDefault(hotel.Id) ?? new List<RoomAssignment>();
             var hotelPlans = hotelPlansByHotel.GetValueOrDefault(hotel.Id) ?? new List<HotelRatePlan>();
             var hotelOverrides = overridesByHotel.GetValueOrDefault(hotel.Id) ?? new List<RoomPriceOverride>();
+            var hotelHolds = holdsByHotel.GetValueOrDefault(hotel.Id) ?? new List<RoomInventoryHold>();
 
             var allQuotes = new List<PublicRatePlanQuoteResult>();
             var quotedRoomPairs = new List<(RoomType RoomType, PublicRatePlanQuoteResult Quote)>();
@@ -692,13 +774,23 @@ public class PublicHotelAppService : ApplicationService, IPublicHotelAppService
             foreach (var rt in rtList)
             {
                 var rtRooms = hotelRooms.Where(r => r.RoomTypeId == rt.Id).ToList();
+                var ownHoldId = viewerUserId.HasValue
+                    ? hotelHolds.FirstOrDefault(h =>
+                        h.UserId == viewerUserId.Value &&
+                        h.RoomTypeId == rt.Id &&
+                        h.CheckInDate.Date == stayWindow.CheckInDate.Date &&
+                        h.CheckOutDate.Date == stayWindow.CheckOutDate.Date)?.Id
+                    : null;
                 var availability = _discoveryDomainService.CalculateAvailableRoomCount(
                     rt,
                     stayWindow,
                     rtRooms,
                     hotelClosures,
                     hotelBookings,
-                    hotelAssignments);
+                    hotelAssignments,
+                    hotelHolds,
+                    ownHoldId,
+                    utcNow);
 
                 var quotes = _discoveryDomainService.BuildRatePlanQuotes(
                     hotel.TenantId,

@@ -108,9 +108,18 @@ export function isCustomerOnlyRole(oAuthStorage: OAuthStorage, configState: Conf
  * - Customer / Vãng lai -> '/'
  */
 export function getDefaultUrlForRoles(roles: string[], returnUrl?: string, isTenantUser?: boolean): string {
-  // Nếu có returnUrl cụ thể (không phải trang chủ '/', '/admin', hay luồng auth) thì ưu tiên đưa người dùng đến trang họ yêu cầu
-  if (returnUrl && returnUrl !== '/' && returnUrl !== '/admin' && returnUrl !== '/admin/' && !returnUrl.startsWith('/auth')) {
-    return returnUrl;
+  // Nếu có returnUrl nội bộ cụ thể (không phải trang chủ '/', '/admin', hay luồng auth) thì ưu tiên đưa người dùng đến trang họ yêu cầu
+  const normalizedReturnUrl = (returnUrl || '').trim();
+  const isSafeInternalReturnUrl =
+    normalizedReturnUrl.startsWith('/') &&
+    !normalizedReturnUrl.startsWith('//') &&
+    normalizedReturnUrl !== '/' &&
+    normalizedReturnUrl !== '/admin' &&
+    normalizedReturnUrl !== '/admin/' &&
+    !normalizedReturnUrl.startsWith('/auth');
+
+  if (isSafeInternalReturnUrl) {
+    return normalizedReturnUrl;
   }
 
   // Nếu người dùng thuộc Tenant

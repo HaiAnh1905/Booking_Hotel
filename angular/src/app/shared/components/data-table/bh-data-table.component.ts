@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, ContentChild, EventEmitter, Input, Output, TemplateRef } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ContentChild, EventEmitter, Input, Output, TemplateRef, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LocalizationPipe } from '@abp/ng.core';
 import { BhDataTableColumn, BhPageChangeEvent, BhPaginationState } from '../../models/ui-models';
+import { ScrollRestorationService } from '../../services/scroll-restoration.service';
 import { BhLoadingSpinnerComponent } from '../loading-spinner/bh-loading-spinner.component';
 import { BhEmptyStateComponent } from '../empty-state/bh-empty-state.component';
 
@@ -124,6 +125,8 @@ import { BhEmptyStateComponent } from '../empty-state/bh-empty-state.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BhDataTableComponent {
+  private readonly scrollRestoration = inject(ScrollRestorationService);
+
   @Input() columns: BhDataTableColumn[] = [];
   @Input() items: any[] = [];
   @Input() loading: boolean = false;
@@ -163,11 +166,12 @@ export class BhDataTableComponent {
   goToPage(page: number) {
     if (!this.pagination) return;
     const totalPages = this.getTotalPages();
-    if (page < 1 || page > totalPages) return;
+    if (page < 1 || page > totalPages || page === this.pagination.currentPage) return;
 
     this.pageChange.emit({
       page,
       pageSize: this.pagination.pageSize,
     });
+    this.scrollRestoration.scrollToTop();
   }
 }

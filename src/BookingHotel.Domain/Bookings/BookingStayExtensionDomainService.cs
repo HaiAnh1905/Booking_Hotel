@@ -371,7 +371,9 @@ public class BookingStayExtensionDomainService : DomainService
                     .Where(a => eligibleTypeRoomIds.Contains(a.RoomId))
                     .Select(a => a.RoomId));
 
-            var bookingIdsAssignedOnNight = new HashSet<Guid>(assignsOnNight.Select(a => a.BookingId));
+            var assignedCountByBookingOnNight = assignsOnNight
+                .GroupBy(a => a.BookingId)
+                .ToDictionary(g => g.Key, g => g.Select(a => a.RoomId).Distinct().Count());
 
             var unavailablePhysicalIds = new HashSet<Guid>(closedRoomIdsOnNight);
             unavailablePhysicalIds.UnionWith(busyTypeRoomIdsOnNight);
@@ -382,9 +384,13 @@ public class BookingStayExtensionDomainService : DomainService
                 .Where(b =>
                     b.RoomTypeId == roomType.Id &&
                     b.CheckInDate.Date < nextDay &&
-                    b.CheckOutDate.Date > night &&
-                    !bookingIdsAssignedOnNight.Contains(b.Id))
-                .Sum(b => Math.Max(1, b.RoomsCount));
+                    b.CheckOutDate.Date > night)
+                .Sum(b =>
+                {
+                    var req = Math.Max(1, b.RoomsCount);
+                    var assigned = assignedCountByBookingOnNight.GetValueOrDefault(b.Id, 0);
+                    return Math.Max(0, req - assigned);
+                });
 
             var availableOnNight = Math.Max(0, remainingPhysical - unassignedOtherRoomsNeeded);
             if (availableOnNight < requiredRoomsForInventory)

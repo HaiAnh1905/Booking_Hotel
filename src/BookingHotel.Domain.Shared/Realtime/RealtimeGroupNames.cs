@@ -13,6 +13,8 @@ public static class RealtimeGroupNames
 
     public static string Hotel(Guid hotelId) => $"hotel:{hotelId:D}";
 
+    public static string PublicHotel(Guid hotelId) => $"public-hotel:{hotelId:D}";
+
     public static string RoleInHotel(string role, Guid hotelId) =>
         $"role:{NormalizeRole(role)}:hotel:{hotelId:D}";
 

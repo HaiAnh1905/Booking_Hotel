@@ -15,6 +15,7 @@ import {
 import { PropertyContextService } from '../../services/property-context.service';
 import { bindRealtimeRefresh } from '../../../shared/services/realtime/realtime-connection.service';
 import { RealtimeModules } from '../../../shared/services/realtime/realtime.models';
+import { ScrollRestorationService } from '../../../shared/services/scroll-restoration.service';
 import { BhToastrService } from '../../../shared/components/toastr/bh-toastr.service';
 import { BhModalComponent } from '../../../shared/components/modal/bh-modal.component';
 import { BhEmptyStateComponent } from '../../../shared/components/empty-state/bh-empty-state.component';
@@ -51,6 +52,7 @@ export class FrontdeskFoliosComponent {
   private readonly propertyService = inject(PropertyContextService);
   private readonly toastr = inject(BhToastrService);
   private readonly localization = inject(LocalizationService);
+  private readonly scrollRestoration = inject(ScrollRestorationService);
   private readonly route = inject(ActivatedRoute);
 
   readonly FolioStatus = FolioStatus;
@@ -216,9 +218,10 @@ export class FrontdeskFoliosComponent {
   }
 
   goToPage(page: number): void {
-    if (page < 0 || page >= this.totalPages()) return;
+    if (page < 0 || page >= this.totalPages() || page === this.currentPage()) return;
     this.currentPage.set(page);
     this.loadFolios();
+    this.scrollRestoration.scrollToTop();
   }
 
   openFolioDetail(item: FrontdeskFolioListItemDto): void {

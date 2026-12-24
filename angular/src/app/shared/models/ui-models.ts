@@ -93,6 +93,7 @@ export interface BhToastMessage {
   messageParams?: unknown[];
   durationMs: number;
   timestamp: Date;
+  leaving?: boolean;
 }
 
 export type RoomRackStatus = 'Available' | 'Dirty' | 'Occupied' | 'Maintenance';

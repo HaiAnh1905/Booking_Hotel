@@ -103,7 +103,7 @@ public partial class FrontdeskReservationAppService
             throw new BusinessException("BookingHotel:ExtendStayGuestAgreementRequired");
         }
 
-        // Pre-resolve RoomTypeId to acquire deterministic RoomType -> Booking lock
+        // Pre-resolve RoomTypeId & assigned physical rooms to acquire deterministic RoomType -> PhysicalRooms -> Booking lock
         var preBooking = await GetVerifiedBookingAsync(id, input.HotelId);
         var lockRoomTypeId = await ResolveBookingRoomTypeIdAsync(preBooking);
         if (!lockRoomTypeId.HasValue)
@@ -111,7 +111,16 @@ public partial class FrontdeskReservationAppService
             throw new BusinessException("BookingHotel:ExtendStayNoActiveRoomAssignment");
         }
 
-        using var _ = await _lockProvider.AcquireRoomTypeAndBookingLockAsync(input.HotelId, lockRoomTypeId.Value, id);
+        var preAssignedRoomIds = (await _roomAssignmentRepository.GetListAsync(a => a.BookingId == id && a.IsActive))
+            .Select(a => a.RoomId)
+            .Distinct()
+            .ToList();
+
+        using var _ = await _lockProvider.AcquireRoomTypePhysicalRoomsAndBookingLockAsync(
+            input.HotelId,
+            lockRoomTypeId.Value,
+            preAssignedRoomIds,
+            id);
 
         using (var uow = UnitOfWorkManager.Begin(requiresNew: true, isTransactional: true))
         {
@@ -382,6 +391,62 @@ public partial class FrontdeskReservationAppService
             standardCheckInTime: hotel.StandardCheckInTime,
             standardCheckOutTime: hotel.StandardCheckOutTime,
             turnoverBufferMinutes: hotel.TurnoverBufferMinutes);
+
+        // RM-042: Trừ các phiên giữ phòng tạm thời (Soft Hold) đang hoạt động cho các đêm gia hạn mới
+        if (!evaluation.HasConflicts && _roomInventoryHoldRepository != null)
+        {
+            var utcNow = DateTime.UtcNow;
+            var activeHolds = await _roomInventoryHoldRepository.GetListAsync(h =>
+                h.HotelId == booking.HotelId &&
+                h.RoomTypeId == roomType.Id &&
+                h.Status == RoomInventoryHoldStatus.Active &&
+                h.ExpiresAtUtc > utcNow &&
+                h.CheckInDate < targetCheckOut &&
+                h.CheckOutDate > currentCheckOut);
+
+            if (activeHolds.Count > 0)
+            {
+                var activePhysicalCount = roomsForRoomType.Count(r =>
+                    r.IsActive &&
+                    r.OperationalStatus == RoomOperationalStatus.Active);
+
+                for (var day = currentCheckOut.Date; day < targetCheckOut.Date; day = day.AddDays(1))
+                {
+                    var heldCount = activeHolds
+                        .Where(h => h.CheckInDate.Date <= day && h.CheckOutDate.Date > day)
+                        .Sum(h => Math.Max(1, h.RoomsCount));
+                    if (heldCount <= 0)
+                    {
+                        continue;
+                    }
+
+                    var closedCount = closures
+                        .Where(c => c.StartDate.Date <= day && (!c.EndDate.HasValue || c.EndDate.Value.Date >= day))
+                        .Select(c => c.RoomId)
+                        .Distinct()
+                        .Count();
+                    var bookedCount = inventoryBookings
+                        .Where(b =>
+                            b.Id != booking.Id &&
+                            b.RoomTypeId == roomType.Id &&
+                            b.CheckInDate.Date <= day &&
+                            b.CheckOutDate.Date > day)
+                        .Sum(b => Math.Max(1, b.RoomsCount));
+
+                    var requiredRooms = Math.Max(1, bookingActiveAssignments.Count);
+                    var remainingForExtension = activePhysicalCount - closedCount - bookedCount - heldCount;
+                    if (remainingForExtension < requiredRooms)
+                    {
+                        evaluation.InventoryShortageDays.Add(new ExtendStayInventoryShortageDay
+                        {
+                            Date = day,
+                            AvailableRooms = Math.Max(0, remainingForExtension),
+                            RequiredRooms = requiredRooms
+                        });
+                    }
+                }
+            }
+        }
 
         return new ExtensionEvaluationContext
         {
